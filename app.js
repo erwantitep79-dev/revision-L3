@@ -32,6 +32,9 @@ const ICON = {
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
 };
+let DEV = getLS('rl3-dev'); if (!DEV) { DEV = 'd' + Math.random().toString(36).slice(2, 10); setLS('rl3-dev', DEV); }
+let BIP = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); BIP = e; if (D && VIEW === 'home') render(); });
 let toastT = 0;
 function toast(msg) {
   let el = document.getElementById('toast');
@@ -48,8 +51,25 @@ async function decrypt(enc, code) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(enc.i) }, key, b(enc.c));
   return JSON.parse(new TextDecoder().decode(pt));
 }
-const blank = () => ({ v: 1, cards: {}, blocks: {}, boss: {}, time: { total: 0, days: {} }, upd: 0 });
-function loadState() { try { const o = JSON.parse(getLS(LS) || 'null'); if (o && o.v === 1) return Object.assign(blank(), o); } catch (e) {} return blank(); }
+const blank = () => ({ v: 1, cards: {}, blocks: {}, boss: {}, time: { total: 0, days: {} }, tdev: {}, upd: 0 });
+function loadState() {
+  try { const o = JSON.parse(getLS(LS) || 'null'); if (o && o.v === 1) { const st = Object.assign(blank(), o); if (!o.tdev) st.tdev = { [DEV]: Object.assign({}, st.time.days) }; return st; } } catch (e) {}
+  return blank();
+}
+/* Fusion de deux progressions (iPhone et PC) : rien de ce qui a été fait d'un côté ne se perd */
+function mergeState(A, B) {
+  const o = blank(), n = x => x || 0;
+  o.cards = Object.assign({}, B.cards || {});
+  Object.keys(A.cards || {}).forEach(id => { const a = A.cards[id], b = o.cards[id]; if (!b || n(a.n) > n(b.n) || (n(a.n) === n(b.n) && (n(a.l) > n(b.l) || (n(a.l) === n(b.l) && n(a.b) >= n(b.b))))) o.cards[id] = a; });
+  o.blocks = Object.assign({}, B.blocks || {});
+  Object.keys(A.blocks || {}).forEach(k => { const a = A.blocks[k], b = o.blocks[k]; if (!b || (a.done && !b.done) || (!!a.done === !!b.done && n(a.sec) > n(b.sec))) o.blocks[k] = a; });
+  o.boss = Object.assign({}, B.boss || {});
+  Object.keys(A.boss || {}).forEach(k => { const a = A.boss[k], b = o.boss[k]; o.boss[k] = !b ? a : { best: Math.max(n(a.best), n(b.best)), tot: Math.max(n(a.tot), n(b.tot)), won: !!(a.won || b.won), at: Math.max(n(a.at), n(b.at)) }; });
+  [A.tdev || {}, B.tdev || {}].forEach(src => Object.keys(src).forEach(dv => { const d = o.tdev[dv] || (o.tdev[dv] = {}); Object.keys(src[dv]).forEach(k => { d[k] = Math.max(n(d[k]), n(src[dv][k])); }); }));
+  Object.values(o.tdev).forEach(td => Object.keys(td).forEach(k => { o.time.days[k] = n(o.time.days[k]) + td[k]; o.time.total += td[k]; }));
+  o.upd = Math.max(n(A.upd), n(B.upd));
+  return o;
+}
 let saveTimer = 0;
 function save() { S.upd = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
 function saveNow() { clearTimeout(saveTimer); if (!setLS(LS, JSON.stringify(S))) toast("Sauvegarde impossible sur cet appareil."); }
@@ -76,6 +96,7 @@ const levelOf = () => 1 + Math.floor((mastered(BYS.cs) + mastered(BYS.soc)) / 10
 const toNext = () => 10 - ((mastered(BYS.cs) + mastered(BYS.soc)) % 10);
 function addTime(dt) {
   S.time.total += dt; const k = keyOf(T()); S.time.days[k] = (S.time.days[k] || 0) + dt;
+  const td = S.tdev[DEV] || (S.tdev[DEV] = {}); td[k] = (td[k] || 0) + dt;
   if (++tickN % 15 === 0) save();
 }
 function streak() {
@@ -144,6 +165,8 @@ function homeView() {
   let h = `<div class="top"><h1>Programme 20 h</h1><span class="who">PLATINI</span></div><p class="lvl">Niveau <b class="num">${levelOf()}</b> · encore ${toNext()} notion${toNext() > 1 ? 's' : ''} maîtrisée${toNext() > 1 ? 's' : ''} pour le niveau ${levelOf() + 1}</p>`;
   if (window.top !== window.self) {
     h += `<div class="note">Version de dépannage, ouverte dans Claude. Ta progression se transfère dans l'appli hors ligne avec le code de sauvegarde (Réglages).</div>`;
+  } else if (BIP && !standalone()) {
+    h += `<div class="note">Installe l'appli sur cet ordinateur : elle s'ouvrira dans sa fenêtre et marchera sans réseau. <button class="btn ghost" data-act="install" style="margin-top:10px;min-height:44px">Installer l'appli</button></div>`;
   } else if (!standalone() && /iPhone|iPad|iPod/.test(navigator.userAgent) && !getLS(LSI)) {
     h += `<div class="note">Pour l'ouvrir sans réseau : dans Safari, touche le bouton Partager, puis « Sur l'écran d'accueil ». Ouvre-la ensuite depuis son icône. <button class="btn ghost" data-act="hideinstall" style="margin-top:10px;min-height:44px">Compris</button></div>`;
   }
@@ -223,9 +246,9 @@ function errorsView() {
 function settingsView() {
   return `<div class="top"><h1>Réglages</h1><span class="who">PLATINI</span></div>
   <div class="list">
-   <div class="item"><b>Sauvegarder ma progression</b><span class="mut small">La progression reste sur cet iPhone. Copie ce code de temps en temps (dans Notes, par exemple) : il permet de tout restaurer.</span><button class="btn ghost" data-act="export">Copier le code de sauvegarde</button><textarea id="exp" class="field" readonly hidden></textarea></div>
-   <div class="item"><b>Restaurer une sauvegarde</b><textarea id="imp" class="field" placeholder="Colle ici le code de sauvegarde"></textarea><button class="btn ghost" data-act="import">Restaurer</button></div>
-   <div class="item"><b>Installer sur l'iPhone</b><span class="mut small">Ouvre l'adresse dans Safari, touche Partager, puis « Sur l'écran d'accueil ». Ouvre-la une fois avec du réseau : elle marche ensuite sans réseau.</span></div>
+   <div class="item"><b>Copier ma progression</b><span class="mut small">La progression reste sur l'appareil où tu révises. Ce code sert de sauvegarde et de passage entre l'iPhone et le PC : copie-le (dans Notes, par exemple), puis colle-le sur l'autre appareil.</span><button class="btn ghost" data-act="export">Copier le code de progression</button><textarea id="exp" class="field" readonly hidden></textarea></div>
+   <div class="item"><b>Ajouter la progression d'un autre appareil</b><span class="mut small">Les deux progressions sont fusionnées : rien n'est perdu, ni ici ni là-bas.</span><textarea id="imp" class="field" placeholder="Colle ici le code copié sur l'autre appareil"></textarea><button class="btn ghost" data-act="import">Fusionner</button></div>
+   <div class="item"><b>Installer l'appli</b><span class="mut small">Sur l'iPhone : ouvre l'adresse dans Safari, touche Partager, puis « Sur l'écran d'accueil ». Sur le PC : ouvre l'adresse dans Chrome ou Edge, puis « Installer » (icône à droite de la barre d'adresse). Ouvre-la une fois avec du réseau : elle marche ensuite sans réseau.</span><span class="mut small">Au clavier : touches 1 à 4 pour répondre, V ou F pour vrai ou faux, I pour l'indice, Entrée pour continuer ; pour les questions de mémoire, 1 (je ne savais pas), 2 (à moitié), 3 (je savais).</span></div>
    <div class="item"><b>Effacer toute la progression</b><span class="mut small">Irréversible, sauf si tu as copié un code de sauvegarde.</span><button class="btn ghost" data-act="reset1" id="r1">Effacer…</button><button class="btn" data-act="reset2" id="r2" hidden style="background:var(--ko);color:#fff">Oui, tout effacer</button></div>
    <div class="item"><b>Verrouiller l'appli</b><span class="mut small">Oublie le code d'accès sur cet appareil. La progression est gardée.</span><button class="btn ghost" data-act="lock">Verrouiller</button></div>
    <p class="mut small">Contenu du ${esc(D.built.split('-').reverse().join('/'))} : ${D.notions.length} notions, ${D.defis.reduce((a, d) => a + d.i.length, 0)} défis, 18 chapitres. Droit des sociétés : dissolution exclue.</p>
@@ -524,12 +547,28 @@ APP.addEventListener('click', ev => {
     case 'quit': SHEET = 'quit'; paintRun(); break;
     case 'dquit': SHEET = null; endRun(true); break;
     case 'export': { const code = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); const ta = document.getElementById('exp'); ta.hidden = false; ta.value = code; ta.select(); (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(code) : Promise.reject()).then(() => toast('Code copié.'), () => toast('Sélectionne le code et copie-le.')); break; }
-    case 'import': { try { const o = JSON.parse(decodeURIComponent(escape(atob(document.getElementById('imp').value.trim())))); if (!o || o.v !== 1) throw 0; S = Object.assign(blank(), o); saveNow(); toast('Progression restaurée.'); VIEW = 'home'; render(); } catch (e) { toast('Code de sauvegarde illisible.'); } break; }
+    case 'import': { try { const o = JSON.parse(decodeURIComponent(escape(atob(document.getElementById('imp').value.trim().replace(/\s+/g, ''))))); if (!o || o.v !== 1) throw 0; if (!o.tdev) o.tdev = { ['old-' + (o.upd || 0)]: Object.assign({}, (o.time && o.time.days) || {}) }; S = mergeState(S, Object.assign(blank(), o)); saveNow(); toast('Progressions fusionnées.'); VIEW = 'home'; render(); } catch (e) { toast('Code illisible : recopie-le en entier.'); } break; }
+    case 'install': if (BIP) { BIP.prompt(); BIP.userChoice.finally(() => { BIP = null; render(); }); } break;
     case 'reset1': document.getElementById('r1').hidden = true; document.getElementById('r2').hidden = false; break;
     case 'reset2': S = blank(); saveNow(); toast('Progression effacée.'); VIEW = 'home'; render(); break;
     case 'lock': delLS(LSC); location.reload(); break;
     case 'reload': location.reload(); break;
   }
+});
+
+document.addEventListener('keydown', ev => {
+  if (VIEW !== 'run' || !R || !R.cur || R.ended || R.paused || SHEET === 'quit' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const k = ev.key.toLowerCase(), it = R.cur, q = sel => document.querySelector(sel);
+  if (k === 'enter' || k === ' ') {
+    if (it.kind === 'rappel' && it.revealed && !it.done) return;
+    const b = q('#ft .btn.sc'); if (b) { ev.preventDefault(); b.click(); } return;
+  }
+  if (it.done) return;
+  if ((it.kind === 'qcm' || it.kind === 'defi') && /^[1-4a-d]$/.test(k)) { const i = /[1-4]/.test(k) ? +k - 1 : 'abcd'.indexOf(k); const b = q(`[data-act=${it.kind === 'qcm' ? 'opt' : 'dopt'}][data-i="${i}"]`); if (b && !b.disabled) b.click(); return; }
+  if (it.kind === 'vf' && (k === 'v' || k === 'f')) { const b = q(`[data-act=vf][data-v="${k === 'v' ? 1 : 0}"]`); if (b) b.click(); return; }
+  if (it.kind === 'qcm' && k === 'i') { const b = q('[data-act=hint]'); if (b) b.click(); return; }
+  if (it.kind === 'rappel' && it.revealed && /^[123]$/.test(k)) { const b = q(`[data-act=self][data-g="${['ko', 'mid', 'ok'][+k - 1]}"]`); if (b) b.click(); }
 });
 
 /* ---------- Démarrage ---------- */
