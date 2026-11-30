@@ -1,0 +1,217 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Revisions L3//FR
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Révisions L3
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-01-0@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261201T080000Z
+DTEND:20261201T093000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-01-1@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261201T130000Z
+DTEND:20261201T143000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-02-0@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261202T080000Z
+DTEND:20261202T093000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-02-1@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261202T130000Z
+DTEND:20261202T143000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-03-0@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261203T080000Z
+DTEND:20261203T093000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-03-1@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261203T130000Z
+DTEND:20261203T143000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-04-0@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261204T080000Z
+DTEND:20261204T093000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-04-1@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261204T130000Z
+DTEND:20261204T143000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-05-0@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261205T080000Z
+DTEND:20261205T093000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-05-1@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261205T130000Z
+DTEND:20261205T143000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-06-0@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261206T080000Z
+DTEND:20261206T093000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-06-1@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261206T130000Z
+DTEND:20261206T143000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-07-0@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261207T080000Z
+DTEND:20261207T093000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rl3-9h-14h-2026-12-07-1@revision-l3
+DTSTAMP:20261130T174626Z
+DTSTART:20261207T130000Z
+DTEND:20261207T143000Z
+SUMMARY:Révisions L3 : 3 blocs
+DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
+ use entre deux.
+URL:https://erwantitep79-dev.github.io/revision-L3/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Révisions L3 : 3 blocs
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

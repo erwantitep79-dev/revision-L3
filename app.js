@@ -42,6 +42,78 @@ function toast(msg) {
   el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2600);
 }
 
+/* ---------- Réponses écrites : correction par idées clés (même méthode que PLATINI N°10) ---------- */
+function norm(s) { return String(s).toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'").replace(/-/g, ' ').replace(/[^a-z0-9/' ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function lev(a, b) { const m = a.length, n = b.length; if (!m) return n; if (!n) return m; let prev = []; for (let j = 0; j <= n; j++) prev[j] = j; for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; } return prev[n]; }
+const NUMW = { un: '1', une: '1', deux: '2', trois: '3', quatre: '4', cinq: '5', six: '6', sept: '7', huit: '8', neuf: '9', dix: '10', onze: '11', douze: '12', quinze: '15', vingt: '20', trente: '30', quarante: '40', cinquante: '50', soixante: '60' };
+function kwn(s) { return norm(s).replace(/'/g, ' ').replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2').split(' ').filter(Boolean).map(w => NUMW[w] || w); }
+function wordHit(w, a) { if (/^\d+$/.test(a)) return w === a; if (w.indexOf(a) === 0) return true; return a.length >= 6 && w.length >= a.length - 1 && lev(w.slice(0, a.length), a) <= 1; }
+const NEG1 = { pas: 1, jamais: 1, non: 1, ni: 1, aucun: 1, aucune: 1, ne: 1, n: 1, sans: 1 }, NEG2 = { ne: 1, n: 1 };
+const negated = (W, i) => !!((NEG1[W[i - 1]] && !(i === 1 && W[0] === 'non')) || NEG2[W[i - 2]]);
+function altHit(W, alt) { const A = kwn(alt); if (!A.length) return false; if (A.length === 1) return W.some((w, i) => wordHit(w, A[0]) && !negated(W, i)); for (let i = 0; i + A.length <= W.length; i++) { let ok = true; for (let j = 0; j < A.length && ok; j++) ok = wordHit(W[i + j], A[j]); if (ok) return true; } return false; }
+function kwGrade(input, spec) {
+  const W = kwn(input); if (!W.length || !spec) return { g: 1, hits: [], polOk: null };
+  let pol = 0, groups = spec;
+  if (typeof spec[0] === 'string') { pol = spec[0] === '+' ? 1 : -1; groups = spec.slice(1); }
+  const w0 = W[0], said = w0 === 'oui' ? 1 : (w0 === 'non' || w0 === 'pas' || w0 === 'jamais' || w0 === 'aucun' || w0 === 'aucune') ? -1 : 0;
+  const hits = groups.map(gr => gr.some(a => altHit(W, a)));
+  if (pol && said && said !== pol) return { g: 1, hits, polOk: false };
+  let tot = groups.length, h = hits.filter(Boolean).length;
+  if (pol && said === pol) { tot++; h++; }
+  return { g: h === tot ? 3 : (h * 2 >= tot ? 2 : 1), hits, polOk: pol ? (said === pol ? true : null) : null };
+}
+
+/* ---------- Synchronisation iPhone et PC par un gist secret GitHub ---------- */
+const API = getLS('rl3-api') || 'https://api.github.com', GFILE = 'revisions-l3-progression.json';
+const GH = () => getLS('rl3-gh');
+let syncing = false, syncMsg = '';
+async function gh(path, opt) {
+  opt = opt || {};
+  const headers = { Authorization: 'Bearer ' + GH(), Accept: 'application/vnd.github+json' };
+  if (opt.body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(API + path, { method: opt.method || 'GET', body: opt.body, headers, cache: 'no-store' });
+  if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+async function findGist() {
+  const id = getLS('rl3-gist'); if (id) return id;
+  for (let page = 1; page <= 3; page++) {
+    const list = await gh(`/gists?per_page=100&page=${page}`);
+    const g = list.find(x => x.files && x.files[GFILE]);
+    if (g) { setLS('rl3-gist', g.id); return g.id; }
+    if (list.length < 100) break;
+  }
+  return null;
+}
+async function syncNow(manual) {
+  if (syncing || !GH() || !D || VIEW === 'run') return;
+  if (!navigator.onLine) { if (manual) toast('Pas de réseau : la synchro se fera au prochain lancement.'); return; }
+  syncing = true;
+  try {
+    let id = await findGist(), remote = null;
+    if (id) {
+      let g = null;
+      try { g = await gh('/gists/' + id); } catch (e) { if (e.status === 404) { delLS('rl3-gist'); id = await findGist(); if (id) g = await gh('/gists/' + id); } else throw e; }
+      const f = g && g.files[GFILE];
+      if (f) { const txt = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content; try { remote = JSON.parse(txt); } catch (e) { remote = null; } }
+    }
+    if (remote && remote.v === 1) { S = mergeState(S, Object.assign(blank(), remote, { tdev: remote.tdev || {} })); saveNow(); }
+    const body = JSON.stringify(S);
+    if (!id) { const g = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: 'Révisions L3 : progression (synchro iPhone et PC)', public: false, files: { [GFILE]: { content: body } } }) }); setLS('rl3-gist', g.id); }
+    else await gh('/gists/' + id, { method: 'PATCH', body: JSON.stringify({ files: { [GFILE]: { content: body } } }) });
+    setLS('rl3-sync-at', String(Date.now())); syncMsg = '';
+    if (manual) toast('Synchronisé.');
+  } catch (e) {
+    syncMsg = e.status === 401 ? 'Jeton refusé : vérifie-le, ou crée-en un nouveau.' : (e.status === 403 || e.status === 404) ? 'Jeton sans le droit « gist » : recrée-le en cochant « gist ».' : 'Synchro impossible pour le moment ; nouvel essai au prochain lancement.';
+    if (manual) toast(syncMsg);
+  } finally {
+    syncing = false;
+    if (D && (VIEW === 'home' || VIEW === 'settings')) render();
+  }
+}
+window.addEventListener('online', () => syncNow(false));
+function lastSyncTxt() { const t = +getLS('rl3-sync-at'); if (!t) return ''; const d = new Date(t); return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
+
 /* ---------- Données et progression ---------- */
 async function decrypt(enc, code) {
   if (!window.crypto || !crypto.subtle) throw new Error('nocrypto');
@@ -225,7 +297,7 @@ function chapterView() {
   let h = `<div class="c-${s.id}"><button class="btn ghost" data-go="chapters" style="width:auto;min-height:44px;margin-bottom:14px">← Chapitres</button>
     <span class="chip">${esc(s.nom)}</span><h1 style="margin:6px 0 10px">${esc(c.code)} · ${esc(c.t)}</h1>
     <p class="mut small">${pct(mastery(ns))} % de maîtrise · ${mastered(ns)}/${ns.length} notions maîtrisées</p>${bar(pct(mastery(ns)))}
-    <div class="row" style="margin-top:14px"><button class="btn sc" data-act="freech">Réviser · 10 min</button><button class="btn ghost" data-act="chboss">Boss du chapitre</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn sc" data-act="freech">Réviser</button><button class="btn ghost" data-act="write">Écrire</button><button class="btn ghost" data-act="chboss">Boss</button></div><p class="mut small" style="margin-top:6px">10 min chacun. « Écrire » : tu rédiges, l'appli vérifie les idées clés, et Claude peut corriger en un geste.</p>
     <div class="seg">${tabsL.map(t => `<button data-act="chtab" data-tab="${t[0]}" class="${CHV.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
   if (CHV.tab === 'noyau') h += `<div class="prose">${c.noyau}</div>`;
   else if (CHV.tab === 'pieges') h += `<div class="prose">${c.pieges}</div>`;
@@ -246,6 +318,8 @@ function errorsView() {
 function settingsView() {
   return `<div class="top"><h1>Réglages</h1><span class="who">PLATINI</span></div>
   <div class="list">
+   <div class="item"><b>Synchroniser l'iPhone et le PC</b>${GH() ? `<span class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</span>${syncMsg ? `<span class="err">${esc(syncMsg)}</span>` : ''}<button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn ghost" data-act="syncoff">Désactiver sur cet appareil</button>` : `<span class="mut small">Ta progression passe par un « gist » secret de ton compte GitHub. Elle se met à jour seule à l'ouverture et à la fin de chaque bloc, dès qu'il y a du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois : crée un jeton qui n'a accès qu'aux gists, puis colle-le ici, sur l'iPhone et sur le PC.</span><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions%20L3" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" data-act="syncon">3. Activer la synchro</button>`}</div>
+   <div class="item"><b>Rappels dans ton calendrier</b><span class="mut small">Deux séances de 3 blocs par jour, du 1er au 7 décembre, avec une alerte au début. Choisis tes horaires : le fichier s'ajoute au Calendrier de l'iPhone ou du PC, et les alertes marchent même sans réseau.</span><div class="grid2">${[['9h-14h', '9 h et 14 h'], ['10h-16h', '10 h et 16 h'], ['14h-18h', '14 h et 18 h'], ['17h-20h30', '17 h et 20 h 30']].map(x => `<a class="btn ghost" href="rappels-${x[0]}.ics" target="_blank" rel="noopener">${x[1]}</a>`).join('')}</div></div>
    <div class="item"><b>Copier ma progression</b><span class="mut small">La progression reste sur l'appareil où tu révises. Ce code sert de sauvegarde et de passage entre l'iPhone et le PC : copie-le (dans Notes, par exemple), puis colle-le sur l'autre appareil.</span><button class="btn ghost" data-act="export">Copier le code de progression</button><textarea id="exp" class="field" readonly hidden></textarea></div>
    <div class="item"><b>Ajouter la progression d'un autre appareil</b><span class="mut small">Les deux progressions sont fusionnées : rien n'est perdu, ni ici ni là-bas.</span><textarea id="imp" class="field" placeholder="Colle ici le code copié sur l'autre appareil"></textarea><button class="btn ghost" data-act="import">Fusionner</button></div>
    <div class="item"><b>Installer l'appli</b><span class="mut small">Sur l'iPhone : ouvre l'adresse dans Safari, touche Partager, puis « Sur l'écran d'accueil ». Sur le PC : ouvre l'adresse dans Chrome ou Edge, puis « Installer » (icône à droite de la barre d'adresse). Ouvre-la une fois avec du réseau : elle marche ensuite sans réseau.</span><span class="mut small">Au clavier : touches 1 à 4 pour répondre, V ou F pour vrai ou faux, I pour l'indice, Entrée pour continuer ; pour les questions de mémoire, 1 (je ne savais pas), 2 (à moitié), 3 (je savais).</span></div>
@@ -264,12 +338,13 @@ function mkItem(id, kind, test) {
   const n = NOT[id];
   if (!n) return DIT[id] ? mkDefi(DIT[id], test) : null;
   if (kind === 'vf' && !n.vf) kind = 'qcm';
+  if (kind === 'ecrit' && !n.kw) kind = 'rappel';
   const it = { kind, id, n, test: !!test };
   if (kind === 'qcm') it.opts = shuffle([{ t: n.a, ok: true }].concat(n.l.map(t => ({ t, ok: false }))));
   return it;
 }
 function mkDefi(o, test) { return { kind: 'defi', id: o.id, o, test: !!test }; }
-function fmt(id) { const b = box(id); if (b === 0) return 'qcm'; if (b === 1) return 'vf'; if (b === 2) return 'rappel'; return ['qcm', 'vf', 'rappel'][Math.floor(Math.random() * 3)]; }
+function fmt(id) { if (R && R.force) return R.force; const b = box(id); if (b === 0) return 'qcm'; if (b === 1) return 'vf'; if (b === 2) return 'rappel'; const o = ['qcm', 'vf', 'rappel']; if (NOT[id] && NOT[id].kw) o.push('ecrit'); return o[Math.floor(Math.random() * o.length)]; }
 function take(arr) { while (arr.length) { const x = arr.shift(); if (!R.used[x.id]) return x; } return null; }
 const avail = arr => arr.some(x => !R.used[x.id]);
 function makeTest(s, chs, max, limit, key) {
@@ -297,6 +372,7 @@ function startProgram(n) {
 }
 function startFreeChapter(s, ch) { newRun({ type: 'free', s, label: `Révision · ${chLabel(s, ch)}`, limit: FREE_T, fresh: freshOf(s, [ch]), rev: dueOf(s).filter(n => n.ch === ch), def: defOf(s, [ch]), weak: weakOf(s, [ch]) }); go(); }
 function startChapterBoss(s, ch) { newRun({ type: 'cboss', s, label: `Boss · ${chLabel(s, ch)}`, limit: BOSS_T + 60 }); R.test = makeTest(s, [ch], 15, BOSS_T, 'C' + s + ch); go(); }
+function startWrite(s, ch) { const ns = chNotions(s, ch).filter(n => n.kw); const seenFirst = shuffle(ns.filter(n => seen(n.id))).sort((a, b) => box(a.id) - box(b.id)).concat(shuffle(ns.filter(n => !seen(n.id)))); newRun({ type: 'free', s, label: `Écrire · ${chLabel(s, ch)}`, limit: FREE_T, force: 'ecrit', rev: seenFirst }); go(); }
 function startErrors(s) { newRun({ type: 'free', s, label: 'Mes erreurs', limit: FREE_T, rev: errorsOf(s), def: [], weak: weakOf(s) }); go(); }
 function go() { VIEW = 'run'; R.cur = pickNext(); if (!R.cur) { R.exhausted = true; return endRun(); } startTick(); paintRun('top'); }
 
@@ -364,7 +440,7 @@ function onTick() {
   addTime(dt); paintTimer();
   if (!R.timeUp && R.active >= R.limit) { R.timeUp = true; if (!R.cur || R.cur.done || R.cur.kind === 'noyau' || R.cur.kind === 'testend') endRun(); else paintFoot(); }
 }
-document.addEventListener('visibilitychange', () => { lastTs = Date.now(); if (document.visibilityState === 'hidden' && S) saveNow(); });
+document.addEventListener('visibilitychange', () => { lastTs = Date.now(); if (document.visibilityState === 'hidden' && S) saveNow(); if (document.visibilityState === 'visible' && D && VIEW !== 'run') syncNow(false); });
 window.addEventListener('pagehide', () => { if (S) saveNow(); });
 function endRun(quit) {
   if (!R || R.ended) return;
@@ -379,6 +455,7 @@ function endRun(quit) {
     R.counted = true;
   }
   saveNow(); VIEW = 'end'; paintEnd();
+  setTimeout(() => syncNow(false), 300);
 }
 
 /* ---------- Écran de séance ---------- */
@@ -439,6 +516,12 @@ function itemHtml(it) {
     if (it.done) h += `<p class="mut small" style="margin-top:12px">${it.g === 'ok' ? 'Noté : tu savais.' : it.g === 'mid' ? 'Noté : à moitié, elle revient demain.' : 'Noté : elle revient dans quelques questions.'}</p>`;
     return h;
   }
+  if (it.kind === 'ecrit') {
+    let h = `<div class="kind">Écris ta réponse</div><div class="q">${esc(n.q)}</div>`;
+    if (!it.done) h += `<textarea id="ans" class="field" rows="4" placeholder="Ta réponse, en une ou deux phrases" autocapitalize="sentences">${esc(it.draft || '')}</textarea><p class="mut small" style="margin-top:8px">L'appli cherche les idées clés de la règle, pas les mots exacts.</p>`;
+    else h += ecritFb(it);
+    return h;
+  }
   if (it.kind === 'defi') {
     const o = it.o;
     let h = `<div class="kind">Défi · ${esc(o.d.t)}</div><p class="mut small" style="margin-bottom:8px">${esc(o.d.d)}</p><div class="q">${esc(o.it.x)}</div><div class="opts">`;
@@ -452,6 +535,19 @@ function itemHtml(it) {
   }
   return '';
 }
+function claudePrompt(it) {
+  const n = it.n;
+  return `Corrige ma réponse de cours (${SUBJ[n.s].nom}, ${chLabel(n.s, n.ch)}).\n\nQuestion : ${n.q}\n\nMa réponse : ${it.typed || '(je n\'ai pas su répondre)'}\n\nRéponse de référence, tirée de mon cours : ${n.a}. ${n.e}\n\nConsigne : corrige uniquement le fond. Dis d'abord si ma réponse est juste, incomplète ou fausse. Donne au plus 3 priorités. Termine par la règle à retenir en une phrase. Langage simple, sans métaphore.`;
+}
+function ecritFb(it) {
+  const n = it.n, r = it.kw || { hits: [] }, spec = n.kw || [], groups = spec.filter(Array.isArray), pol = typeof spec[0] === 'string' ? spec[0] : null;
+  let chips = '';
+  if (pol) chips += `<span class="kw ${r.polOk === true ? 'ok' : r.polOk === false ? 'ko' : ''}">${r.polOk === true ? '✓ ' : r.polOk === false ? '✗ ' : ''}${pol === '+' ? 'Oui' : 'Non'}</span>`;
+  groups.forEach((g, i) => { const hit = !!(r.hits && r.hits[i]); chips += `<span class="kw ${hit ? 'ok' : 'ko'}">${hit ? '✓' : '✗'} ${esc(g[0])}</span>`; });
+  const v = it.g === 'ok' ? 'Juste' : it.g === 'mid' ? 'Incomplète' : 'À revoir';
+  const url = 'https://claude.ai/new?q=' + encodeURIComponent(claudePrompt(it));
+  return `<div class="fb ${it.g === 'ok' ? 'good' : it.g === 'mid' ? 'mid' : 'bad'}"><span class="verdict">${v}</span><span class="mine">${it.typed ? '« ' + esc(it.typed) + ' »' : 'Pas de réponse'}</span><div class="kws" aria-label="Idées clés attendues">${chips}</div><span class="ans">Réponse : ${esc(n.a)}</span><span class="ex">${esc(n.e)}</span><span class="mut small">Règle : ${esc(n.t)}</span><a class="btn ghost" data-act="askclaude" href="${esc(url)}" target="_blank" rel="noopener">Faire corriger par Claude</a></div>`;
+}
 function fbHtml(it, g, ans, ex, rule) {
   const v = g === 'ok' ? (it.kind === 'vf' || it.kind === 'defi' ? 'Juste' : 'Juste du premier coup') : g === 'mid' ? "Juste, avec l'indice" : 'Faux';
   return `<div class="fb ${g === 'ok' ? 'good' : g === 'mid' ? 'mid' : 'bad'}"><span class="verdict">${v}</span><span class="ans">${esc(ans)}</span><span class="ex">${esc(ex)}</span>${rule ? `<span class="mut small">Règle : ${esc(rule)}</span>` : ''}</div>`;
@@ -464,6 +560,7 @@ function footHtml() {
   if (it.done) return `<button class="btn sc" data-act="next">${nextLbl}</button>`;
   if (it.kind === 'qcm') return it.test || it.hintShown ? '' : `<button class="btn ghost" data-act="hint">Indice</button>`;
   if (it.kind === 'vf') return `<div class="row"><button class="btn ghost" data-act="vf" data-v="1">Vrai</button><button class="btn ghost" data-act="vf" data-v="0">Faux</button></div>`;
+  if (it.kind === 'ecrit') return `<div class="row"><button class="btn ghost" data-act="ecritskip">Je ne sais pas</button><button class="btn sc" data-act="ecritok">Corriger</button></div>`;
   if (it.kind === 'rappel') return it.revealed ? `<div class="grades"><button class="btn ghost" data-act="self" data-g="ko">Je ne savais pas</button><button class="btn ghost" data-act="self" data-g="mid">À moitié</button><button class="btn sc" data-act="self" data-g="ok">Je savais</button></div>` : `<button class="btn sc" data-act="reveal">Voir la réponse</button>`;
   return '';
 }
@@ -518,7 +615,7 @@ function lockView(mode) {
     catch (e) { er.hidden = false; er.textContent = e && e.message === 'nocrypto' ? "Ce navigateur ne peut pas déchiffrer le contenu : ouvre l'adresse en https dans Safari." : 'Code incorrect.'; }
   });
 }
-function start() { index(); VIEW = 'home'; render(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {} }
+function start() { index(); VIEW = 'home'; render(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {} setTimeout(() => syncNow(false), 600); }
 
 /* ---------- Événements ---------- */
 APP.addEventListener('click', ev => {
@@ -548,6 +645,13 @@ APP.addEventListener('click', ev => {
     case 'dquit': SHEET = null; endRun(true); break;
     case 'export': { const code = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); const ta = document.getElementById('exp'); ta.hidden = false; ta.value = code; ta.select(); (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(code) : Promise.reject()).then(() => toast('Code copié.'), () => toast('Sélectionne le code et copie-le.')); break; }
     case 'import': { try { const o = JSON.parse(decodeURIComponent(escape(atob(document.getElementById('imp').value.trim().replace(/\s+/g, ''))))); if (!o || o.v !== 1) throw 0; if (!o.tdev) o.tdev = { ['old-' + (o.upd || 0)]: Object.assign({}, (o.time && o.time.days) || {}) }; S = mergeState(S, Object.assign(blank(), o)); saveNow(); toast('Progressions fusionnées.'); VIEW = 'home'; render(); } catch (e) { toast('Code illisible : recopie-le en entier.'); } break; }
+    case 'write': startWrite(CHV.s, CHV.ch); break;
+    case 'ecritok': { const it = R.cur; const ta = document.getElementById('ans'); const val = ta ? ta.value.trim() : ''; if (!val) { toast("Écris au moins quelques mots, ou touche « Je ne sais pas »."); break; } it.typed = val; it.kw = kwGrade(val, it.n.kw); answer(it.kw.g === 3 ? 'ok' : it.kw.g === 2 ? 'mid' : 'ko'); break; }
+    case 'ecritskip': { const it = R.cur; it.typed = ''; it.kw = { g: 1, hits: [], polOk: null }; answer('ko'); break; }
+    case 'askclaude': try { navigator.clipboard && navigator.clipboard.writeText(claudePrompt(R.cur)).then(() => toast('Demande copiée aussi : colle-la si Claude ne la montre pas.'), () => {}); } catch (e) {} break;
+    case 'syncon': { const v = (document.getElementById('tok').value || '').trim(); if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(v)) { toast('Ce n\'est pas un jeton GitHub : il commence par ghp_.'); break; } setLS('rl3-gh', v); syncMsg = ''; toast('Synchro en cours…'); syncNow(true); break; }
+    case 'syncnow': syncNow(true); break;
+    case 'syncoff': delLS('rl3-gh'); delLS('rl3-gist'); delLS('rl3-sync-at'); syncMsg = ''; render(); toast('Synchro désactivée sur cet appareil.'); break;
     case 'install': if (BIP) { BIP.prompt(); BIP.userChoice.finally(() => { BIP = null; render(); }); } break;
     case 'reset1': document.getElementById('r1').hidden = true; document.getElementById('r2').hidden = false; break;
     case 'reset2': S = blank(); saveNow(); toast('Progression effacée.'); VIEW = 'home'; render(); break;
@@ -571,6 +675,7 @@ document.addEventListener('keydown', ev => {
   if (it.kind === 'rappel' && it.revealed && /^[123]$/.test(k)) { const b = q(`[data-act=self][data-g="${['ko', 'mid', 'ok'][+k - 1]}"]`); if (b) b.click(); }
 });
 
+APP.addEventListener('input', ev => { if (ev.target.id === 'ans' && R && R.cur) R.cur.draft = ev.target.value; });
 /* ---------- Démarrage ---------- */
 async function boot() {
   S = loadState();
