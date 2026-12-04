@@ -5,7 +5,7 @@ const APP = document.getElementById('app');
 const LS = 'rl3-progress-v1', LSC = 'rl3-code', LSI = 'rl3-install-hide', LSN = 'rl3-n';
 const INT = [0, 1, 2, 3, 5, 8];
 const BOSS_T = 600, EXAM_T = 1200, SIZES = [10, 15, 20];
-const LEARN_BY = '2026-12-06', FOND_BY = '2026-12-07';
+const LEARN_BY = '2026-12-06', MAINT_FROM = '2026-12-07', MAINT_MAX = 60, GOALV = 2;
 const KIND = { A: 'Apprendre', R: 'Réviser', B: 'Boss', E: 'Examen blanc', X: 'Mes erreurs', F: 'Renforcer', W: 'Point faible', C: 'Chapitre', H: 'Écrire' };
 const GROUPS = { cs: [[0, 1, 2], [3, 4], [5, 6], [7, 8]], soc: [[0, 1, 2], [3, 4, 5, 6], [7, 8]] };
 const LEGACY = { Gcs0: 'B11', Gcs1: 'B23', Gcs3: 'B41', Gsoc0: 'B18', Gsoc1: 'B30', Gsoc2: 'B40' };
@@ -33,6 +33,7 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9.5 2.5h5"/></svg>',
 };
 let DEV = getLS('rl3-dev'); if (!DEV) { DEV = 'd' + Math.random().toString(36).slice(2, 10); setLS('rl3-dev', DEV); }
 let BIP = null;
@@ -221,12 +222,11 @@ function lastRoundOf(s) { let o = null; Object.keys(S.blocks).forEach(k => { con
 function planFor(s) {
   const t = T(), due = dueOf(s).length, g = bossDue(s), un = unseenOf(s).length;
   if (g >= 0) return { s, k: 'B', g, pr: 5 };
-  if (t === dayOf(FOND_BY) && !un && examDue(s)) return { s, k: 'E', pr: 4.5 };
   /* En retard sur les notions du jour : on alterne réviser et apprendre, pour ne pas finir la journée sans avoir avancé */
   const lr = lastRoundOf(s), behind = un && learnedToday(s) < quotaToday(s);
   if (due >= Math.ceil(NSZ * 0.6) && !(behind && lr && lr.at === t && lr.k === 'R')) return { s, k: 'R', due, pr: 4 };
   if (un) { const chs = learnChs(s); return { s, k: 'A', chs, un: freshOf(s, chs).length, pr: 3 }; }
-  if (t >= dayOf(FOND_BY) && examDue(s)) return { s, k: 'E', pr: 2 };
+  if (t >= dayOf(MAINT_FROM) && examDue(s)) return { s, k: 'E', pr: 2 };
   if (due) return { s, k: 'R', due, pr: 2 };
   if (examDue(s)) return { s, k: 'E', pr: 1 };
   return { s, k: 'F', pr: 0 };
@@ -250,17 +250,25 @@ function planMeta(p) {
   return `${NSZ} questions · notions fragiles et défis`;
 }
 /* Objectif du jour, en questions : figé à la première ouverture de la journée.
-   Un boss ou un examen blanc qui n'était pas prévu à ce moment-là s'ajoute à l'objectif, pour ne pas manger le temps d'apprentissage. */
+   Jusqu'au dimanche 6 : voir tout le cours ; un boss ou un examen blanc imprévu s'ajoute à l'objectif, pour ne pas manger le temps d'apprentissage.
+   À partir du lundi 7 : entretien léger (30 à 60 questions), le reste du temps va à la méthode ; boss et examens comptent dedans. */
 const testQToday = () => roundKeysOn(T()).reduce((a, k) => a + ('BE'.includes(S.blocks[k].k) ? (S.blocks[k].q || 0) : 0), 0);
+const maintDay = () => T() >= dayOf(MAINT_FROM);
+const todaySec = () => S.time.days[keyOf(T())] || 0;
 function computeGoal() {
   const t = T(), Ld = Math.max(1, dayOf(LEARN_BY) - t + 1);
   let un = 0, learned = 0, tq = 0;
   D.notions.forEach(n => { const c = S.cards[n.id]; if (!c || !c.n) un++; else if (c.f === t) learned++; });
-  let q = Math.max(0, Math.ceil((un + learned) / Ld) - learned) / 0.6 + (dueOf('cs').length + dueOf('soc').length) * 1.15;
-  ['cs', 'soc'].forEach(s => { if (bossDue(s) >= 0) tq += 20; if (t === dayOf(FOND_BY) && examDue(s)) tq += 30; });
-  return { q: Math.min(300, Math.max(30, Math.ceil(q + tq) + doneQ())), t: tq + testQToday() };
+  const newQ = Math.max(0, Math.ceil((un + learned) / Ld) - learned) / 0.6, dueQ = (dueOf('cs').length + dueOf('soc').length) * 1.15;
+  if (maintDay()) return { q: Math.min(300, Math.ceil(newQ) + Math.min(MAINT_MAX, Math.max(30, Math.ceil(dueQ))) + doneQ()), t: 0, m: 1 };
+  ['cs', 'soc'].forEach(s => { if (bossDue(s) >= 0) tq += 20; });
+  return { q: Math.min(300, Math.max(30, Math.ceil(newQ + dueQ + tq) + doneQ())), t: tq + testQToday(), m: 0 };
 }
-function goalQ() { const d = keyOf(T()); if (!S.goal || S.goal.d !== d) { const g = computeGoal(); S.goal = { d, q: g.q, t: g.t }; save(); } return S.goal.q + Math.max(0, testQToday() - (S.goal.t || 0)); }
+function goalQ() {
+  const d = keyOf(T());
+  if (!S.goal || S.goal.d !== d || S.goal.v !== GOALV) { const g = computeGoal(); S.goal = { d, v: GOALV, q: g.q, t: g.t, m: g.m }; save(); }
+  return S.goal.q + (S.goal.m ? 0 : Math.max(0, testQToday() - (S.goal.t || 0)));
+}
 function paceSec() { let n = 0; Object.values(S.cards).forEach(c => { n += c.n || 0; }); return n >= 50 && S.time.total >= 600 ? Math.min(90, Math.max(20, S.time.total / n)) : 35; }
 /* Records : série de bonnes réponses (K), score par taille de round (Q10, Q15, Q20) */
 const recBest = k => (S.boss[k] ? S.boss[k].best : 0);
@@ -312,8 +320,9 @@ function homeView() {
     h += `<div class="note">Pour l'ouvrir sans réseau : dans Safari, touche le bouton Partager, puis « Sur l'écran d'accueil ». Ouvre-la ensuite depuis son icône. <button class="btn ghost" data-act="hideinstall" style="margin-top:10px;min-height:44px">Compris</button></div>`;
   }
   const left = Math.max(0, gq - dq), nr = Math.ceil(left / NSZ);
-  const why = t <= dayOf(LEARN_BY) ? 'pour avoir vu tout le cours le 6 décembre et le revoir le 7' : t === dayOf(FOND_BY) ? 'pour finir de revoir le cours aujourd\'hui' : 'pour garder le cours en tête jusqu\'aux colles des 16 et 17 décembre';
-  h += `<div class="goal"><div class="h"><b>Objectif du jour</b><span class="num">${dq} / ${gq} questions</span></div>${bar(dq / gq * 100)}<span class="mut small">${left ? `Encore ${pl(nr, 'round')} de ${NSZ}, environ ${fmtHM(left * paceSec())} à ton rythme, ${why}.` : `Atteint. Chaque round en plus te donne de l'avance.`}${rd ? ` Fait aujourd'hui : ${pl(rd, 'round')}.` : ''}</span></div>`;
+  const unAll = unseenOf('cs').length + unseenOf('soc').length;
+  const why = t < dayOf(LEARN_BY) ? 'pour avoir vu tout le cours dimanche 6 décembre au soir' : t === dayOf(LEARN_BY) ? 'dernier jour pour voir tout le cours : dès lundi, place à la méthode' : unAll ? `dont ${pl(unAll, 'notion jamais vue', 'notions jamais vues')}, à finir en priorité` : 'pour entretenir le fond ; le reste du temps va à la méthode, jusqu\'aux colles des 16 et 17 décembre';
+  h += `<div class="goal"><div class="h"><b>Objectif du jour</b><span class="num">${dq} / ${gq} questions</span></div>${bar(dq / gq * 100)}<span class="mut small">${left ? `Encore ${pl(nr, 'round')} de ${NSZ}, environ ${fmtHM(left * paceSec())} à ton rythme, ${why}.` : `Atteint. Chaque round en plus te donne de l'avance.`}${rd ? ` Fait aujourd'hui : ${pl(rd, 'round')}.` : ''}</span><span class="worked">${ICON.clock}Travaillé aujourd'hui : <b class="num">${fmtHM(todaySec())}</b> · au total ${fmtHM(S.time.total)}</span></div>`;
   const test = p.k === 'B' || p.k === 'E';
   h += `<section class="next c-${p.s}"><div class="band"><span>Round suivant</span><span>${esc(KIND[p.k])}</span></div><div class="body"><span class="chip">${esc(SUBJ[p.s].nom)}</span><h2>${esc(planTitle(p))}</h2><p class="mut small">${esc(planMeta(p))}</p>${test ? '' : sizeSeg()}<button class="btn sc" data-act="round">Lancer le round</button></div></section>`;
   const w = weakest();
@@ -377,7 +386,7 @@ function settingsView() {
   return `<div class="top"><h1>Réglages</h1><span class="who">PLATINI</span></div>
   <div class="list">
    <div class="item"><b>Synchroniser l'iPhone et le PC</b>${GH() ? `<span class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</span>${syncMsg ? `<span class="err">${esc(syncMsg)}</span>` : ''}<button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn ghost" data-act="syncoff">Désactiver sur cet appareil</button>` : `<span class="mut small">Ta progression passe par un « gist » secret de ton compte GitHub. Elle se met à jour seule à l'ouverture et à la fin de chaque round, dès qu'il y a du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois : crée un jeton qui n'a accès qu'aux gists, puis colle-le ici, sur l'iPhone et sur le PC.</span><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions%20L3" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" data-act="syncon">3. Activer la synchro</button>`}</div>
-   <div class="item"><b>Rappels dans ton calendrier</b><span class="mut small">Deux séances par jour, du 1er au 7 décembre, avec une alerte au début. Choisis tes horaires : le fichier s'ajoute au Calendrier de l'iPhone ou du PC, et les alertes marchent même sans réseau.</span><div class="grid2">${[['9h-14h', '9 h et 14 h'], ['10h-16h', '10 h et 16 h'], ['14h-18h', '14 h et 18 h'], ['17h-20h30', '17 h et 20 h 30']].map(x => `<a class="btn ghost" href="rappels-${x[0]}.ics" target="_blank" rel="noopener">${x[1]}</a>`).join('')}</div></div>
+   <div class="item"><b>Rappels dans ton calendrier</b><span class="mut small">Deux séances par jour jusqu'au dimanche 6 décembre, puis 30 min d'entretien par jour jusqu'au 15, avec une alerte au début. Choisis tes horaires : le fichier s'ajoute au Calendrier de l'iPhone ou du PC, et les alertes marchent même sans réseau.</span><div class="grid2">${[['9h-14h', '9 h et 14 h'], ['10h-16h', '10 h et 16 h'], ['14h-18h', '14 h et 18 h'], ['17h-20h30', '17 h et 20 h 30']].map(x => `<a class="btn ghost" href="rappels-${x[0]}.ics" target="_blank" rel="noopener">${x[1]}</a>`).join('')}</div></div>
    <div class="item"><b>Copier ma progression</b><span class="mut small">La progression reste sur l'appareil où tu révises. Ce code sert de sauvegarde et de passage entre l'iPhone et le PC : copie-le (dans Notes, par exemple), puis colle-le sur l'autre appareil.</span><button class="btn ghost" data-act="export">Copier le code de progression</button><textarea id="exp" class="field" readonly hidden></textarea></div>
    <div class="item"><b>Ajouter la progression d'un autre appareil</b><span class="mut small">Les deux progressions sont fusionnées : rien n'est perdu, ni ici ni là-bas.</span><textarea id="imp" class="field" placeholder="Colle ici le code copié sur l'autre appareil"></textarea><button class="btn ghost" data-act="import">Fusionner</button></div>
    <div class="item"><b>Installer l'appli</b><span class="mut small">Sur l'iPhone : ouvre l'adresse dans Safari, touche Partager, puis « Sur l'écran d'accueil ». Sur le PC : ouvre l'adresse dans Chrome ou Edge, puis « Installer » (icône à droite de la barre d'adresse). Ouvre-la une fois avec du réseau : elle marche ensuite sans réseau.</span><span class="mut small">Au clavier : touches 1 à 4 pour répondre, V ou F pour vrai ou faux, I pour l'indice, Entrée pour continuer (et, sur le bilan, pour lancer le round suivant) ; pour les questions de mémoire, 1 (je ne savais pas), 2 (à moitié), 3 (je savais).</span></div>
@@ -542,7 +551,7 @@ function paintRun(mode) {
   const isQ = it.kind !== 'noyau' && it.kind !== 'testend', qn = Math.min(R.N, R.shown + (isQ && !it.done ? 1 : 0)), tst = R.test && !R.test.done;
   const big = tst ? `<span class="timer boss num" id="tm" aria-label="Temps restant">${fmtMS(R.test.limit - R.test.t)}</span>` : `<span class="timer num" aria-label="Question ${qn} sur ${R.N}">${qn}/${R.N}</span>`;
   const rec = R.combo > R.K0 && R.K0 >= 3;
-  const l2 = `<div class="l2"><span class="num">${tst ? `Question ${qn} sur ${R.N}` : `Temps <span id="tm">${fmtMS(R.active)}</span>`}</span>${R.combo >= 2 ? `<span class="combo num${rec ? ' rec' : R.combo >= 5 ? ' hot' : ''}">Série ×${R.combo}${rec ? ' · record' : ''}</span>` : ''}</div>`;
+  const l2 = `<div class="l2"><span class="chrono num">${tst ? `Question ${qn} sur ${R.N}` : `${ICON.clock}<b id="tm">${fmtMS(R.active)}</b>`}<span class="mut">· aujourd'hui <span id="td">${fmtHM(todaySec())}</span></span></span>${R.combo >= 2 ? `<span class="combo num${rec ? ' rec' : R.combo >= 5 ? ' hot' : ''}">Série ×${R.combo}${rec ? ' · record' : ''}</span>` : ''}</div>`;
   const prog = R.shown / Math.max(1, R.N) * 100;
   APP.innerHTML = `<div class="run c-${s}"><div class="rbar"><div class="l1"><button class="icon" data-act="quit" aria-label="Quitter">${ICON.x}</button><div class="rtitle"><span class="chip">${esc(SUBJ[s].court)}</span><b>${esc(R.label)}</b></div>${big}<button class="icon" data-act="pause" aria-label="Pause">${ICON.pause}</button></div>${l2}<div class="prog"><i id="pg" style="width:${Math.max(0, Math.min(100, prog))}%"></i></div></div><div class="rbody" id="rb">${body}</div><div class="foot"><div id="ft">${footHtml()}</div></div>${R.paused ? `<div class="pause"><div><h2>En pause</h2><p class="mut">Le chrono est arrêté.</p><button class="btn sc" data-act="resume">Reprendre</button></div></div>` : ''}${SHEET === 'quit' ? quitSheet() : ''}</div>`;
   if (mode === 'top') { window.scrollTo(0, 0); return; }
@@ -552,6 +561,7 @@ function paintRun(mode) {
 function paintTimer() {
   const el = document.getElementById('tm'); if (!el || !R) return;
   el.textContent = R.test && !R.test.done ? fmtMS(R.test.limit - R.test.t) : fmtMS(R.active);
+  const td = document.getElementById('td'); if (td) td.textContent = fmtHM(todaySec());
 }
 function paintFoot() { const f = document.getElementById('ft'); if (f) f.innerHTML = footHtml(); }
 function quitSheet() {
@@ -664,7 +674,7 @@ function paintEnd() {
   const exam = t && t.key[0] === 'E';
   const title = t ? (!t.done ? 'Boss abandonné' : exam ? 'Examen blanc terminé' : t.won ? 'Boss battu' : 'Boss pas encore battu') : R.counted ? 'Round terminé' : 'Round interrompu';
   const gq = goalQ(), dq = doneQ(), rd = roundsToday(), p = nextPlan(), w = weakest();
-  const score = t && t.done ? `<div class="big">${t.ok}/${t.tot}</div><span class="mut">${exam ? 'justes' : `il en fallait ${t.need}`} · meilleure série ×${R.cbest}</span>` : `<div class="big">${R.ok}/${R.tot}</div><span class="mut">justes du premier coup · meilleure série ×${R.cbest}</span>`;
+  const score = t && t.done ? `<div class="big">${t.ok}/${t.tot}</div><span class="mut">${exam ? 'justes' : `il en fallait ${t.need}`} · meilleure série ×${R.cbest}</span>` : `<div class="big">${R.ok}/${R.tot}</div><span class="mut">justes du premier coup · meilleure série ×${R.cbest} · round en ${fmtMS(R.active)}</span>`;
   let note = '';
   if (R.exhausted) note = R.counted ? `Round écourté à ${pl(R.shown, 'question')} : plus rien d'autre à travailler ici pour l'instant.` : `Plus rien à travailler ici pour l'instant${R.shown ? ' : round trop court pour compter' : ''}.`;
   else if (!R.counted && !t) note = 'Round interrompu : il ne compte pas dans l\'objectif, mais tes réponses sont gardées.';
@@ -672,7 +682,7 @@ function paintEnd() {
   APP.innerHTML = `<div class="wrap c-${s}"><span class="chip">${esc(SUBJ[s].nom)}</span><h1 style="margin:6px 0 16px">${esc(title)}</h1>
    ${levelOf() > R.lv0 ? `<div class="note" style="font-weight:650">Niveau ${levelOf()} atteint : ${mastered(BYS.cs) + mastered(BYS.soc)} notions maîtrisées.</div>` : ''}${R.recs.map(x => `<div class="note" style="font-weight:650">${esc(x)}</div>`).join('')}
    <div class="endcard">${score}</div>
-   <div class="stats"><div class="stat"><b class="num">${dq} / ${gq}</b><span>questions du jour · ${pl(rd, 'round')}</span>${bar(dq / gq * 100)}</div><div class="stat"><b class="num">${pct(m1)} %</b><span>maîtrise (${m1 >= R.m0 ? '+' : ''}${pct(m1) - pct(R.m0)} pts) · ${k1} maîtrisées</span>${bar(pct(m1))}</div></div>
+   <div class="stats"><div class="stat"><b class="num">${dq} / ${gq}</b><span>questions du jour · ${pl(rd, 'round')} · ${fmtHM(todaySec())} de travail</span>${bar(dq / gq * 100)}</div><div class="stat"><b class="num">${pct(m1)} %</b><span>maîtrise (${m1 >= R.m0 ? '+' : ''}${pct(m1) - pct(R.m0)} pts) · ${k1} maîtrisées</span>${bar(pct(m1))}</div></div>
    ${note ? `<p class="note">${esc(note)}</p>` : ''}
    ${keep ? `<div class="sec">À retenir (${miss.length})</div><div class="keep">${keep}</div>` : `<p class="mut">Aucune erreur : rien à reprendre.</p>`}
    <div style="display:grid;gap:10px;margin-top:20px">${retry ? `<button class="btn sc" data-act="retry">Retenter le boss</button>` : ''}<button class="btn ${retry ? 'ghost' : 'sc'} c-${p.s}" data-act="round">Round suivant · ${esc(SUBJ[p.s].court)} · ${esc(KIND[p.k])}</button>${w ? `<button class="btn ghost" data-act="weak">Round point faible · ${esc(chLabel(w.s, w.ch))}</button>` : ''}<button class="btn ghost" data-go="home">Accueil</button></div></div>`;
