@@ -123,3 +123,4 @@ kbd{font-family:inherit;font-size:12px;border:1px solid var(--line2);border-radi
 .btn kbd{color:inherit;border-color:currentColor;opacity:.6}
 @media (pointer:coarse){kbd{display:none}}
 .phase span:last-child{white-space:nowrap;margin-left:12px}
+@media (max-width:520px){.kpis{grid-template-columns:repeat(2,1fr)!important;row-gap:12px}}

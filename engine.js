@@ -182,7 +182,7 @@ E.checkPack = function (pk) {
 E.examDay = ex => (ex && ex.date ? E.dayOf(ex.date) : null);
 E.activeSubjects = function (ctx) {
   const P = ctx.P, t = ctx.today;
-  return Object.keys(ctx.subjects).filter(s => !(P.archived && P.archived[s])).map(s => {
+  return Object.keys(ctx.subjects).filter(s => !(P.archived && P.archived[s] > 0)).map(s => {
     const ex = (P.exams && P.exams[s]) || null, xd = E.examDay(ex);
     const debut = ex && ex.debut ? E.dayOf(ex.debut) : null;
     return { s, ex, xd, paused: debut != null && t < debut, debut, past: xd != null && xd < t };
@@ -222,7 +222,19 @@ E.subjectState = function (ctx, a) {
 };
 /* Budget : minutes par jour (facultatif) pour une matière → nombre de questions au rythme réel */
 E.capQ = (a, pace) => (a.ex && +a.ex.minutes > 0 ? Math.max(5, Math.floor(+a.ex.minutes * 60 / (pace || 30))) : Infinity);
-E.dayStats = (P, t) => (P.days && P.days[E.keyOf(t)]) || { q: 0, ok: 0, sec: 0, s: {}, prod: {} };
+/* Statistiques d'un jour, additionnées sur tous les appareils (P.ddev[appareil][jour]) */
+E.dayStats = (P, t) => {
+  const k = E.keyOf(t), o = { q: 0, ok: 0, s: {}, prod: {} };
+  const add = d => {
+    if (!d) return; o.q += d.q || 0; o.ok += d.ok || 0;
+    Object.keys(d.s || {}).forEach(s => { const x = o.s[s] || (o.s[s] = { q: 0, ok: 0, sec: 0 }), y = d.s[s]; x.q += y.q || 0; x.ok += y.ok || 0; x.sec += y.sec || 0; });
+    Object.keys(d.prod || {}).forEach(p => { o.prod[p] = (o.prod[p] || 0) + d.prod[p]; });
+  };
+  Object.values(P.ddev || {}).forEach(dv => add(dv[k]));
+  add(P.days && P.days[k]);
+  return o;
+};
+E.dayKeys = P => { const s = new Set(Object.keys(P.days || {})); Object.values(P.ddev || {}).forEach(dv => Object.keys(dv).forEach(k => s.add(k))); return [...s]; };
 /* Objectif du jour, figé à la première ouverture (P.goal) */
 E.computeGoal = function (ctx) {
   const t = ctx.today, pace = ctx.pace || 30, per = {};
@@ -336,7 +348,7 @@ E.needed = function (ex, target) {
 };
 
 /* ---------- Fusion de deux progressions (export d'un autre appareil) ---------- */
-E.blankP = () => ({ v: 2, cards: {}, days: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, settings: {}, mig: {}, upd: 0 });
+E.blankP = () => ({ v: 2, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, settings: {}, mig: {}, upd: 0 });
 E.merge = function (A, B) {
   const o = Object.assign(E.blankP(), A), n = x => x || 0;
   o.cards = Object.assign({}, B.cards || {});
@@ -346,12 +358,17 @@ E.merge = function (A, B) {
   o.tdev = {};
   [B.tdev || {}, A.tdev || {}].forEach(src => Object.keys(src).forEach(dv => { const d = o.tdev[dv] || (o.tdev[dv] = {}); Object.keys(src[dv]).forEach(k => { d[k] = Math.max(n(d[k]), n(src[dv][k])); }); }));
   const uni = (a, b, key) => { const m = {}; (b || []).concat(a || []).forEach(x => { const k = key(x); if (!m[k] || n(x.u) >= n(m[k].u)) m[k] = x; }); return Object.values(m); };
+  o.ddev = {};
+  const dsz = d => (d ? (d.q || 0) + Object.values(d.prod || {}).reduce((a, x) => a + x, 0) : -1);
+  [B.ddev || {}, A.ddev || {}].forEach(src => Object.keys(src).forEach(dv => { const d = o.ddev[dv] || (o.ddev[dv] = {}); Object.keys(src[dv]).forEach(k => { if (dsz(src[dv][k]) >= dsz(d[k])) d[k] = src[dv][k]; }); }));
+  o.gone = Object.assign({}, B.gone || {}); Object.keys(A.gone || {}).forEach(k => { o.gone[k] = Math.max(n(o.gone[k]), n(A.gone[k])); });
+  const alive = x => !o.gone[x.id];
   o.prod = uni(A.prod, B.prod, x => x.id);
-  o.blanks = uni(A.blanks, B.blanks, x => x.id);
-  o.notes = uni(A.notes, B.notes, x => x.id);
-  o.sched = uni(A.sched, B.sched, x => x.id);
+  o.blanks = uni(A.blanks, B.blanks, x => x.id).filter(alive);
+  o.notes = uni(A.notes, B.notes, x => x.id).filter(alive);
+  o.sched = uni(A.sched, B.sched, x => x.id).filter(alive);
   o.exams = Object.assign({}, B.exams || {}); Object.keys(A.exams || {}).forEach(s => { const a = A.exams[s], b = o.exams[s]; if (!b || n(a.u) >= n(b.u)) o.exams[s] = a; });
-  o.archived = Object.assign({}, B.archived || {}, A.archived || {});
+  o.archived = Object.assign({}, B.archived || {}); Object.keys(A.archived || {}).forEach(s => { if (Math.abs(n(A.archived[s])) >= Math.abs(n(o.archived[s]))) o.archived[s] = A.archived[s]; });
   o.coreSeen = Object.assign({}, B.coreSeen || {}, A.coreSeen || {});
   const ra = A.rec || {}, rb = B.rec || {};
   o.rec = { best: Object.assign({}, rb.best || {}), perfect: Math.max(n(ra.perfect), n(rb.perfect)), streakBest: Math.max(n(ra.streakBest), n(rb.streakBest)) };
