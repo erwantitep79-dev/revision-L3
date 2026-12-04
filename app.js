@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.1 (4 déc. 2026)';
+const VERSION = '1.3 (4 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -240,12 +240,14 @@ function todayView() {
   const remQ = Math.max(0, g.q - qDone), remSec = remQ * ctx.pace + Object.keys(g.prod).reduce((a, k) => a + Math.max(0, g.prod[k] - prodDone(k)) * ({ squelette: 330, conditions: 120, plan: 780 }[k] || 120), 0);
   const remRounds = Math.ceil(remQ / size()) + Object.keys(g.prod).reduce((a, k) => a + Math.ceil(Math.max(0, g.prod[k] - prodDone(k)) / (k === 'plan' ? 1 : 3)), 0);
   const totSec = Object.values(E.timeByDay(P)).reduce((a, x) => a + x, 0);
+  let lateTxt = ''; { const bud = +P.settings.budget || 0, tbd = E.timeByDay(P); if (bud && Object.keys(tbd).length >= 3) { const avg = [1, 2, 3].reduce((a, i) => a + (tbd[E.keyOf(t - i)] || 0), 0) / 3; if (avg < bud * 60 * 0.7) lateTxt = `<p class="small" style="color:var(--ko);margin:0 0 10px"><b>En retard sur ton temps visé :</b> ${fmtMin(avg)} par jour ces 3 derniers jours, contre ${bud} min visées.</p>`; } }
   h += `<div class="card"><div class="kpis" style="grid-template-columns:repeat(4,1fr)"><div class="kpi"><b>${fmtMin(sec)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(totSec)}</b><span>au total</span></div><div class="kpi"><b>${remRounds}</b><span>${remRounds > 1 ? 'rounds restants' : 'round restant'}</span></div><div class="kpi"><b>${fmtMin(remSec)}</b><span>temps restant</span></div></div><p class="tiny soft" id="syncst" style="margin:10px 0 0">${esc(syncLine())}</p></div>`;
   h += `<div class="card"><div class="row sb"><h3 style="margin:0">Objectif du jour</h3><span class="small mut">${fmtMin(sec)} travaillées</span></div>
     <div class="row sb small" style="margin-top:10px"><span>Questions de mémoire</span><b>${qDone} / ${g.q}</b></div>${bar(g.q ? qDone / g.q * 100 : 100, qDone >= g.q ? 'ok' : '')}
     ${Object.keys(g.prod).map(k => `<div class="row sb small" style="margin-top:8px"><span>${PRODN[k]}</span><b>${prodDone(k)} / ${g.prod[k]}</b></div>${bar(prodDone(k) / g.prod[k] * 100, prodDone(k) >= g.prod[k] ? 'ok' : '')}`).join('')}
     <p class="small mut" style="margin:10px 0 12px">${remSec > 30 ? `Reste environ ${fmtMin(remSec)} au rythme actuel.` : 'Objectif du jour atteint. Le round bonus vise ton chapitre le plus fragile.'}${P.settings.budget && remSec > 0 && sec + remSec > P.settings.budget * 60 ? ` <b>Au-dessus de ton temps visé (${P.settings.budget} min).</b>` : ''}</p>
-    <button class="btn big wide" data-act="next" id="primary">${esc(nextLabel(na.next))}</button>
+    ${lateTxt}<button class="btn big wide" data-act="next" id="primary">${esc(nextLabel(na.next))}</button>
+    <button class="btn ghost wide" style="margin-top:8px" data-act="quick">Mode 5 minutes</button>
     <div class="row sb" style="margin-top:10px"><div class="seg" role="group" aria-label="Taille des rounds">${SIZES.map(z => `<button data-act="size" data-z="${z}" class="${z === size() ? 'on' : ''}" aria-pressed="${z === size()}">${z}</button>`).join('')}</div><span class="small mut">questions par round</span></div></div>`;
   const rows = acts.filter(a => !a.paused && !a.past).map(a => { const st = E.subjectState(ctx, a); return { a, st }; }).filter(x => x.st.mem.length || Object.keys(x.st.prod).length);
   if (rows.length) {
@@ -260,6 +262,7 @@ function todayView() {
   const paused = acts.filter(a => a.paused);
   if (paused.length) h += `<p class="small mut" style="margin-top:14px">En pause : ${paused.map(a => `${esc(court(a.s))} (reprise le ${E.fmtDay(a.debut, { weekday: undefined })})`).join(', ')}.</p>`;
   const wk = E.weakest(ctx);
+  { const st0 = E.stepStats(P), arr = Object.keys(st0).filter(k => st0[k].n >= 3).map(k => ({ k, m: st0[k].sum / st0[k].n })).sort((a, b) => a.m - b.m); if (arr.length) h += `<p class="small" style="margin:14px 0 0">Étape de méthode la plus fragile : <b>${esc(FIELDN[arr[0].k] || arr[0].k)}</b> (${pct(arr[0].m)} % de réussite). Détail dans Progrès.</p>`; }
   h += `<h2>Autres séances</h2><div class="grid2">
     <button class="item" data-act="weak" ${wk ? '' : 'disabled'}><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Il faut d\'abord voir la moitié d\'un chapitre.'}</span></button>
     <button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Les notions ratées à leur dernière question.</span></button></div>`;
@@ -395,7 +398,7 @@ function addView() {
     <label class="btn ghost" style="margin-top:10px">Choisir des fichiers<input type="file" multiple accept="application/pdf,image/*,.doc,.docx,.txt,.md,text/plain" data-act="srcfile" class="sr"></label>
     <textarea id="srctxt" class="field" style="margin-top:8px" placeholder="… ou colle du texte (notes, plan du cours)"></textarea><input id="srcname" class="field" style="margin-top:8px" placeholder="Titre de ce texte (facultatif)"><button class="btn ghost" style="margin-top:8px" data-act="srctext">Ranger le texte</button></div>`;
   h += `<div class="card"><h3>3. Créer une matière vide</h3><label class="lab" for="nsnom">Nom</label><input id="nsnom" class="field" placeholder="Ex. : Droit des sûretés"><div class="grid2"><div><label class="lab" for="nsdate">Date d'examen <span class="soft">(facultatif)</span></label><input id="nsdate" class="field" type="date"></div><div><label class="lab" for="nsfmt">Épreuve</label><select id="nsfmt" class="field">${Object.keys(FMTN).map(k => `<option value="${k}">${FMTN[k]}</option>`).join('')}</select></div></div><button class="btn" style="margin-top:12px" data-act="newsubj">Créer la matière</button></div>`;
-  h += `<div class="card flat"><h3>Préparer un pack avec Claude</h3><p class="small mut">Copie la demande, ouvre Claude, joins ton cours (PDF, photos), envoie : Claude te rend un fichier à importer ici.</p><button class="btn ghost" data-act="claudepack">Copier la demande et ouvrir Claude</button> <a class="btn quiet" href="FORMAT_PACK.md" target="_blank" rel="noopener">Format des packs</a></div>`;
+  h += `<div class="card flat"><h3>Préparer un pack avec Claude</h3><ol class="small mut" style="padding-left:18px;margin:0 0 8px"><li>Appuie sur « Copier la demande et ouvrir Claude ».</li><li>Dans Claude, colle la demande, puis joins ton cours : PDF, Word ou photos des pages.</li><li>Claude te rend un fichier .json. Enregistre-le, ou copie son contenu.</li><li>Reviens ici : « Importer un pack » (étape 1) vérifie le fichier avant de l'ajouter.</li></ol><button class="btn ghost" data-act="claudepack">Copier la demande et ouvrir Claude</button> <a class="btn quiet" href="FORMAT_PACK.md" target="_blank" rel="noopener">Format des packs</a></div>`;
   return h;
 }
 function packPrompt(sid) {
@@ -410,7 +413,7 @@ function progressView() {
   let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
   const days = [...Array(14)].map((_, i) => t - 13 + i), mx = Math.max(1800, ...days.map(d => tb[E.keyOf(d)] || 0));
   h += `<div class="chart" aria-label="Temps travaillé sur 14 jours">${days.map(d => `<i class="${d === t ? 't' : ''}" style="height:${Math.round((tb[E.keyOf(d)] || 0) / mx * 100)}%" title="${E.fmtDay(d)} : ${fmtMin(tb[E.keyOf(d)] || 0)}"></i>`).join('')}</div><div class="chartl">${days.map(d => `<span>${new Date(d * 864e5).getUTCDate()}</span>`).join('')}</div>
-    <p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (10 min au moins par jour) · record de série en round : ${Object.keys(P.rec.best).map(k => k + ' q. → ' + P.rec.best[k]).join(', ') || '—'} · rounds parfaits : ${P.rec.perfect || 0}</p></div>`;
+    ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (10 min au moins par jour) · record de série en round : ${Object.keys(P.rec.best).map(k => k + ' q. → ' + P.rec.best[k]).join(', ') || '—'} · rounds parfaits : ${P.rec.perfect || 0}</p></div>`;
   subjectsSorted().filter(sj => !isArch(sj.id)).forEach(sj => {
     const s = sj.id, ex = P.exams[s], xd = E.examDay(ex); if (!itemsOf(s).length) return;
     const dd = xd != null ? Math.max(t, xd) : t, m = E.mastery(ctx, s, null, dd), es = E.estimate(ctx, s), ps = E.prodScore(P, s), st = E.stepStats(P, s);
@@ -418,7 +421,7 @@ function progressView() {
     if (ex && ex.date) {
       h += `<div class="row sb"><span class="small mut">${ex.label ? esc(ex.label) + ' · ' : ''}${xd >= t ? 'J-' + (xd - t) : 'passé'}</span>${(() => { const n = E.needed(ex, 10); return n ? `<span class="small">Pour 10 de moyenne : <b>${fr(n.need)}</b></span>` : ''; })()}</div>`;
       if (es && !es.none) {
-        h += `<div style="margin:8px 0 2px"><span class="small mut">Note estimée</span><div class="est">${fr(es.lo)} à ${fr(es.hi)}</div></div><details><summary>Comment c'est calculé</summary><div class="small" style="margin-top:6px">
+        h += `<div style="margin:8px 0 2px"><span class="small mut">Note estimée</span><div class="est">${fr(es.lo)} à ${fr(es.hi)}</div></div>${estSpark(s)}<details><summary>Comment c'est calculé</summary><div class="small" style="margin-top:6px">
           <p>Ce chiffre est un repère, pas une prédiction validée. Il mélange :</p><ul style="padding-left:18px;margin:0 0 6px">
           <li>le fond : ${pct(es.M)} % de ton cours retenu à la date de l'examen (prévision de mémoire)${ex.format === 'qcm' ? '' : ', compté pour 40 %'} ;</li>
           ${ex.format === 'qcm' ? '' : `<li>la méthode : ${es.ps ? pct(es.ps.m) + ' % de réussite sur tes ' + pl(es.ps.n, 'derniers exercices', 'derniers exercices') + ' de production, compté pour 60 %' : 'aucun exercice de production fait : pas de calcul possible'} ;</li>`}
@@ -446,9 +449,10 @@ function settingsView() {
   let h = `<div class="top"><h1>Réglages</h1></div>`;
   h += `<div class="card"><label class="lab" for="sname">Ton nom</label><input id="sname" class="field" value="${esc(name())}" data-set="name">
     <label class="lab" for="sbud">Temps visé par jour dans l'appli <span class="soft">(minutes, facultatif)</span></label><input id="sbud" class="field" inputmode="numeric" value="${esc(P.settings.budget || '')}" placeholder="Ex. : 120" data-set="budget">
-    <p class="tiny soft" style="margin-top:6px">Sert à te prévenir quand l'objectif du jour le dépasse.</p></div>`;
+    <p class="tiny soft" style="margin-top:6px">Sert à te prévenir quand l'objectif du jour le dépasse.</p>
+    <label class="lab" for="sone">Mode une main (iPhone)</label><select id="sone" class="field" data-set="onehand"><option value="">Non</option><option value="1" ${P.settings.onehand ? 'selected' : ''}>Oui : la question se place en bas, près du pouce</option></select></div>`;
   h += `<div class="card"><h3>Synchroniser l'iPhone et le PC</h3>${GH() ? `<p class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</p>${syncMsg ? `<p class="err">${esc(syncMsg)}</p>` : ''}<div class="row"><button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn quiet" data-act="syncoff">Désactiver sur cet appareil</button></div>` : `<p class="small mut">Ta progression passe par un fichier secret de ton compte GitHub (un « gist ») qui ne contient que tes chiffres de révision. Elle se met à jour seule à l'ouverture, à la fin de chaque séance et au retour du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois sur chaque appareil : crée un jeton limité aux gists (choisis une durée longue, par exemple 90 jours), puis colle-le ici.</p><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" style="margin-top:8px" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" style="margin-top:8px" data-act="syncon">3. Activer la synchro</button>`}</div>`;
-  h += `<div class="card"><h3>Sauvegarder et passer d'un appareil à l'autre</h3><p class="small mut">Sauvegarde manuelle, et solution de secours si la synchro n'est pas activée : exporte ici, importe sur l'autre appareil. Les deux progressions sont fusionnées : rien ne se perd.</p>
+  h += `<div class="card"><h3>Sauvegardes de l'appareil</h3><p class="small mut">Une copie par jour, gardée 7 jours sur cet appareil. « Récupérer » fusionne la copie avec ta progression : elle rajoute ce qui manque, elle n'efface rien. Si tu supprimes l'appli de l'iPhone, ces copies partent avec elle : la synchro et l'export restent les vraies protections.</p><button class="btn ghost" data-act="bklist">Voir les sauvegardes</button><div id="bklist" style="margin-top:8px"></div></div><div class="card"><h3>Sauvegarder et passer d'un appareil à l'autre</h3><p class="small mut">Sauvegarde manuelle, et solution de secours si la synchro n'est pas activée : exporte ici, importe sur l'autre appareil. Les deux progressions sont fusionnées : rien ne se perd.</p>
     <div class="row"><button class="btn ghost" data-act="pexport">Exporter (fichier)</button><button class="btn ghost" data-act="pcopy">Copier le code</button></div>
     <label class="btn ghost" style="margin-top:10px">Importer un fichier de progression<input type="file" accept=".json,application/json,text/plain" data-act="pimpfile" class="sr"></label>
     <textarea id="pimp" class="field" style="margin-top:8px" placeholder="… ou colle un code de progression (celui de l'ancienne appli marche aussi)"></textarea><button class="btn ghost" style="margin-top:8px" data-act="pimp">Fusionner ce code</button></div>`;
@@ -477,6 +481,11 @@ function sheetHtml() {
     b = `<h3>${esc(it.titre)}</h3><p>${FMTN[it.format] || ''} · <b>${fmtMin(it.duree * 60)}</b>, sans support${/cpc|code/i.test(it.consignes || '') ? ' (sauf ce que précise la consigne)' : ''}.</p><p class="small mut">Prépare tes copies. Le sujet s'affiche au départ du chrono. Tu peux mettre en pause, mais le jour J tu ne pourras pas.</p><div class="row" style="margin-top:12px"><button class="btn" data-act="blankgo" data-id="${esc(it.id)}">Démarrer le chrono</button><button class="btn ghost" data-act="closesheet">Plus tard</button></div>`;
   } else if (SHEET.k === 'blanksched') {
     b = `<h3>Prévoir l'examen blanc</h3><label class="lab" for="bsd">Date</label><input id="bsd" class="field" type="date" value="${E.keyOf(T() + 1)}"><div class="row" style="margin-top:14px"><button class="btn" data-act="blankschedok" data-id="${esc(SHEET.id)}">Prévoir</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
+  } else if (SHEET.k === 'pause') {
+    b = `<h3>En pause</h3><p class="small mut">Le chrono et le temps travaillé sont arrêtés. Reprends quand tu veux.</p><div class="row"><button class="btn sc" data-act="closesheet" id="primary">Reprendre <kbd>Entrée</kbd></button><button class="btn ghost" data-act="quit">Quitter le round</button></div>`;
+  } else if (SHEET.k === 'prev') {
+    const h = R.hist, i = Math.min(SHEET.i, h.length - 1);
+    b = `<h3>Question précédente · ${i + 1}/${h.length}</h3><p class="tiny soft" style="margin:0 0 8px">Lecture seule : ta note n'est pas modifiée.</p><div class="prevbox">${entryHtml(h[i])}</div><div class="row" style="margin-top:12px">${i > 0 ? '<button class="btn ghost" data-act="prevback">← Plus avant</button>' : ''}${i < h.length - 1 ? '<button class="btn ghost" data-act="prevfwd">Plus récente →</button>' : ''}<button class="btn" data-act="closesheet">Retour à la question</button></div>`;
   } else if (SHEET.k === 'quit') {
     b = `<h3>Quitter le round ?</h3><p class="small mut">Tes réponses déjà données sont gardées.</p><div class="row"><button class="btn" data-act="closesheet">Continuer le round</button><button class="btn ghost" data-act="quitok">Quitter</button></div>`;
   } else if (SHEET.k === 'blankquit') {
@@ -502,8 +511,8 @@ function fmtFor(it, forced) {
   if (L === 2) { const o = ['rappel']; if (has.vf) o.push('vf'); if (has.tr) o.push('trou', 'trou'); if (has.kw) o.push('ecrit'); return pick(o); }
   const o = ['rappel']; if (has.kw) o.push('ecrit', 'ecrit', 'ecrit'); if (has.tr) o.push('trou'); return pick(o);
 }
-const entry = (it, forced) => ({ it, f: fmtFor(it, forced), st: {} });
-function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, pos: 0, sec: 0, log: [], cur: null, paused: false }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
+const entry = (it, forced) => { const e = { it, f: fmtFor(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
+function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [] }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
 function go() { if (!R.N) { R = null; toast('Rien à proposer ici pour le moment.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); startTick(); paintRun(); }
 function nextEntry() {
   const k = R.re.findIndex(x => x.at <= R.pos);
@@ -544,7 +553,7 @@ function startTest(s, ch) {
 function startClasse(s, set) { const its = shuffle(itemsOf(s, i => i.type === 'classement' && i.set === set)).slice(0, 10); newRun({ kind: 'classe', s, label: set, q: its.map(it => entry(it)) }); go(); }
 function startErrors() {
   const t = T(), act = new Set(E.activeSubjects(ctxNow()).filter(a => !a.paused).map(a => a.s));
-  const its = C.items.filter(i => E.MEMORY[i.type] && act.has(i.s) && P.cards[i.id] && P.cards[i.id].g === 1 && P.cards[i.id].last < t).sort((a, b) => P.cards[b.id].last - P.cards[a.id].last).slice(0, size());
+  const its = C.items.filter(i => E.MEMORY[i.type] && act.has(i.s) && P.cards[i.id] && P.cards[i.id].g === 1 && P.cards[i.id].last < t).sort((a, b) => { const ca = P.cards[a.id], cb = P.cards[b.id]; return ((cb.n - 2 * cb.w) - (ca.n - 2 * ca.w)) || (cb.last - ca.last); }).slice(0, size());
   if (!its.length) return toast('Aucune erreur à reprendre pour le moment.');
   newRun({ kind: 'errors', label: 'Mes erreurs', q: its.map(it => entry(it, 'qcm')) }); go();
 }
@@ -574,7 +583,7 @@ function answer(g) {
   }
   R.pos++;
   if (g === 1 && !R.test && E.MEMORY[it.type] && (R.reCount[it.id] || 0) < 2) { R.reCount[it.id] = (R.reCount[it.id] || 0) + 1; R.re.push({ it, f: it.type === 'classement' ? 'classe' : 'qcm', at: R.pos + 3 }); }
-  R.log.push({ id: it.id, g, f: en.f, re: !!en.re });
+  R.log.push({ id: it.id, g, f: en.f, re: !!en.re, sec: Math.max(0, Math.round((Date.now() - (en.t0 || Date.now())) / 1000)) });
   saveP(); paintRun();
 }
 /* Exercices de production : score de 0 à 1, détail par étape */
@@ -591,9 +600,23 @@ function answerProd(en, score, parts, txt) {
 }
 function nextStep() {
   if (!R) return;
+  if (R.cur && R.cur.done && R.cur.f !== 'core') { R.hist.push(R.cur); if (R.hist.length > 12) R.hist.shift(); }
   R.cur = nextEntry(); lastAct = Date.now();
   if (!R.cur) return endRun();
   paintRun('top');
+}
+function snapEst() { try { const ctx = ctxNow(); P.estH = P.estH || {}; E.activeSubjects(ctx).filter(a => a.ex && a.ex.date && !a.paused && !a.past).forEach(a => { const es = E.estimate(ctx, a.s); if (es && !es.none) (P.estH[a.s] = P.estH[a.s] || {})[KEY()] = [Math.round(es.lo * 10) / 10, Math.round(es.hi * 10) / 10]; }); } catch (e) {} }
+function estSpark(s) {
+  const H = P.estH && P.estH[s], ks = H ? Object.keys(H).sort().slice(-14) : [];
+  if (ks.length < 2) return `<p class="tiny soft" style="margin:4px 0">La courbe apparaît après deux jours de séances.</p>`;
+  const m = ks.map(k => (H[k][0] + H[k][1]) / 2), W = 300, Hh = 48, x = i => Math.round(i * (W / (ks.length - 1))), y = v => Math.round(Hh - 4 - (Math.min(20, Math.max(0, v)) / 20) * (Hh - 8));
+  return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" height="${Hh}" role="img" aria-label="Note estimée au fil des jours"><polyline points="${m.map((v, i) => x(i) + ',' + y(v)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2"/></svg><p class="tiny soft" style="margin:0 0 6px">Milieu de la fourchette : ${fr(m[0])} → ${fr(m[m.length - 1])} sur ${ks.length} jours.</p>`;
+}
+function weekCmp(t) {
+  const tb = E.timeByDay(P), sum = (a, b) => { let s2 = 0, q = 0; for (let i = a; i <= b; i++) { s2 += tb[E.keyOf(t - i)] || 0; q += E.dayStats(P, t - i).q || 0; } return { s: s2, q }; };
+  const w1 = sum(0, 6), w0 = sum(7, 13); if (!w0.s && !w0.q) return '';
+  const dq = w1.q - w0.q;
+  return `<p class="small" style="margin:10px 0 0">Cette semaine : <b>${fmtMin(w1.s)}</b> et <b>${w1.q} questions</b>. Semaine précédente : ${fmtMin(w0.s)} et ${w0.q} questions (${dq >= 0 ? '+' : ''}${dq}).</p>`;
 }
 function endRun(quit, timeout) {
   stopTick(); if (!R) return;
@@ -604,7 +627,7 @@ function endRun(quit, timeout) {
   if (R.test) { const k = 'test:' + R.s + ':' + R.ch; P.rec.best[k] = Math.max(P.rec.best[k] || 0, R.ok); }
   if (R.kind === 'learn') P.lastLearn = { day: t, s: R.s };
   LASTEND = { label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s };
-  saveNow(); R = null; VIEW = quit ? 'today' : 'end'; if (quit) TAB = 'today'; render(); syncSoon();
+  snapEst(); saveNow(); R = null; VIEW = quit ? 'today' : 'end'; if (quit) TAB = 'today'; render(); syncSoon();
 }
 function endView() {
   const L = LASTEND || { n: 0, N: 0, ok: 0 };
@@ -613,6 +636,7 @@ function endView() {
   let h = `<div class="top"><h1>${L.timeout ? 'Temps écoulé' : 'Bilan du round'}</h1></div><div class="card"><p class="small mut" style="margin:0 0 8px">${esc(L.label)}</p><div class="kpis">`;
   if (prod.length) h += `<div class="kpi"><b>${pct(prod.reduce((a, x) => a + x.score, 0) / prod.length)} %</b><span>réussite moyenne</span></div><div class="kpi"><b>${prod.length}</b><span>${prod.length > 1 ? 'exercices' : 'exercice'}</span></div>`;
   else h += `<div class="kpi"><b>${L.ok}/${L.n}</b><span>justes du premier coup</span></div><div class="kpi"><b>${L.best}</b><span>meilleure série</span></div>`;
+  const tq = L.log.filter(x => x.sec != null && x.f !== 'core'); if (tq.length && !prod.length) h += `<div class="kpi"><b>${Math.round(tq.reduce((a, x) => a + x.sec, 0) / tq.length)} s</b><span>par question</span></div>`;
   h += `<div class="kpi"><b>${fmtMin(L.sec)}</b><span>durée</span></div></div>`;
   if (L.test) h += `<p class="small" style="margin:10px 0 0">${L.ok >= 16 ? 'Réussi : 16 bonnes réponses au moins.' : 'Il en fallait 16 : recommence plus tard.'}</p>`;
   h += `</div>`;
@@ -623,7 +647,9 @@ function endView() {
 
 /* ---------- Affichage d'une question ---------- */
 const LET = ['A', 'B', 'C', 'D', 'E', 'F'];
-function prodLeft() { const en = R && R.cur; if (!en || en.done || !en.it || !E.PROD[en.it.type] || !en.it.min || !en.t0) return null; if (en.f === 'plan' && (en.st.stage || 'write') !== 'write') return null; return en.it.min * 60 - Math.floor((Date.now() - en.t0) / 1000); }
+const nowT = () => (SHEET && SHEET.at ? SHEET.at : Date.now());
+function unSheet() { if (SHEET && SHEET.at && VIEW === 'run' && R && R.cur && R.cur.t0 && !R.cur.done) R.cur.t0 += Date.now() - SHEET.at; SHEET = null; }
+function prodLeft() { const en = R && R.cur; if (!en || en.done || !en.it || !E.PROD[en.it.type] || !en.it.min || !en.t0) return null; if (en.f === 'plan' && (en.st.stage || 'write') !== 'write') return null; return en.it.min * 60 - Math.floor((nowT() - en.t0) / 1000); }
 function clockTxt() { if (!R) return ''; if (R.limit) return fmtClock(R.limit - R.sec); const l = prodLeft(); if (l != null) return l >= 0 ? fmtClock(l) : '+' + fmtClock(-l); return fmtClock(R.sec); }
 function clockWarn() { if (!R) return false; if (R.limit) return R.limit - R.sec < 60; const l = prodLeft(); return l != null && l < 60; }
 function paintRun(mode) {
@@ -631,7 +657,7 @@ function paintRun(mode) {
   const en = R.cur; if (!en) return endRun();
   if (en.f !== 'core' && !en.t0) en.t0 = Date.now();
   const num = Math.min(R.n + (en.done || en.f === 'core' ? 0 : 1), R.N) || 1;
-  APP.innerHTML = `<div class="run"><div class="rhead"><div class="l1"><button class="btn quiet" data-act="quit" aria-label="Quitter le round">✕</button><span class="cnt">${en.f === 'core' ? 'Noyau' : num + '/' + R.N}${en.re ? ' · reprise' : ''}</span><span class="clk ${clockWarn() ? 'warn2' : ''}" id="clk">${clockTxt()}</span></div><div class="l2"><span>${esc(R.label)}</span><span id="tday">Aujourd'hui ${fmtMin(todaySec())}</span><span>Série ${R.streak}</span></div></div><div class="rbody">${entryHtml(en)}</div></div><div class="rfoot"><div class="in">${footHtml(en)}</div></div>${sheetHtml()}`;
+  APP.innerHTML = `<div class="run ${P.settings.onehand ? 'one' : ''}"><div class="rhead"><div class="l1"><button class="btn quiet" data-act="quit" aria-label="Quitter le round">✕</button><span class="cnt">${en.f === 'core' ? 'Noyau' : num + '/' + R.N}${en.re ? ' · reprise' : ''}</span><span class="clk ${clockWarn() ? 'warn2' : ''}" id="clk">${clockTxt()}</span></div><div class="l2"><span>${esc(R.label)}</span><span id="tday">Aujourd'hui ${fmtMin(todaySec())}</span><span>Série ${R.streak}</span></div><div class="l3"><button class="btn quiet" data-act="pause">Pause <kbd>P</kbd></button>${R.hist.length ? '<button class="btn quiet" data-act="prev">← Question précédente</button>' : ''}</div></div><div class="rbody">${SHEET && SHEET.k === 'pause' ? '<p class="small mut" style="margin-top:24px">Round en pause. La question est masquée.</p>' : entryHtml(en)}</div></div><div class="rfoot"><div class="in">${footHtml(en)}</div></div>${sheetHtml()}`;
   if (mode === 'top') window.scrollTo(0, 0);
   if (!en.done && fine()) { const f = APP.querySelector('.rbody textarea, .rbody input.field'); if (f) f.focus({ preventScroll: true }); }
 }
@@ -666,9 +692,9 @@ function entryHtml(en) {
     return h;
   }
   if (en.f === 'rappel') {
-    let h = `<div class="kind">De mémoire</div><div class="q">${esc(it.q)}</div>`;
-    if (!st.rev) h += `<p class="small mut">Formule ta réponse dans ta tête ou à voix haute, puis vérifie.</p>`;
-    else h += `<div class="fb mid" style="background:var(--acc2)"><span class="ans">${esc(it.a)}</span><span>${esc(it.e)}</span>${ref ? `<span class="src">${esc(ref)}</span>` : ''}</div>`;
+    let h = en.inv ? `<div class="kind">À l'envers</div><div class="q">${esc(it.a)}</div>` : `<div class="kind">De mémoire</div><div class="q">${esc(it.q)}</div>`;
+    if (!st.rev) h += `<p class="small mut">${en.inv ? 'Voici la réponse : retrouve la question ou la notion, dans ta tête ou à voix haute, puis vérifie.' : 'Formule ta réponse dans ta tête ou à voix haute, puis vérifie.'}</p>`;
+    else h += `<div class="fb mid" style="background:var(--acc2)"><span class="ans">${esc(en.inv ? it.q : it.a)}</span><span>${esc(it.e)}</span>${ref ? `<span class="src">${esc(ref)}</span>` : ''}</div>`;
     if (en.done) h += `<p class="small mut" style="margin-top:10px">${en.g === 3 ? 'Noté : tu savais.' : en.g === 2 ? 'Noté : à moitié, elle revient bientôt.' : 'Noté : elle revient dans quelques questions.'}</p>`;
     return h;
   }
@@ -781,14 +807,16 @@ function claudePrompt(en) {
   if (en.f === 'squelette') return `Corrige le squelette de mon raisonnement de cas pratique (${sn}).\n\nFaits : ${it.faits}\nQuestion : ${it.q}\n\nMa réponse :\n${it.fields.map(f => `- ${FIELDN[f.k]} : ${st.v[f.k] || '(vide)'}`).join('\n')}\n\nCorrigé de la fiche :\n${it.fields.map(f => `- ${FIELDN[f.k]} : ${f.a}`).join('\n')}\n\nConsigne : dis pour chaque étape si c'est juste, incomplet ou faux, puis trois priorités au maximum. Vérifie que je n'oublie aucune condition ni l'exception. Langage simple.`;
   if (en.f === 'conditions') return `Corrige ma liste de conditions (${sn}).\n\nQuestion : ${it.q}\n\nMa réponse : ${st.typed}\n\nConditions attendues : ${it.conds.map(c => c.t).join(' ; ')}${it.exc ? '\nException : ' + it.exc.t : ''}\n\nConsigne : dis ce qui manque ou ce qui est faux, puis la règle complète à retenir. Langage simple.`;
   if (en.f === 'plan') return `Corrige mon plan de dissertation (${sn}).\n\nSujet : « ${it.sujet} »\n\nMa problématique : ${st.v.pb || ''}\nI. ${st.v.I || ''}\n  A. ${st.v.IA || ''}\n  B. ${st.v.IB || ''}\nII. ${st.v.II || ''}\n  A. ${st.v.IIA || ''}\n  B. ${st.v.IIB || ''}\nRéférences prévues : ${st.v.refs || '(aucune)'}\n\nConsigne : note ce plan sur 20 comme un correcteur de faculté, puis trois priorités au maximum (problématique, titres qui répondent au sujet, règles et exceptions qui manquent). Ne me donne pas de plan tout fait. Langage simple.`;
-  return '';
+  const refA = en.f === 'vf' ? `C'est ${it.vfv ? 'vrai' : 'faux'}.` : en.f === 'trou' ? (it.trA || []).join(' ou ') : en.f === 'classe' ? it.cats[it.c] : it.a;
+  const qq = it.q || it.vf || it.x || it.tr;
+  return `Explique-moi cette question de cours (${sn}, ${chLabel(it.s, it.ch)}).\n\nQuestion : ${qq}\n\nRéponse de référence : ${refA}. ${it.e || ''}\n\nCe que j'ai répondu : ${en.g === 3 ? 'juste' : en.g === 2 ? 'à moitié' : 'faux ou « je ne sais pas »'}.\n\nConsigne : explique en trois phrases pourquoi, donne le texte ou l'arrêt qui fonde la règle, puis pose-moi une question de contrôle différente. Langage simple, sans métaphore.`;
 }
 function footHtml(en) {
   const it = en.it;
   const cont = `<button class="btn sc" data-act="next1" id="primary">Continuer <kbd>Entrée</kbd></button>`;
   if (en.f === 'core') return `<button class="btn sc" data-act="coreok" id="primary">J'ai lu, je commence</button>`;
   if (en.done) {
-    const ask = ['ecrit', 'squelette', 'conditions', 'plan'].includes(en.f) ? `<a class="btn ghost" href="${esc(claudeUrl(claudePrompt(en)))}" target="_blank" rel="noopener" data-act="askclaude">Faire corriger par Claude</a>` : '';
+    const ask = ['ecrit', 'squelette', 'conditions', 'plan', 'qcm', 'vf', 'trou', 'rappel', 'classe'].includes(en.f) ? `<a class="btn ghost" href="${esc(claudeUrl(claudePrompt(en)))}" target="_blank" rel="noopener" data-act="askclaude">Faire corriger par Claude</a>` : '';
     return ask + cont;
   }
   if (en.f === 'qcm' || en.f === 'classe' || en.f === 'vf') return `<button class="btn quiet" data-act="idk">Je ne sais pas</button>`;
@@ -1058,16 +1086,23 @@ APP.addEventListener('click', async ev => {
     case 'syncon': { const v = (document.getElementById('tok').value || '').trim(); if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(v)) return toast('Ce n\'est pas un jeton GitHub : il commence par ghp_.'); setLS('rl3-gh', v); syncMsg = ''; toast('Synchro en cours…'); render(); return syncNow(true); }
     case 'syncnow': return syncNow(true);
     case 'syncoff': delLS('rl3-gh'); delLS('rl3-gist'); delLS('rl3-sync-at'); syncMsg = ''; render(); return toast('Synchro désactivée sur cet appareil.');
+    case 'bklist': { let b = {}; try { b = (await IDB.get('kv', 'backups')) || {}; } catch (e) {} const ks = Object.keys(b).sort().reverse(), box = document.getElementById('bklist'); if (box) box.innerHTML = ks.length ? ks.map(k => `<div class="row sb small" style="padding:4px 0"><span>${esc(E.fmtDay(E.dayOf(k), { weekday: 'long', month: 'long' }))}</span><button class="btn ghost" data-act="bkrestore" data-d="${esc(k)}">Récupérer</button></div>`).join('') : '<p class="small mut">Aucune sauvegarde pour l\'instant : la première est faite 6 secondes après l\'ouverture de l\'appli.</p>'; return; }
+    case 'bkrestore': { let b = {}; try { b = (await IDB.get('kv', 'backups')) || {}; } catch (e) {} return importProgress(b[t.dataset.d]); }
     case 'pexport': download(`revisions-progression-${KEY()}.json`, exportProgress()); return toast('Progression exportée.');
     case 'pcopy': return copyText(btoa(unescape(encodeURIComponent(exportProgress()))), 'Code copié : colle-le sur l\'autre appareil.');
     case 'pimp': return importProgress(document.getElementById('pimp').value);
     case 'lock': delLS(LSC); delLS(OLD_C); try { await IDB.del('kv', 'builtin'); } catch (e) {} return location.reload();
     case 'reset1': document.getElementById('r1').classList.add('hide'); document.getElementById('r2').classList.remove('hide'); return;
     case 'reset2': { const keep = P.settings; P = E.blankP(); P.settings = keep; P.mig = { rl3: -1, n10: 1, notes: 1, sched: 1 }; Object.values(C.subjects).forEach(sj => { const ex = (C.seed.exams && C.seed.exams[sj.id]) || sj.examen; if (ex) P.exams[sj.id] = Object.assign({ u: 0 }, JSON.parse(JSON.stringify(ex))); }); saveNow(); toast('Progression effacée.'); VIEW = 'today'; TAB = 'today'; return render(); }
-    case 'closesheet': SHEET = null; return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render();
-    case 'closesheet-bg': if (ev.target === t) { SHEET = null; return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render(); } return;
+    case 'closesheet': unSheet(); return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render();
+    case 'closesheet-bg': if (ev.target === t) { unSheet(); return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render(); } return;
     /* séance */
-    case 'quit': SHEET = { k: 'quit' }; return paintRun();
+    case 'quick': startNext(); if (R && !R.ended) { R.limit = 300; R.label = '5 minutes · ' + R.label; paintRun(); } return;
+    case 'quit': SHEET = { k: 'quit', at: SHEET && SHEET.at || Date.now() }; return paintRun();
+    case 'pause': SHEET = { k: 'pause', at: Date.now() }; return paintRun();
+    case 'prev': if (!R || !R.hist.length) return; SHEET = { k: 'prev', i: R.hist.length - 1, at: Date.now() }; return paintRun();
+    case 'prevback': SHEET.i = Math.max(0, SHEET.i - 1); return paintRun();
+    case 'prevfwd': SHEET.i = Math.min(R.hist.length - 1, SHEET.i + 1); return paintRun();
     case 'quitok': SHEET = null; return endRun(true);
     case 'coreok': { const en = R.cur; P.coreSeen[en.core.id] = T(); saveP(); return nextStep(); }
     case 'next1': return nextStep();
@@ -1110,12 +1145,24 @@ APP.addEventListener('input', ev => {
 document.addEventListener('keydown', ev => {
   lastAct = Date.now();
   if (VIEW === 'end' && ev.key === 'Enter') { const b = document.getElementById('primary'); if (b) { ev.preventDefault(); b.click(); } return; }
+  if (VIEW === 'run' && R && SHEET && !ev.altKey && !ev.metaKey && !ev.ctrlKey && (SHEET.k === 'pause' || SHEET.k === 'prev')) {
+    const kk = ev.key;
+    if (SHEET.k === 'pause' && (kk === 'Enter' || kk === ' ' || kk.toLowerCase() === 'p')) { ev.preventDefault(); unSheet(); return paintRun(); }
+    if (SHEET.k === 'prev') {
+      if (kk === 'Escape' || kk === 'Enter') { ev.preventDefault(); unSheet(); return paintRun(); }
+      if (kk === 'ArrowLeft' && SHEET.i > 0) { ev.preventDefault(); SHEET.i--; return paintRun(); }
+      if (kk === 'ArrowRight' && SHEET.i < R.hist.length - 1) { ev.preventDefault(); SHEET.i++; return paintRun(); }
+    }
+    return;
+  }
   if (VIEW !== 'run' || !R || !R.cur || SHEET || ev.altKey) return;
   const en = R.cur, k = ev.key.toLowerCase(), inField = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
   if (k === 'enter' && (ev.metaKey || ev.ctrlKey)) { const b = document.getElementById('primary'); if (b) { ev.preventDefault(); b.click(); } return; }
   if (inField) { if (k === 'enter' && document.activeElement.tagName === 'INPUT' && !en.done && (en.f === 'trou')) { ev.preventDefault(); validTyped(); } return; }
   if (ev.metaKey || ev.ctrlKey) return;
   if (k === 'enter' || k === ' ') { const b = document.getElementById('primary') || APP.querySelector('.rfoot .btn.sc'); if (b) { ev.preventDefault(); b.click(); } return; }
+  if (k === 'p') { ev.preventDefault(); SHEET = { k: 'pause', at: Date.now() }; return paintRun(); }
+  if (ev.key === 'ArrowLeft' && R.hist.length) { ev.preventDefault(); SHEET = { k: 'prev', i: R.hist.length - 1, at: Date.now() }; return paintRun(); }
   if (en.done) return;
   if ((en.f === 'qcm' || en.f === 'classe') && /^[a-f]$/.test(k)) { const b = APP.querySelector(`[data-act=${en.f === 'qcm' ? 'opt' : 'copt'}][data-i="${'abcdef'.indexOf(k)}"]`); if (b && !b.disabled) b.click(); return; }
   if (en.f === 'vf' && (k === 'v' || k === 'f')) { const b = APP.querySelector(`[data-act=vf][data-v="${k === 'v' ? 1 : 0}"]`); if (b) b.click(); return; }
@@ -1130,4 +1177,6 @@ if ('serviceWorker' in navigator) {
 }
 window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E };
 boot();
+async function dailyBackup() { try { const b = (await IDB.get('kv', 'backups')) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, 'backups'); } } catch (e) {} }
+setTimeout(dailyBackup, 6000);
 })();

@@ -124,3 +124,6 @@ kbd{font-family:inherit;font-size:12px;border:1px solid var(--line2);border-radi
 @media (pointer:coarse){kbd{display:none}}
 .phase span:last-child{white-space:nowrap;margin-left:12px}
 @media (max-width:520px){.kpis{grid-template-columns:repeat(2,1fr)!important;row-gap:12px}}
+
+.rhead .l3{display:flex;gap:6px;margin-top:6px}.rhead .l3 .btn{padding:4px 10px;min-height:0;font-size:13px}.prevbox{pointer-events:none}
+.run.one .rbody{min-height:calc(100dvh - 230px);display:flex;flex-direction:column;justify-content:flex-end}

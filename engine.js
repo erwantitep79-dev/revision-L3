@@ -348,7 +348,7 @@ E.needed = function (ex, target) {
 };
 
 /* ---------- Fusion de deux progressions (export d'un autre appareil) ---------- */
-E.blankP = () => ({ v: 2, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, settings: {}, mig: {}, upd: 0 });
+E.blankP = () => ({ v: 2, estH: {}, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, settings: {}, mig: {}, upd: 0 });
 E.merge = function (A, B) {
   const o = Object.assign(E.blankP(), A), n = x => x || 0;
   o.cards = Object.assign({}, B.cards || {});
@@ -364,6 +364,7 @@ E.merge = function (A, B) {
   o.gone = Object.assign({}, B.gone || {}); Object.keys(A.gone || {}).forEach(k => { o.gone[k] = Math.max(n(o.gone[k]), n(A.gone[k])); });
   const alive = x => !o.gone[x.id];
   o.prod = uni(A.prod, B.prod, x => x.id);
+  o.estH = {}; [B.estH || {}, A.estH || {}].forEach(src => Object.keys(src).forEach(k => { o.estH[k] = Object.assign(o.estH[k] || {}, src[k]); }));
   o.blanks = uni(A.blanks, B.blanks, x => x.id).filter(alive);
   o.notes = uni(A.notes, B.notes, x => x.id).filter(alive);
   o.sched = uni(A.sched, B.sched, x => x.id).filter(alive);
