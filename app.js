@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.0 (5 déc. 2026)';
+const VERSION = '1.1 (4 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -173,7 +173,7 @@ function start() {
   buildContent(); applySeeds();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   if (P.curBlank) { const b = P.blanks.find(x => x.id === P.curBlank && !x.done); if (b && C.byId[b.item]) { BL = b; BL.paused = true; VIEW = 'blank'; render(); toast('Examen blanc en pause : reprends quand tu veux.'); return; } P.curBlank = null; }
-  VIEW = 'today'; render();
+  VIEW = 'today'; render(); setTimeout(() => syncNow(false), 700);
   if (P.mig.rl3 > 0 && !P.mig.rl3told) { P.mig.rl3told = 1; saveP(); setTimeout(() => toast(`Progression de l'ancienne appli reprise (${P.mig.rl3n || 0} notions).`, 4200), 400); }
 }
 function lockView(mode) {
@@ -240,7 +240,7 @@ function todayView() {
   const remQ = Math.max(0, g.q - qDone), remSec = remQ * ctx.pace + Object.keys(g.prod).reduce((a, k) => a + Math.max(0, g.prod[k] - prodDone(k)) * ({ squelette: 330, conditions: 120, plan: 780 }[k] || 120), 0);
   const remRounds = Math.ceil(remQ / size()) + Object.keys(g.prod).reduce((a, k) => a + Math.ceil(Math.max(0, g.prod[k] - prodDone(k)) / (k === 'plan' ? 1 : 3)), 0);
   const totSec = Object.values(E.timeByDay(P)).reduce((a, x) => a + x, 0);
-  h += `<div class="card"><div class="kpis" style="grid-template-columns:repeat(4,1fr)"><div class="kpi"><b>${fmtMin(sec)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(totSec)}</b><span>au total</span></div><div class="kpi"><b>${remRounds}</b><span>${remRounds > 1 ? 'rounds restants' : 'round restant'}</span></div><div class="kpi"><b>${fmtMin(remSec)}</b><span>temps restant</span></div></div></div>`;
+  h += `<div class="card"><div class="kpis" style="grid-template-columns:repeat(4,1fr)"><div class="kpi"><b>${fmtMin(sec)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(totSec)}</b><span>au total</span></div><div class="kpi"><b>${remRounds}</b><span>${remRounds > 1 ? 'rounds restants' : 'round restant'}</span></div><div class="kpi"><b>${fmtMin(remSec)}</b><span>temps restant</span></div></div><p class="tiny soft" id="syncst" style="margin:10px 0 0">${esc(syncLine())}</p></div>`;
   h += `<div class="card"><div class="row sb"><h3 style="margin:0">Objectif du jour</h3><span class="small mut">${fmtMin(sec)} travaillées</span></div>
     <div class="row sb small" style="margin-top:10px"><span>Questions de mémoire</span><b>${qDone} / ${g.q}</b></div>${bar(g.q ? qDone / g.q * 100 : 100, qDone >= g.q ? 'ok' : '')}
     ${Object.keys(g.prod).map(k => `<div class="row sb small" style="margin-top:8px"><span>${PRODN[k]}</span><b>${prodDone(k)} / ${g.prod[k]}</b></div>${bar(prodDone(k) / g.prod[k] * 100, prodDone(k) >= g.prod[k] ? 'ok' : '')}`).join('')}
@@ -447,7 +447,8 @@ function settingsView() {
   h += `<div class="card"><label class="lab" for="sname">Ton nom</label><input id="sname" class="field" value="${esc(name())}" data-set="name">
     <label class="lab" for="sbud">Temps visé par jour dans l'appli <span class="soft">(minutes, facultatif)</span></label><input id="sbud" class="field" inputmode="numeric" value="${esc(P.settings.budget || '')}" placeholder="Ex. : 120" data-set="budget">
     <p class="tiny soft" style="margin-top:6px">Sert à te prévenir quand l'objectif du jour le dépasse.</p></div>`;
-  h += `<div class="card"><h3>Sauvegarder et passer d'un appareil à l'autre</h3><p class="small mut">Ta progression reste sur cet appareil. Pour la sauvegarder ou la passer de l'iPhone au PC : exporte ici, importe là-bas. Les deux progressions sont fusionnées : rien ne se perd.</p>
+  h += `<div class="card"><h3>Synchroniser l'iPhone et le PC</h3>${GH() ? `<p class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</p>${syncMsg ? `<p class="err">${esc(syncMsg)}</p>` : ''}<div class="row"><button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn quiet" data-act="syncoff">Désactiver sur cet appareil</button></div>` : `<p class="small mut">Ta progression passe par un fichier secret de ton compte GitHub (un « gist ») qui ne contient que tes chiffres de révision. Elle se met à jour seule à l'ouverture, à la fin de chaque séance et au retour du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois sur chaque appareil : crée un jeton limité aux gists (choisis une durée longue, par exemple 90 jours), puis colle-le ici.</p><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" style="margin-top:8px" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" style="margin-top:8px" data-act="syncon">3. Activer la synchro</button>`}</div>`;
+  h += `<div class="card"><h3>Sauvegarder et passer d'un appareil à l'autre</h3><p class="small mut">Sauvegarde manuelle, et solution de secours si la synchro n'est pas activée : exporte ici, importe sur l'autre appareil. Les deux progressions sont fusionnées : rien ne se perd.</p>
     <div class="row"><button class="btn ghost" data-act="pexport">Exporter (fichier)</button><button class="btn ghost" data-act="pcopy">Copier le code</button></div>
     <label class="btn ghost" style="margin-top:10px">Importer un fichier de progression<input type="file" accept=".json,application/json,text/plain" data-act="pimpfile" class="sr"></label>
     <textarea id="pimp" class="field" style="margin-top:8px" placeholder="… ou colle un code de progression (celui de l'ancienne appli marche aussi)"></textarea><button class="btn ghost" style="margin-top:8px" data-act="pimp">Fusionner ce code</button></div>`;
@@ -829,8 +830,91 @@ function onTick() {
 document.addEventListener('visibilitychange', () => { if (document.hidden && P) saveNow(); });
 window.addEventListener('pagehide', () => { if (P) saveNow(); });
 
-/* ---------- Synchronisation (arrive juste après) ---------- */
-function syncSoon() {}
+/* ---------- Synchronisation iPhone et PC par un gist secret GitHub (même jeton que l'ancienne appli) ---------- */
+const API = getLS('rl3-api') || 'https://api.github.com', GFILE = 'revisions-progression-v2.json', GFILE1 = 'revisions-l3-progression.json', GPACKS = 'revisions-cours-importes.json';
+const GH = () => getLS('rl3-gh');
+let syncing = false, syncAgain = false, syncMsg = '', syncTimer = 0;
+async function gh(path, opt) {
+  opt = opt || {};
+  const headers = { Authorization: 'Bearer ' + GH(), Accept: 'application/vnd.github+json' };
+  if (opt.body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(API + path, { method: opt.method || 'GET', body: opt.body, headers, cache: 'no-store' });
+  if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+async function findGist(fresh) {
+  const id = !fresh && getLS('rl3-gist'); if (id) return id;
+  for (let page = 1; page <= 3; page++) {
+    const list = await gh(`/gists?per_page=100&page=${page}`);
+    const g = list.find(x => x.files && x.files[GFILE]) || list.find(x => x.files && x.files[GFILE1]);
+    if (g) { setLS('rl3-gist', g.id); return g.id; }
+    if (list.length < 100) break;
+  }
+  return null;
+}
+function fromV1(o) {
+  const add = E.blankP();
+  Object.keys(o.cards || {}).forEach(id => { const c = E.fromLeitner(o.cards[id]); if (c) add.cards[id] = c; });
+  const td = o.tdev || { old: (o.time && o.time.days) || {} };
+  Object.keys(td).forEach(dv => { add.tdev['rl3-' + dv] = Object.assign({}, td[dv]); });
+  return add;
+}
+const busy = () => VIEW === 'run' || VIEW === 'blank';
+async function syncNow(manual) {
+  if (!GH() || !P || !C) return;
+  if (syncing || busy()) { syncAgain = true; return; }
+  if (!navigator.onLine) { if (manual) toast('Pas de réseau : la synchro se fera au retour du réseau.'); return; }
+  syncing = true; let pulled = false;
+  try {
+    let id = await findGist(), g = null;
+    if (id) { try { g = await gh('/gists/' + id); } catch (e) { if (e.status === 404) { delLS('rl3-gist'); id = await findGist(true); if (id) g = await gh('/gists/' + id); } else throw e; } }
+    const read = async f => (!f ? null : f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content);
+    let remote = null, old = null, rpTxt = null;
+    if (g) {
+      try { remote = JSON.parse((await read(g.files[GFILE])) || 'null'); } catch (e) { remote = null; }
+      try { rpTxt = await read(g.files[GPACKS]); } catch (e) { rpTxt = null; }
+      if (!P.mig.gist1 && g.files[GFILE1]) { try { old = JSON.parse((await read(g.files[GFILE1])) || 'null'); } catch (e) { old = null; } }
+    }
+    if (busy()) { syncAgain = true; return; }
+    if (old && old.v === 1 && old.cards) { P = E.merge(P, fromV1(old)); pulled = true; }
+    if (g) P.mig.gist1 = P.mig.gist1 || Date.now();
+    if (remote && remote.v === 2 && remote.cards) { P = E.merge(P, remote); pulled = true; }
+    let rpacks = null; try { rpacks = JSON.parse(rpTxt || 'null'); } catch (e) { rpacks = null; }
+    const live = pk => !((P.gone['pack:' + pk.id] || 0) > (pk._at || 0));
+    const byId = {}; (Array.isArray(rpacks) ? rpacks : []).concat(USERPACKS).forEach(pk => { if (!pk || !pk.id || !live(pk)) return; const c = byId[pk.id]; if (!c || (+pk.version || 0) > (+c.version || 0) || ((+pk.version || 0) === (+c.version || 0) && (pk._at || 0) >= (c._at || 0))) byId[pk.id] = pk; });
+    const mergedPacks = Object.values(byId), mpTxt = JSON.stringify(mergedPacks);
+    if (mpTxt !== JSON.stringify(USERPACKS)) { USERPACKS = mergedPacks; try { await saveUserPacks(); } catch (e) {} buildContent(); pulled = true; }
+    if (pulled) { P.goal = null; saveNow(); }
+    const out = Object.assign({}, P); delete out.goal; delete out.curBlank;
+    const body = JSON.stringify(out);
+    const files = { [GFILE]: { content: body } };
+    if (mergedPacks.length || rpTxt) { if (mpTxt !== rpTxt) files[GPACKS] = { content: mpTxt }; }
+    if (!id) { const ng = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: 'Révisions : progression (synchro iPhone et PC)', public: false, files }) }); setLS('rl3-gist', ng.id); }
+    else await gh('/gists/' + id, { method: 'PATCH', body: JSON.stringify({ files }) });
+    setLS('rl3-sync-at', String(Date.now())); syncMsg = '';
+    if (manual) toast('Synchronisé.');
+  } catch (e) {
+    syncMsg = e.status === 401 ? 'Jeton refusé : vérifie-le, ou crée-en un nouveau.' : (e.status === 403 || e.status === 404) ? 'Jeton sans le droit « gist » : recrée-le en cochant « gist ».' : 'Synchro impossible pour le moment : nouvel essai plus tard.';
+    if (manual) toast(syncMsg, 4000);
+  } finally {
+    syncing = false;
+    if (!busy() && ((pulled && /^(today|progress|subjects|subject|chapter|end|blanks)$/.test(VIEW)) || (manual && VIEW === 'settings'))) render();
+    else { const el = document.getElementById('syncst'); if (el) el.textContent = syncLine(); }
+    if (syncAgain) { syncAgain = false; syncSoon(); }
+  }
+}
+function syncSoon(ms) { if (!GH()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), ms || 1500); }
+window.addEventListener('online', () => syncSoon(500));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && P && Date.now() - (+getLS('rl3-sync-at') || 0) > 60000) syncSoon(800); });
+function lastSyncTxt() { const t = +getLS('rl3-sync-at'); if (!t) return ''; const d = new Date(t); return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
+function syncLine() {
+  if (!GH()) return 'Synchro iPhone et PC désactivée : Réglages.';
+  if (syncMsg) return 'Synchro : ' + syncMsg;
+  const t = +getLS('rl3-sync-at'); if (!t) return 'Synchro : en attente.';
+  const m = Math.round((Date.now() - t) / 60000);
+  return 'Synchronisé ' + (m < 1 ? "à l'instant" : m < 60 ? 'il y a ' + m + ' min' : 'le ' + lastSyncTxt()) + '.';
+}
+
 
 /* ---------- Import et export ---------- */
 function readFile(f) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsText(f); }); }
@@ -845,7 +929,7 @@ async function importPack() {
   if (BUILTIN && BUILTIN.packs.some(p => p.id === id)) return toast('Cet id de pack est réservé au contenu intégré : change l\'id du pack.', 4000);
   USERPACKS = USERPACKS.filter(p => p.id !== id).concat([raw]);
   try { await saveUserPacks(); } catch (e) { return toast('Enregistrement impossible sur cet appareil.'); }
-  const first = IMP.rep.subjects[0] || null; IMP = null;
+  const first = IMP.rep.subjects[0] || null; IMP = null; syncSoon();
   buildContent(); applySeeds(); P.goal = null; saveP();
   toast('Pack importé.');
   if (first) { SUBJ = first.id; VIEW = 'subject'; TAB = 'subjects'; } else { VIEW = 'subjects'; TAB = 'subjects'; }
@@ -872,11 +956,7 @@ function importProgress(text) {
   try { o = JSON.parse(raw); } catch (e) { try { o = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/\s+/g, ''))))); } catch (e2) { o = null; } }
   if (!o) return toast('Code ou fichier illisible : recopie-le en entier.', 3500);
   if (o.v === 2 && o.cards) { P = E.merge(P, o); }
-  else if (o.v === 1 && o.cards) {
-    const add = E.blankP(); Object.keys(o.cards).forEach(id => { const c = E.fromLeitner(o.cards[id]); if (c) add.cards[id] = c; });
-    const td = o.tdev || { old: (o.time && o.time.days) || {} }; Object.keys(td).forEach(dv => { add.tdev['rl3-' + dv] = Object.assign({}, td[dv]); });
-    P = E.merge(P, add);
-  } else return toast('Ce code ne vient pas de l\'appli.', 3500);
+  else if (o.v === 1 && o.cards) P = E.merge(P, fromV1(o)); else return toast('Ce code ne vient pas de l\'appli.', 3500);
   P.goal = null; saveNow(); toast('Progressions fusionnées.'); VIEW = 'today'; TAB = 'today'; render(); syncSoon();
 }
 async function addSources(files, s) {
@@ -974,7 +1054,10 @@ APP.addEventListener('click', async ev => {
     case 'newsubj': { const nm = document.getElementById('nsnom').value.trim(); if (!nm) return toast('Donne un nom à la matière.'); const id = await createSubject(nm, document.getElementById('nsdate').value, document.getElementById('nsfmt').value); SUBJ = id; VIEW = 'subject'; toast('Matière créée.'); return render(); }
     case 'srcopen': return openSource(t.dataset.id);
     case 'srcdel': { try { await IDB.del('sources', t.dataset.id); } catch (e) {} SOURCES = SOURCES.filter(x => x.id !== t.dataset.id); toast('Source retirée.'); return render(); }
-    case 'packdel': { USERPACKS = USERPACKS.filter(p => p.id !== t.dataset.id); await saveUserPacks(); buildContent(); P.goal = null; saveP(); toast('Pack retiré.'); return render(); }
+    case 'packdel': { P.gone['pack:' + t.dataset.id] = Date.now(); USERPACKS = USERPACKS.filter(p => p.id !== t.dataset.id); await saveUserPacks(); buildContent(); P.goal = null; saveP(); syncSoon(); toast('Pack retiré.'); return render(); }
+    case 'syncon': { const v = (document.getElementById('tok').value || '').trim(); if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(v)) return toast('Ce n\'est pas un jeton GitHub : il commence par ghp_.'); setLS('rl3-gh', v); syncMsg = ''; toast('Synchro en cours…'); render(); return syncNow(true); }
+    case 'syncnow': return syncNow(true);
+    case 'syncoff': delLS('rl3-gh'); delLS('rl3-gist'); delLS('rl3-sync-at'); syncMsg = ''; render(); return toast('Synchro désactivée sur cet appareil.');
     case 'pexport': download(`revisions-progression-${KEY()}.json`, exportProgress()); return toast('Progression exportée.');
     case 'pcopy': return copyText(btoa(unescape(encodeURIComponent(exportProgress()))), 'Code copié : colle-le sur l\'autre appareil.');
     case 'pimp': return importProgress(document.getElementById('pimp').value);
