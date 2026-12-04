@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.3 (4 déc. 2026)';
+const VERSION = '1.4 (4 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -265,7 +265,7 @@ function todayView() {
   { const st0 = E.stepStats(P), arr = Object.keys(st0).filter(k => st0[k].n >= 3).map(k => ({ k, m: st0[k].sum / st0[k].n })).sort((a, b) => a.m - b.m); if (arr.length) h += `<p class="small" style="margin:14px 0 0">Étape de méthode la plus fragile : <b>${esc(FIELDN[arr[0].k] || arr[0].k)}</b> (${pct(arr[0].m)} % de réussite). Détail dans Progrès.</p>`; }
   h += `<h2>Autres séances</h2><div class="grid2">
     <button class="item" data-act="weak" ${wk ? '' : 'disabled'}><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Il faut d\'abord voir la moitié d\'un chapitre.'}</span></button>
-    <button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Les notions ratées à leur dernière question.</span></button></div>`;
+    ${(() => { const gs = errorsBySubject(); return gs.length ? gs.map(g => `<button class="item" data-act="errors" data-s="${esc(g.s)}"><b>Mes erreurs · ${esc(court(g.s))}</b><span class="small mut">${pl(g.its.length, 'notion ratée', 'notions ratées')} à leur dernière question.</span></button>`).join('') : `<button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Aucune pour le moment.</span></button>`; })()}</div>`;
   if (!standalone()) h += `<p class="tiny soft" style="margin-top:16px">${/iPhone|iPad/.test(navigator.userAgent) ? 'Astuce : dans Safari, Partager puis « Sur l\'écran d\'accueil » pour l\'avoir comme une appli, même sans réseau.' : 'Astuce : installe l\'appli (icône dans la barre d\'adresse) pour l\'ouvrir sans réseau.'}</p>`;
   return h;
 }
@@ -521,7 +521,11 @@ function nextEntry() {
   if (R.re.length) { const x = R.re.shift(); return { it: x.it, f: x.f, st: {}, re: true }; }
   return null;
 }
-function startReview(ids, label) { const its = ids.map(id => C.byId[id]).filter(Boolean); newRun({ kind: 'review', label: label || 'Réviser', q: its.map(it => entry(it)) }); go(); }
+function startReview(ids, label) {
+  let its = ids.map(id => C.byId[id]).filter(Boolean);
+  const s0 = its.length ? its[0].s : null; its = its.filter(i => i.s === s0); /* garde-fou : jamais deux matières dans un round */
+  newRun({ kind: 'review', s: s0, label: label || ('Réviser · ' + (s0 ? court(s0) : '')), q: its.map(it => entry(it)) }); go();
+}
 const coreNeeded = c => !!(c && c.noyau && !P.coreSeen[c.id] && !C.items.some(i => i.ch === c.id && i.s === c._s && P.cards[i.id] && P.cards[i.id].n));
 function startLearn(s, n) {
   const fresh = E.freshOf(ctxNow(), s).slice(0, n), q = [], seen = {};
@@ -551,22 +555,50 @@ function startTest(s, ch) {
   newRun({ kind: 'test', test: true, s, ch, limit: 600, label: 'Test chrono · ' + chLabel(s, ch), q: its.map(it => ({ it, f: it.type === 'classement' ? 'classe' : (it.vf && Math.random() < 0.3 ? 'vf' : 'qcm'), st: {} })) }); go();
 }
 function startClasse(s, set) { const its = shuffle(itemsOf(s, i => i.type === 'classement' && i.set === set)).slice(0, 10); newRun({ kind: 'classe', s, label: set, q: its.map(it => entry(it)) }); go(); }
-function startErrors() {
-  const t = T(), act = new Set(E.activeSubjects(ctxNow()).filter(a => !a.paused).map(a => a.s));
-  const its = C.items.filter(i => E.MEMORY[i.type] && act.has(i.s) && P.cards[i.id] && P.cards[i.id].g === 1 && P.cards[i.id].last < t).sort((a, b) => { const ca = P.cards[a.id], cb = P.cards[b.id]; return ((cb.n - 2 * cb.w) - (ca.n - 2 * ca.w)) || (cb.last - ca.last); }).slice(0, size());
-  if (!its.length) return toast('Aucune erreur à reprendre pour le moment.');
-  newRun({ kind: 'errors', label: 'Mes erreurs', q: its.map(it => entry(it, 'qcm')) }); go();
+/* Erreurs à reprendre, rangées par matière (examen le plus proche d'abord) */
+function errorsBySubject() {
+  const t = T(), acts = E.activeSubjects(ctxNow()).filter(a => !a.paused), act = new Set(acts.map(a => a.s)), by = {};
+  C.items.filter(i => E.MEMORY[i.type] && act.has(i.s) && P.cards[i.id] && P.cards[i.id].g === 1 && P.cards[i.id].last < t).forEach(i => { (by[i.s] = by[i.s] || []).push(i); });
+  const xd = s => { const a = acts.find(x => x.s === s); return a && a.xd != null && a.xd >= t ? a.xd : 1e9; };
+  return Object.keys(by).sort((a, b) => xd(a) - xd(b) || by[b].length - by[a].length).map(s => ({ s, its: by[s] }));
+}
+function startErrors(s) {
+  const gs = errorsBySubject(), g = s ? gs.find(x => x.s === s) : gs[0];
+  if (!g) return toast('Aucune erreur à reprendre pour le moment.');
+  const its = g.its.slice().sort((a, b) => { const ca = P.cards[a.id], cb = P.cards[b.id]; return ((cb.n - 2 * cb.w) - (ca.n - 2 * ca.w)) || (cb.last - ca.last); }).slice(0, size());
+  newRun({ kind: 'errors', s: g.s, label: 'Mes erreurs · ' + court(g.s), q: its.map(it => entry(it, 'qcm')) }); go();
+}
+/* Mode 5 minutes : une série de questions d'une seule matière ; pas de plan ni de squelette (trop longs pour 5 minutes) */
+function startQuick() {
+  const ctx = ctxNow(), na = E.nextActivity(ctx, size()), nx = na.next;
+  if (nx.k === 'review') startReview(nx.ids, 'Réviser · ' + court(nx.s));
+  else if (nx.k === 'learn') startLearn(nx.s, nx.n);
+  else if (nx.k === 'prod' && nx.type === 'conditions') startProd(nx.s, 'conditions', 2);
+  else {
+    const sts = na.sts || [], st = sts.find(x => x.due.length), gs = errorsBySubject(), w = E.weakest(ctx);
+    const cond = sts.find(x => x.prod && x.prod.conditions), ahead = sts.find(x => x.unseen.length);
+    if (st) startReview(st.due.slice(0, size()).map(i => i.id), 'Réviser · ' + court(st.s));
+    else if (na.learn) startLearn(na.learn, size());
+    else if (gs.length) startErrors(gs[0].s);
+    else if (cond) startProd(cond.s, 'conditions', 2);
+    else if (ahead) startLearn(ahead.s, Math.min(size(), ahead.unseen.length));
+    else if (w) startMix(w.s, w.ch, size(), 'Point faible · ' + court(w.s));
+    else return toast('Rien de court à proposer : tout est à jour.');
+  }
+  if (R && !R.ended) { R.limit = 300; R.label = '5 minutes · ' + R.label; paintRun(); }
 }
 function startWeak() { const w = E.weakest(ctxNow()); if (!w) return toast('Il faut d\'abord voir au moins la moitié d\'un chapitre.'); startMix(w.s, w.ch, size(), 'Point faible · ' + chLabel(w.s, w.ch)); }
 function startNext() {
   const na = E.nextActivity(ctxNow(), size()), nx = na.next;
-  if (nx.k === 'review') return startReview(nx.ids);
+  if (nx.k === 'review') return startReview(nx.ids, 'Réviser · ' + court(nx.s));
   if (nx.k === 'learn') return startLearn(nx.s, nx.n);
   if (nx.k === 'prod') return startProd(nx.s, nx.type, nx.n);
-  const w = E.weakest(ctxNow()); if (w) return startMix(w.s, w.ch, size(), 'Bonus · point faible');
-  const t = T(), act = new Set(E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past).map(a => a.s));
-  const its = C.items.filter(i => E.MEMORY[i.type] && act.has(i.s) && P.cards[i.id] && P.cards[i.id].n && P.cards[i.id].last < t).sort((a, b) => E.recallAt(P.cards[a.id], t) - E.recallAt(P.cards[b.id], t)).slice(0, size());
-  if (its.length) return startReview(its.map(i => i.id), 'Bonus · renforcer');
+  const w = E.weakest(ctxNow()); if (w) return startMix(w.s, w.ch, size(), 'Bonus · point faible · ' + court(w.s));
+  const t = T(), acts = E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past).sort((a, b) => (a.xd == null ? 1e9 : a.xd) - (b.xd == null ? 1e9 : b.xd));
+  for (const a of acts) {
+    const its = C.items.filter(i => E.MEMORY[i.type] && i.s === a.s && P.cards[i.id] && P.cards[i.id].n && P.cards[i.id].last < t).sort((x, y) => E.recallAt(P.cards[x.id], t) - E.recallAt(P.cards[y.id], t)).slice(0, size());
+    if (its.length) return startReview(its.map(i => i.id), 'Bonus · renforcer · ' + court(a.s));
+  }
   toast('Tout est à jour. Reviens demain, ou lance une matière depuis Matières.');
 }
 
@@ -1033,7 +1065,7 @@ APP.addEventListener('click', async ev => {
     case 'next': return startNext();
     case 'size': P.settings.size = +t.dataset.z; P.goal = null; saveP(); return render();
     case 'weak': return startWeak();
-    case 'errors': return startErrors();
+    case 'errors': return startErrors(t.dataset.s);
     case 'subject': SUBJ = t.dataset.s; VIEW = 'subject'; TAB = 'subjects'; window.scrollTo(0, 0); return render();
     case 'chapter': CHAP = t.dataset.ch; VIEW = 'chapter'; window.scrollTo(0, 0); return render();
     case 'add': IMP = null; VIEW = 'add'; return render();
@@ -1097,7 +1129,7 @@ APP.addEventListener('click', async ev => {
     case 'closesheet': unSheet(); return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render();
     case 'closesheet-bg': if (ev.target === t) { unSheet(); return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render(); } return;
     /* séance */
-    case 'quick': startNext(); if (R && !R.ended) { R.limit = 300; R.label = '5 minutes · ' + R.label; paintRun(); } return;
+    case 'quick': return startQuick();
     case 'quit': SHEET = { k: 'quit', at: SHEET && SHEET.at || Date.now() }; return paintRun();
     case 'pause': SHEET = { k: 'pause', at: Date.now() }; return paintRun();
     case 'prev': if (!R || !R.hist.length) return; SHEET = { k: 'prev', i: R.hist.length - 1, at: Date.now() }; return paintRun();

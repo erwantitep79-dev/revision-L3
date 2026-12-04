@@ -257,15 +257,18 @@ E.nextActivity = function (ctx, size) {
   const left = st => { const done = (ds.s[st.s] || {}).q || 0; return Math.max(0, E.capQ(st.a, pace) - done); };
   const prio = st => (st.a.xd != null ? st.a.xd - t : 999);
   sts.sort((x, y) => prio(x) - prio(y));
-  const dueAll = []; sts.forEach(st => { const L = left(st); st.due.slice(0, L).forEach(i => dueAll.push(i)); });
+  const dueBy = sts.map(st => ({ st, its: st.due.slice(0, left(st)) })).filter(x => x.its.length), dueTot = dueBy.reduce((a, x) => a + x.its.length, 0);
   const prodLeft = []; sts.forEach(st => Object.keys(st.prod).forEach(k => { const d = ((ds.prod || {})[st.s + ':' + k]) || 0; if (d < st.prod[k]) prodLeft.push({ s: st.s, k, n: st.prod[k] - d }); }));
   const lastKind = P.lastKind && P.lastKind.day === t ? P.lastKind.k : null;
   const memRoundsSinceProd = P.lastKind && P.lastKind.day === t ? (P.lastKind.mem || 0) : 0;
   const cands = sts.filter(st => st.newLeft > 0 && left(st) > 0), lastS = P.lastLearn && P.lastLearn.day === t ? P.lastLearn.s : null;
   const learnSt = cands.find(st => st.s !== lastS) || cands[0];
-  const out = { review: dueAll.length, learn: learnSt ? learnSt.s : null, prod: prodLeft, sts };
-  if (prodLeft.length && (memRoundsSinceProd >= 2 || (!dueAll.length && !learnSt))) { out.next = { k: 'prod', s: prodLeft[0].s, type: prodLeft[0].k, n: Math.min(prodLeft[0].k === 'plan' ? 1 : 3, prodLeft[0].n) }; return out; }
-  if (dueAll.length >= Math.ceil(size * 0.6) || (dueAll.length && !learnSt)) { out.next = { k: 'review', n: Math.min(size, dueAll.length), ids: dueAll.slice(0, size).map(i => i.id) }; return out; }
+  const out = { review: dueTot, learn: learnSt ? learnSt.s : null, prod: prodLeft, sts };
+  if (prodLeft.length && (memRoundsSinceProd >= 2 || (!dueTot && !learnSt))) { out.next = { k: 'prod', s: prodLeft[0].s, type: prodLeft[0].k, n: Math.min(prodLeft[0].k === 'plan' ? 1 : 3, prodLeft[0].n) }; return out; }
+  /* Une seule matière par round : jamais de mélange. D'abord une pile assez grosse (examen le plus proche en premier), sinon la plus grosse pile. */
+  const big = dueBy.find(x => x.its.length >= Math.ceil(size * 0.6));
+  const rev = big || ((dueTot >= Math.ceil(size * 0.6) || (dueTot && !learnSt)) ? dueBy.slice().sort((a, b) => b.its.length - a.its.length || prio(a.st) - prio(b.st))[0] : null);
+  if (rev) { out.next = { k: 'review', s: rev.st.s, n: Math.min(size, rev.its.length), ids: rev.its.slice(0, size).map(i => i.id) }; return out; }
   if (learnSt) { out.next = { k: 'learn', s: learnSt.s, n: Math.min(size, learnSt.newLeft, left(learnSt)) }; return out; }
   if (prodLeft.length) { out.next = { k: 'prod', s: prodLeft[0].s, type: prodLeft[0].k, n: Math.min(prodLeft[0].k === 'plan' ? 1 : 3, prodLeft[0].n) }; return out; }
   out.next = { k: 'done' };
