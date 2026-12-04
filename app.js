@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.4 (4 déc. 2026)';
+const VERSION = '1.5 (4 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -264,8 +264,8 @@ function todayView() {
   const wk = E.weakest(ctx);
   { const st0 = E.stepStats(P), arr = Object.keys(st0).filter(k => st0[k].n >= 3).map(k => ({ k, m: st0[k].sum / st0[k].n })).sort((a, b) => a.m - b.m); if (arr.length) h += `<p class="small" style="margin:14px 0 0">Étape de méthode la plus fragile : <b>${esc(FIELDN[arr[0].k] || arr[0].k)}</b> (${pct(arr[0].m)} % de réussite). Détail dans Progrès.</p>`; }
   h += `<h2>Autres séances</h2><div class="grid2">
-    <button class="item" data-act="weak" ${wk ? '' : 'disabled'}><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Il faut d\'abord voir la moitié d\'un chapitre.'}</span></button>
-    ${(() => { const gs = errorsBySubject(); return gs.length ? gs.map(g => `<button class="item" data-act="errors" data-s="${esc(g.s)}"><b>Mes erreurs · ${esc(court(g.s))}</b><span class="small mut">${pl(g.its.length, 'notion ratée', 'notions ratées')} à leur dernière question.</span></button>`).join('') : `<button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Aucune pour le moment.</span></button>`; })()}</div>`;
+    <button class="item" data-act="weak"><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Tes notions les moins sûres.'}</span></button>
+    ${(() => { const gs = errorsBySubject(); return gs.length ? gs.map(g => `<button class="item" data-act="errors" data-s="${esc(g.s)}"><b>Mes erreurs · ${esc(court(g.s))}</b><span class="small mut">${pl(g.its.length, 'notion ratée', 'notions ratées')} à leur dernière question.</span></button>`).join('') : `<button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Aucune pour le moment : ce bouton lance tes notions les moins sûres.</span></button>`; })()}</div>`;
   if (!standalone()) h += `<p class="tiny soft" style="margin-top:16px">${/iPhone|iPad/.test(navigator.userAgent) ? 'Astuce : dans Safari, Partager puis « Sur l\'écran d\'accueil » pour l\'avoir comme une appli, même sans réseau.' : 'Astuce : installe l\'appli (icône dans la barre d\'adresse) pour l\'ouvrir sans réseau.'}</p>`;
   return h;
 }
@@ -513,7 +513,7 @@ function fmtFor(it, forced) {
 }
 const entry = (it, forced) => { const e = { it, f: fmtFor(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
 function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [] }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
-function go() { if (!R.N) { R = null; toast('Rien à proposer ici pour le moment.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); startTick(); paintRun(); }
+function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); startTick(); paintRun(); }
 function nextEntry() {
   const k = R.re.findIndex(x => x.at <= R.pos);
   if (k >= 0) { const x = R.re.splice(k, 1)[0]; return { it: x.it, f: x.f, st: {}, re: true }; }
@@ -536,19 +536,58 @@ function startProd(s, type, n, ch) {
   let its = E.prodPick(ctxNow(), s, type, 99); if (ch) its = its.filter(i => i.ch === ch); its = its.slice(0, n);
   newRun({ kind: 'prod', s, type, label: PRODN[type] + ' · ' + court(s), q: its.map(it => entry(it)) }); go();
 }
+/* ---------- Entraînement sans fin (jamais « plus de questions ») ----------
+   Une seule matière. Ordre : erreurs, notions fragiles à la date d'examen, notions pas encore vues (dans l'ordre du cours), puis le reste.
+   Les questions des derniers rounds passent en dernier ; une notion déjà vue aujourd'hui revient dans un autre format. */
+let RECENT = [], LASTPRAC = null; const BONUSW = new Set();
+function practicePick(s, ch, n, excl) {
+  const t = T(), d = E.examDay(P.exams[s]), xd = d != null && d >= t ? d : t + 7;
+  const its = itemsOf(s, i => E.MEMORY[i.type] && (!ch || i.ch === ch) && !(excl && excl.has(i.id)));
+  const rec = new Set(RECENT), fo = {}; E.freshOf(ctxNow(), s).forEach((i, k) => { fo[i.id] = k; });
+  const key = i => {
+    const c = P.cards[i.id], r = rec.has(i.id) ? 1 : 0;
+    if (!c || !c.n) return [r, 2, fo[i.id] || 0];
+    if (c.g === 1) return [r, 0, -(c.last || 0)];
+    const p = E.recallAt(c, xd); return [r, p < 0.85 ? 1 : 3, p];
+  };
+  return its.map(i => ({ i, k: key(i) })).sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2]).slice(0, n).map(x => x.i);
+}
+function entryP(it) {
+  const c = P.cards[it.id];
+  if (!c || !c.n) return entry(it, 'qcm');
+  if (c.last === T() && it.type !== 'classement') { const o = ['rappel']; if (it.vf) o.push('vf'); if (it.tr) o.push('trou'); if (it.kw && E.specGroups(it.kw).length) o.push('ecrit'); return entry(it, pick(o)); }
+  return entry(it);
+}
+function practiceSubject() {
+  const has = x => itemsOf(x, i => E.MEMORY[i.type]).length > 0;
+  let pool = E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past && has(a.s)).sort((a, b) => (a.xd == null ? 9e9 : a.xd) - (b.xd == null ? 9e9 : b.xd)).map(a => a.s);
+  if (!pool.length) pool = subjectsSorted().filter(sj => !isArch(sj.id) && has(sj.id)).map(sj => sj.id);
+  if (!pool.length) return null;
+  return pool.length > 1 && pool[0] === LASTPRAC ? pool[1] : pool[0];
+}
+function startPractice(s, ch) {
+  if (s && !itemsOf(s, i => E.MEMORY[i.type] && (!ch || i.ch === ch)).length) { ch = null; if (!itemsOf(s, i => E.MEMORY[i.type]).length) s = null; }
+  if (!s) { s = practiceSubject(); ch = null; }
+  if (!s) return toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.');
+  LASTPRAC = s;
+  const q = [], seen = {};
+  practicePick(s, ch, size()).forEach(it => { const c = chapterOf(it); if (!(P.cards[it.id] && P.cards[it.id].n) && c && !seen[c.id] && coreNeeded(c)) { q.push({ core: c, s, f: 'core', st: {} }); seen[c.id] = 1; } q.push(entryP(it)); });
+  newRun({ kind: 'practice', s, ch, label: 'Encore · ' + (ch ? chLabel(s, ch) : court(s)), q }); go();
+}
 function startMix(s, ch, n, label) {
   const t = T(), its = itemsOf(s, i => E.MEMORY[i.type] && (!ch || i.ch === ch));
   const due = its.filter(i => P.cards[i.id] && P.cards[i.id].n && P.cards[i.id].due <= t && P.cards[i.id].last < t).sort((a, b) => E.recallAt(P.cards[a.id], t) - E.recallAt(P.cards[b.id], t));
   const weak = its.filter(i => P.cards[i.id] && P.cards[i.id].n && !due.includes(i) && P.cards[i.id].last < t).sort((a, b) => E.recallAt(P.cards[a.id], t) - E.recallAt(P.cards[b.id], t));
   const fresh = its.filter(i => !(P.cards[i.id] && P.cards[i.id].n));
-  const sel = due.concat(fresh.slice(0, Math.ceil(n / 2))).concat(weak).slice(0, n);
+  let sel = due.concat(fresh.slice(0, Math.ceil(n / 2))).concat(weak).slice(0, n);
+  if (sel.length < n) { const have = new Set(sel.map(i => i.id)); sel = sel.concat(practicePick(s, ch, n - sel.length, have)); }
   const q = [], seen = {};
-  sel.forEach(it => { const c = chapterOf(it); if (!(P.cards[it.id] && P.cards[it.id].n) && c && !seen[c.id] && coreNeeded(c)) { q.push({ core: c, s, f: 'core', st: {} }); seen[c.id] = 1; } q.push(entry(it)); });
-  newRun({ kind: 'mix', s, label, q }); go();
+  sel.forEach(it => { const c = chapterOf(it); if (!(P.cards[it.id] && P.cards[it.id].n) && c && !seen[c.id] && coreNeeded(c)) { q.push({ core: c, s, f: 'core', st: {} }); seen[c.id] = 1; } q.push(entryP(it)); });
+  newRun({ kind: 'mix', s, ch, label, q }); go();
 }
 function startWrite(s, ch) {
   const its = shuffle(itemsOf(s, i => E.MEMORY[i.type] && i.type === 'notion' && (!ch || i.ch === ch) && i.kw && E.specGroups(i.kw).length)).sort((a, b) => !!(P.cards[b.id] && P.cards[b.id].n) - !!(P.cards[a.id] && P.cards[a.id].n)).slice(0, 10);
-  newRun({ kind: 'write', s, label: 'Écrire · ' + (ch ? chLabel(s, ch) : court(s)), q: its.map(it => entry(it, 'ecrit')) }); go();
+  newRun({ kind: 'write', s, ch, label: 'Écrire · ' + (ch ? chLabel(s, ch) : court(s)), q: its.map(it => entry(it, 'ecrit')) }); go();
 }
 function startTest(s, ch) {
   const its = shuffle(itemsOf(s, i => E.MEMORY[i.type] && i.ch === ch)).slice(0, 20);
@@ -564,7 +603,7 @@ function errorsBySubject() {
 }
 function startErrors(s) {
   const gs = errorsBySubject(), g = s ? gs.find(x => x.s === s) : gs[0];
-  if (!g) return toast('Aucune erreur à reprendre pour le moment.');
+  if (!g) { toast('Pas d\'erreur récente : place à tes notions les moins sûres.'); return startPractice(s); }
   const its = g.its.slice().sort((a, b) => { const ca = P.cards[a.id], cb = P.cards[b.id]; return ((cb.n - 2 * cb.w) - (ca.n - 2 * ca.w)) || (cb.last - ca.last); }).slice(0, size());
   newRun({ kind: 'errors', s: g.s, label: 'Mes erreurs · ' + court(g.s), q: its.map(it => entry(it, 'qcm')) }); go();
 }
@@ -583,23 +622,24 @@ function startQuick() {
     else if (cond) startProd(cond.s, 'conditions', 2);
     else if (ahead) startLearn(ahead.s, Math.min(size(), ahead.unseen.length));
     else if (w) startMix(w.s, w.ch, size(), 'Point faible · ' + court(w.s));
-    else return toast('Rien de court à proposer : tout est à jour.');
+    else startPractice();
   }
   if (R && !R.ended) { R.limit = 300; R.label = '5 minutes · ' + R.label; paintRun(); }
 }
-function startWeak() { const w = E.weakest(ctxNow()); if (!w) return toast('Il faut d\'abord voir au moins la moitié d\'un chapitre.'); startMix(w.s, w.ch, size(), 'Point faible · ' + chLabel(w.s, w.ch)); }
+function startWeak() { const w = E.weakest(ctxNow()); if (!w) return startPractice(); startMix(w.s, w.ch, size(), 'Point faible · ' + chLabel(w.s, w.ch)); }
 function startNext() {
   const na = E.nextActivity(ctxNow(), size()), nx = na.next;
   if (nx.k === 'review') return startReview(nx.ids, 'Réviser · ' + court(nx.s));
   if (nx.k === 'learn') return startLearn(nx.s, nx.n);
   if (nx.k === 'prod') return startProd(nx.s, nx.type, nx.n);
-  const w = E.weakest(ctxNow()); if (w) return startMix(w.s, w.ch, size(), 'Bonus · point faible · ' + court(w.s));
+  const w = E.weakest(ctxNow()), wkey = w ? T() + ':' + w.s + ':' + w.ch : '';
+  if (w && !BONUSW.has(wkey)) { BONUSW.add(wkey); return startMix(w.s, w.ch, size(), 'Bonus · point faible · ' + chLabel(w.s, w.ch)); }
   const t = T(), acts = E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past).sort((a, b) => (a.xd == null ? 1e9 : a.xd) - (b.xd == null ? 1e9 : b.xd));
   for (const a of acts) {
     const its = C.items.filter(i => E.MEMORY[i.type] && i.s === a.s && P.cards[i.id] && P.cards[i.id].n && P.cards[i.id].last < t).sort((x, y) => E.recallAt(P.cards[x.id], t) - E.recallAt(P.cards[y.id], t)).slice(0, size());
     if (its.length) return startReview(its.map(i => i.id), 'Bonus · renforcer · ' + court(a.s));
   }
-  toast('Tout est à jour. Reviens demain, ou lance une matière depuis Matières.');
+  startPractice();
 }
 
 /* Réponse aux questions de mémoire : g = 1 raté, 2 incomplet, 3 juste */
@@ -615,6 +655,7 @@ function answer(g) {
   }
   R.pos++;
   if (g === 1 && !R.test && E.MEMORY[it.type] && (R.reCount[it.id] || 0) < 2) { R.reCount[it.id] = (R.reCount[it.id] || 0) + 1; R.re.push({ it, f: it.type === 'classement' ? 'classe' : 'qcm', at: R.pos + 3 }); }
+  RECENT.push(it.id); if (RECENT.length > 80) RECENT.shift();
   R.log.push({ id: it.id, g, f: en.f, re: !!en.re, sec: Math.max(0, Math.round((Date.now() - (en.t0 || Date.now())) / 1000)) });
   saveP(); paintRun();
 }
@@ -653,7 +694,7 @@ function weekCmp(t) {
 function endRun(quit, timeout) {
   stopTick(); if (!R) return;
   R.ended = true; const t = T();
-  const memKinds = { review: 1, learn: 1, mix: 1, write: 1, errors: 1, classe: 1, test: 1 };
+  const memKinds = { review: 1, learn: 1, mix: 1, write: 1, errors: 1, classe: 1, test: 1, practice: 1 };
   P.lastKind = { day: t, k: R.kind, mem: R.kind === 'prod' ? 0 : ((P.lastKind && P.lastKind.day === t ? P.lastKind.mem || 0 : 0) + (memKinds[R.kind] ? 1 : 0)) };
   if (!quit && R.n >= R.N && R.N >= 10 && memKinds[R.kind] && !R.test) { const z = String(R.N); P.rec.best[z] = Math.max(P.rec.best[z] || 0, R.best); if (R.ok === R.N) P.rec.perfect = (P.rec.perfect || 0) + 1; }
   if (R.test) { const k = 'test:' + R.s + ':' + R.ch; P.rec.best[k] = Math.max(P.rec.best[k] || 0, R.ok); }
@@ -673,7 +714,7 @@ function endView() {
   if (L.test) h += `<p class="small" style="margin:10px 0 0">${L.ok >= 16 ? 'Réussi : 16 bonnes réponses au moins.' : 'Il en fallait 16 : recommence plus tard.'}</p>`;
   h += `</div>`;
   if (errs.length) h += `<h2>À revoir</h2><div class="card flat"><ul style="padding-left:18px;margin:0">${errs.map(i => `<li class="small">${esc(i.t || i.q || i.x || i.titre || i.id)}</li>`).join('')}</ul><p class="tiny soft" style="margin:6px 0 0">Elles reviennent demain.</p></div>`;
-  h += `<button class="btn big wide" data-act="next" id="primary" style="margin-top:8px">${esc(nextLabel(E.nextActivity(ctxNow(), size()).next))}</button><button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
+  h += `<button class="btn big wide" data-act="next" id="primary" style="margin-top:8px">${esc(nextLabel(E.nextActivity(ctxNow(), size()).next))}</button>${L.s && subj(L.s) ? `<button class="btn ghost wide" style="margin-top:8px" data-act="more" data-s="${esc(L.s)}">Encore ${size()} questions · ${esc(court(L.s))}</button>` : ''}<button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
   return h;
 }
 
@@ -1065,6 +1106,7 @@ APP.addEventListener('click', async ev => {
     case 'next': return startNext();
     case 'size': P.settings.size = +t.dataset.z; P.goal = null; saveP(); return render();
     case 'weak': return startWeak();
+    case 'more': return startPractice(t.dataset.s);
     case 'errors': return startErrors(t.dataset.s);
     case 'subject': SUBJ = t.dataset.s; VIEW = 'subject'; TAB = 'subjects'; window.scrollTo(0, 0); return render();
     case 'chapter': CHAP = t.dataset.ch; VIEW = 'chapter'; window.scrollTo(0, 0); return render();
