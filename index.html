@@ -16,11 +16,11 @@
 <title>Révisions L3</title>
 <style>
 /* VOICE  carnet de révision d'un étudiant en droit : sobre, direct, chiffré
-   IDEA   le planning de colle : 48 cases de 25 min qui se remplissent jour après jour
-   PICTURE la grille du programme (8 jours x 6 blocs), colorée par matière ; en séance, la carte-question
+   IDEA   des rounds courts (10 à 30 questions) et un objectif du jour recalculé sur ce qui reste à apprendre
+   PICTURE la carte « Round suivant » colorée par matière ; en séance, le compteur 7/15 et la série de bonnes réponses
    COLOUR blanc, encre presque noire ; rouge Code civil pour les contrats spéciaux, bleu pour les sociétés ; vert et orange pour juste et faux
    TYPE   police système de l'iPhone (hors ligne), quatre tailles
-   LAYOUT une colonne de téléphone ; barre d'onglets en bas ; en séance, minuteur en haut, bouton d'action dans la zone du pouce */
+   LAYOUT une colonne de téléphone ; barre d'onglets en bas ; en séance, compteur en haut, bouton d'action dans la zone du pouce */
 :root{color-scheme:light dark;--bg:#fff;--ink:#121212;--mut:#5c5c5c;--line:#e4e4e1;--card:#f4f4f1;--card2:#ebebe7;--cs:#b0283f;--soc:#2b57a8;--ok:#18804a;--ko:#c0480d;--okbg:#e6f4ec;--kobg:#fbece3;--hl:#fff1b8;--btn:#121212;--btnink:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#0e0e10;--ink:#f2f2f3;--mut:#a3a3a8;--line:#2b2b30;--card:#1a1a1d;--card2:#242428;--cs:#ec6f83;--soc:#86a9ee;--ok:#4cc686;--ko:#f2955c;--okbg:#12291c;--kobg:#30190d;--hl:#3a3418;--btn:#f2f2f3;--btnink:#121212}}
 *{box-sizing:border-box;min-width:0}
@@ -59,15 +59,18 @@ h2{font-size:21px;line-height:1.2;letter-spacing:-.01em}
 .stat span{font-size:14px;color:var(--mut)}
 .bar{height:8px;border-radius:5px;background:var(--card2);overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;background:var(--sc,var(--ink));border-radius:5px;transition:width .4s}
-/* Grille du programme */
-.gridwrap{margin-bottom:18px}
-.grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
-.dlab{font-size:13px;color:var(--mut);text-align:center;line-height:1.1;padding-bottom:2px}
-.dlab.today{color:var(--ink);font-weight:700}
-.cell{aspect-ratio:1;border-radius:9px;border:2px solid color-mix(in srgb,var(--sc) 55%,transparent);background:transparent;color:var(--sc);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;padding:0}
-.cell.done{background:var(--sc);border-color:var(--sc);color:#fff}
-.cell.nx{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--ink)}
-.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-top:10px}
+/* Objectif du jour, point faible, records */
+.goal{background:var(--card);border-radius:16px;padding:14px;display:grid;gap:6px;margin-bottom:14px}
+.goal .h{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.goal .h span{font-size:15px;font-weight:650}
+.goal .bar{margin-top:2px}
+.next .seg{margin:2px 0}
+.next .seg button{font-size:14px}
+.weak{margin-bottom:18px}
+.recs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.recs>div{background:var(--card);border-radius:14px;padding:10px 6px;display:grid;gap:2px;text-align:center}
+.recs b{font-size:19px;line-height:1.2}
+.recs span{font-size:12.5px;color:var(--mut);line-height:1.25}
 .sec{margin:22px 0 10px;font-size:15px;font-weight:650;color:var(--mut)}
 .note{background:var(--hl);border-radius:14px;padding:12px 14px;font-size:15px;margin-bottom:16px}
 /* Listes */
@@ -116,7 +119,11 @@ table.tab th,table.tab td{border-top:1px solid var(--line);padding:8px 6px;text-
 .rtitle b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .timer{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 4px}
 .timer.boss{color:var(--ko)}
-.prog{max-width:640px;margin:8px auto 0;height:5px;border-radius:3px;background:var(--card2);overflow:hidden}
+.rbar .l2{display:flex;justify-content:space-between;align-items:center;gap:10px;max-width:640px;margin:6px auto 0;font-size:14px;color:var(--mut);min-height:26px}
+.combo{font-weight:700;color:var(--sc);background:color-mix(in srgb,var(--sc) 13%,transparent);padding:2px 10px;border-radius:999px}
+.combo.hot{background:var(--sc);color:#fff}
+.combo.rec{background:var(--hl);color:var(--ink)}
+.prog{max-width:640px;margin:6px auto 0;height:5px;border-radius:3px;background:var(--card2);overflow:hidden}
 .prog i{display:block;height:100%;background:var(--sc)}
 .rbody{flex:1;max-width:640px;width:100%;margin:0 auto;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 110px) max(16px,env(safe-area-inset-left,0px))}
 .kind{font-size:14px;font-weight:650;color:var(--sc);margin-bottom:8px}

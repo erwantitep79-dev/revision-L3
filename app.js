@@ -2,11 +2,13 @@
 (() => {
 'use strict';
 const APP = document.getElementById('app');
-const LS = 'rl3-progress-v1', LSC = 'rl3-code', LSI = 'rl3-install-hide';
+const LS = 'rl3-progress-v1', LSC = 'rl3-code', LSI = 'rl3-install-hide', LSN = 'rl3-n';
 const INT = [0, 1, 2, 3, 5, 8];
-const BLOCK = 1500, BOSS_T = 600, EXAM_T = 1200, FREE_T = 600, DONE_MIN = 900;
-const KIND = { A: 'Apprendre', R: 'Réviser', B: 'Boss', E: 'Examen blanc', X: 'Mes erreurs' };
-const LET = { A: 'A', R: 'R', B: 'B', E: 'E', X: 'X' };
+const BOSS_T = 600, EXAM_T = 1200, SIZES = [10, 15, 20];
+const LEARN_BY = '2026-12-06', FOND_BY = '2026-12-07';
+const KIND = { A: 'Apprendre', R: 'Réviser', B: 'Boss', E: 'Examen blanc', X: 'Mes erreurs', F: 'Renforcer', W: 'Point faible', C: 'Chapitre', H: 'Écrire' };
+const GROUPS = { cs: [[0, 1, 2], [3, 4], [5, 6], [7, 8]], soc: [[0, 1, 2], [3, 4, 5, 6], [7, 8]] };
+const LEGACY = { Gcs0: 'B11', Gcs1: 'B23', Gcs3: 'B41', Gsoc0: 'B18', Gsoc1: 'B30', Gsoc2: 'B40' };
 let D = null, S = null, ENC = null, R = null, VIEW = 'home', CHV = null, SHEET = null;
 let tickH = null, lastTs = 0, tickN = 0;
 const NOT = {}, DIT = {}, BYS = { cs: [], soc: [] }, DBYS = { cs: [], soc: [] }, SUBJ = {};
@@ -123,7 +125,7 @@ async function decrypt(enc, code) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(enc.i) }, key, b(enc.c));
   return JSON.parse(new TextDecoder().decode(pt));
 }
-const blank = () => ({ v: 1, cards: {}, blocks: {}, boss: {}, time: { total: 0, days: {} }, tdev: {}, upd: 0 });
+const blank = () => ({ v: 1, cards: {}, blocks: {}, boss: {}, time: { total: 0, days: {} }, tdev: {}, goal: null, upd: 0 });
 function loadState() {
   try { const o = JSON.parse(getLS(LS) || 'null'); if (o && o.v === 1) { const st = Object.assign(blank(), o); if (!o.tdev) st.tdev = { [DEV]: Object.assign({}, st.time.days) }; return st; } } catch (e) {}
   return blank();
@@ -139,6 +141,8 @@ function mergeState(A, B) {
   Object.keys(A.boss || {}).forEach(k => { const a = A.boss[k], b = o.boss[k]; o.boss[k] = !b ? a : { best: Math.max(n(a.best), n(b.best)), tot: Math.max(n(a.tot), n(b.tot)), won: !!(a.won || b.won), at: Math.max(n(a.at), n(b.at)) }; });
   [A.tdev || {}, B.tdev || {}].forEach(src => Object.keys(src).forEach(dv => { const d = o.tdev[dv] || (o.tdev[dv] = {}); Object.keys(src[dv]).forEach(k => { d[k] = Math.max(n(d[k]), n(src[dv][k])); }); }));
   Object.values(o.tdev).forEach(td => Object.keys(td).forEach(k => { o.time.days[k] = n(o.time.days[k]) + td[k]; o.time.total += td[k]; }));
+  const ga = A.goal, gb = B.goal;
+  o.goal = !ga ? (gb || null) : !gb ? ga : ga.d !== gb.d ? (ga.d > gb.d ? ga : gb) : (n(ga.q) >= n(gb.q) ? ga : gb);
   o.upd = Math.max(n(A.upd), n(B.upd));
   return o;
 }
@@ -155,6 +159,7 @@ const seen = id => !!(S.cards[id] && S.cards[id].n);
 const box = id => (S.cards[id] ? S.cards[id].b : 0);
 function gradeCard(id, g) {
   const c = card(id), t = T();
+  if (!c.n) c.f = t;
   c.n++; c.l = t; c.g = g;
   if (g === 'ok') { if (c.b === 0 || t >= c.d) c.b = Math.min(5, c.b + 1); c.d = t + INT[c.b]; }
   else if (g === 'mid') { c.b = Math.max(0, c.b - 1); c.d = t + 1; }
@@ -178,19 +183,18 @@ function streak() {
   return n;
 }
 
-/* ---------- Programme ---------- */
-const nextBlock = () => D.program.find(b => !(S.blocks[b.n] && S.blocks[b.n].done));
-function targetsUpTo(s, day) { const out = []; D.days.forEach((d, i) => { if (i <= day) d.tg[s].forEach(c => { if (!out.includes(c)) out.push(c); }); }); return out; }
-function nextTargets(s, day) { for (let i = day + 1; i < D.days.length; i++) if (D.days[i].tg[s].length) return D.days[i].tg[s]; return []; }
+/* ---------- Programme : des rounds, recalculé chaque jour ---------- */
+let NSZ = +getLS(LSN) || 15; if (!SIZES.includes(NSZ)) NSZ = 15;
 const allCh = s => SUBJ[s].chapters.map(c => c.i);
 const chLabel = (s, i) => { const c = SUBJ[s].chapters[i]; return `${c.code} ${c.t}`; };
-function blkTitle(b) {
-  if (b.k === 'A') return 'Apprendre · ' + b.ch.map(i => chLabel(b.s, i)).join(' · ');
-  if (b.k === 'B') return 'Boss · ' + b.ch.map(i => SUBJ[b.s].chapters[i].code).join(', ');
-  if (b.k === 'E') return 'Examen blanc · tout le cours';
-  if (b.k === 'X') return 'Mes erreurs · les notions ratées';
-  return 'Réviser · les notions à revoir';
-}
+const pl = (x, w, wp) => `${x} ${x > 1 ? (wp || w + 's') : w}`;
+const isRound = k => k.charAt(0) === 'r';
+const roundKeysOn = t => Object.keys(S.blocks).filter(k => isRound(k) && S.blocks[k].done && S.blocks[k].at === t);
+const roundsToday = () => roundKeysOn(T()).length;
+const doneQ = () => roundKeysOn(T()).reduce((a, k) => a + (S.blocks[k].q || 0), 0);
+function lastRound() { let o = null; Object.keys(S.blocks).forEach(k => { const x = S.blocks[k]; if (isRound(k) && (!o || (x.ts || 0) > (o.ts || 0))) o = x; }); return o; }
+const unseenOf = s => BYS[s].filter(n => !seen(n.id));
+const firstContact = (s, ch) => !chNotions(s, ch).some(n => seen(n.id));
 function freshOf(s, chs) { return BYS[s].filter(n => chs.includes(n.ch) && !seen(n.id)).sort((a, b) => chs.indexOf(a.ch) - chs.indexOf(b.ch) || a.k - b.k); }
 function dueOf(s) { const t = T(); return BYS[s].filter(n => seen(n.id) && S.cards[n.id].d <= t).sort((a, b) => S.cards[a.id].d - S.cards[b.id].d || S.cards[a.id].b - S.cards[b.id].b); }
 function weakOf(s, chs) { const t = T(); return BYS[s].filter(n => seen(n.id) && (!chs || chs.includes(n.ch)) && !(S.cards[n.id].l === t && S.cards[n.id].g === 'ok')).sort((a, b) => { const A = S.cards[a.id], B = S.cards[b.id]; return (A.b - B.b) || (B.w - A.w) || (A.l - B.l); }); }
@@ -200,13 +204,80 @@ function defOf(s, chs) {
   return DBYS[s].filter(o => intro.has(o.ch) && (!chs || chs.includes(o.ch)) && (!seen(o.id) || S.cards[o.id].d <= t))
     .sort((a, b) => (seen(a.id) ? 1 : 0) - (seen(b.id) ? 1 : 0) || Math.random() - 0.5);
 }
-function blkMeta(b) {
-  const s = b.s;
-  if (b.k === 'A') { const f = freshOf(s, targetsUpTo(s, b.day)).length; return f ? `${f} notion${f > 1 ? 's' : ''} nouvelle${f > 1 ? 's' : ''}, puis révision` : 'Notions déjà vues : révision et défis'; }
-  if (b.k === 'B') return `${Math.min(20, BYS[s].filter(n => b.ch.includes(n.ch)).length + 3)} questions en 10 min, puis correction`;
-  if (b.k === 'E') return '30 questions en 20 min, puis correction';
-  if (b.k === 'X') { const e = errorsOf(s).length; return `${e} notion${e > 1 ? 's' : ''} ratée${e > 1 ? 's' : ''} à reprendre`; }
-  const d = dueOf(s).length; return d ? `${d} notion${d > 1 ? 's' : ''} à revoir aujourd'hui` : 'Défis, notions fragiles et notions du lendemain';
+/* Dernier recours pour remplir un round : les notions déjà vues, en évitant celles réussies aujourd'hui */
+function fillOf(s, chs) { const t = T(), okT = n => (S.cards[n.id].l === t && S.cards[n.id].g === 'ok') ? 1 : 0; return BYS[s].filter(n => seen(n.id) && (!chs || chs.includes(n.ch))).sort((a, b) => (okT(a) - okT(b)) || (box(a.id) - box(b.id)) || (S.cards[a.id].l - S.cards[b.id].l)); }
+/* Boss par groupe de chapitres : proposé quand toutes les notions du groupe ont été vues */
+const gKey = (s, g) => 'G' + s + g;
+function groupName(s, g) { const c = [...new Set(GROUPS[s][g].map(i => SUBJ[s].chapters[i].code))]; return c.length > 2 ? `${c[0]} à ${c[c.length - 1]}` : c.join(' et '); }
+function groupWon(s, g) { const k = gKey(s, g), b = S.boss[k], l = LEGACY[k] && S.boss[LEGACY[k]]; return !!((b && b.won) || (l && l.won)); }
+const groupReady = (s, g) => GROUPS[s][g].every(ch => !chNotions(s, ch).some(n => !seen(n.id)));
+function bossDue(s) { const t = T(); for (let g = 0; g < GROUPS[s].length; g++) { const b = S.boss[gKey(s, g)]; if (!groupWon(s, g) && groupReady(s, g) && !(b && b.at === t)) return g; } return -1; }
+const examDue = s => { const b = S.boss['E' + s]; return !(b && b.at === T()); };
+/* Le round suivant : un boss prêt ; sinon réviser si beaucoup de notions sont à revoir ; sinon apprendre la suite */
+function learnChs(s) { const out = []; let k = 0; for (const c of allCh(s)) { const u = chNotions(s, c).filter(n => !seen(n.id)).length; if (!u) continue; out.push(c); k += u; if (k >= Math.round(NSZ * 0.6)) break; } return out; }
+function learnedToday(s) { const t = T(); return BYS[s].filter(n => S.cards[n.id] && S.cards[n.id].f === t).length; }
+function quotaToday(s) { const Ld = Math.max(1, dayOf(LEARN_BY) - T() + 1); return Math.ceil((unseenOf(s).length + learnedToday(s)) / Ld); }
+function lastRoundOf(s) { let o = null; Object.keys(S.blocks).forEach(k => { const x = S.blocks[k]; if (isRound(k) && x.s === s && (!o || (x.ts || 0) > (o.ts || 0))) o = x; }); return o; }
+function planFor(s) {
+  const t = T(), due = dueOf(s).length, g = bossDue(s), un = unseenOf(s).length;
+  if (g >= 0) return { s, k: 'B', g, pr: 5 };
+  if (t === dayOf(FOND_BY) && !un && examDue(s)) return { s, k: 'E', pr: 4.5 };
+  /* En retard sur les notions du jour : on alterne réviser et apprendre, pour ne pas finir la journée sans avoir avancé */
+  const lr = lastRoundOf(s), behind = un && learnedToday(s) < quotaToday(s);
+  if (due >= Math.ceil(NSZ * 0.6) && !(behind && lr && lr.at === t && lr.k === 'R')) return { s, k: 'R', due, pr: 4 };
+  if (un) { const chs = learnChs(s); return { s, k: 'A', chs, un: freshOf(s, chs).length, pr: 3 }; }
+  if (t >= dayOf(FOND_BY) && examDue(s)) return { s, k: 'E', pr: 2 };
+  if (due) return { s, k: 'R', due, pr: 2 };
+  if (examDue(s)) return { s, k: 'E', pr: 1 };
+  return { s, k: 'F', pr: 0 };
+}
+function nextPlan() {
+  const lr = lastRound(), a = planFor(lr && lr.s === 'soc' ? 'cs' : 'soc'), b = planFor(a.s === 'cs' ? 'soc' : 'cs');
+  return a.pr <= 1 && b.pr > a.pr ? b : a;
+}
+function planTitle(p) {
+  if (p.k === 'B') return 'Boss · ' + groupName(p.s, p.g);
+  if (p.k === 'A') return 'Apprendre · ' + p.chs.map(i => chLabel(p.s, i)).join(' · ');
+  if (p.k === 'R') return 'Réviser · les notions à revoir';
+  if (p.k === 'E') return 'Examen blanc · tout le cours';
+  return 'Renforcer · tes notions fragiles';
+}
+function planMeta(p) {
+  if (p.k === 'B') return '20 questions en 10 min · il en faut 16 pour le battre';
+  if (p.k === 'E') return '30 questions en 20 min, sur tout le cours';
+  if (p.k === 'A') { const f = Math.min(p.un, Math.round(NSZ * 0.6)); return `${NSZ} questions · jusqu'à ${pl(f, 'notion nouvelle', 'notions nouvelles')}, puis révision`; }
+  if (p.k === 'R') return `${NSZ} questions · ${pl(p.due, 'notion')} à revoir aujourd'hui`;
+  return `${NSZ} questions · notions fragiles et défis`;
+}
+/* Objectif du jour, en questions : figé à la première ouverture de la journée.
+   Un boss ou un examen blanc qui n'était pas prévu à ce moment-là s'ajoute à l'objectif, pour ne pas manger le temps d'apprentissage. */
+const testQToday = () => roundKeysOn(T()).reduce((a, k) => a + ('BE'.includes(S.blocks[k].k) ? (S.blocks[k].q || 0) : 0), 0);
+function computeGoal() {
+  const t = T(), Ld = Math.max(1, dayOf(LEARN_BY) - t + 1);
+  let un = 0, learned = 0, tq = 0;
+  D.notions.forEach(n => { const c = S.cards[n.id]; if (!c || !c.n) un++; else if (c.f === t) learned++; });
+  let q = Math.max(0, Math.ceil((un + learned) / Ld) - learned) / 0.6 + (dueOf('cs').length + dueOf('soc').length) * 1.15;
+  ['cs', 'soc'].forEach(s => { if (bossDue(s) >= 0) tq += 20; if (t === dayOf(FOND_BY) && examDue(s)) tq += 30; });
+  return { q: Math.min(300, Math.max(30, Math.ceil(q + tq) + doneQ())), t: tq + testQToday() };
+}
+function goalQ() { const d = keyOf(T()); if (!S.goal || S.goal.d !== d) { const g = computeGoal(); S.goal = { d, q: g.q, t: g.t }; save(); } return S.goal.q + Math.max(0, testQToday() - (S.goal.t || 0)); }
+function paceSec() { let n = 0; Object.values(S.cards).forEach(c => { n += c.n || 0; }); return n >= 50 && S.time.total >= 600 ? Math.min(90, Math.max(20, S.time.total / n)) : 35; }
+/* Records : série de bonnes réponses (K), score par taille de round (Q10, Q15, Q20) */
+const recBest = k => (S.boss[k] ? S.boss[k].best : 0);
+function setRec(k, best, tot, won) { const p = S.boss[k]; S.boss[k] = { best: Math.max(p ? p.best : 0, best), tot: Math.max(p ? p.tot : 0, tot), won: !!(won || (p && p.won)), at: T() }; }
+const perfectN = () => Object.keys(S.blocks).filter(k => isRound(k) && S.blocks[k].q >= 10 && S.blocks[k].ok === S.blocks[k].q).length;
+/* Point faible : le chapitre (au moins à moitié vu) où la part d'erreurs en cours est la plus forte */
+function weakest() {
+  let best = null;
+  ['cs', 'soc'].forEach(s => SUBJ[s].chapters.forEach(c => {
+    const ns = chNotions(s, c.i), sn = ns.filter(n => seen(n.id));
+    if (sn.length < Math.max(3, Math.ceil(ns.length / 2))) return;
+    const err = sn.filter(n => S.cards[n.id].w > 0 && S.cards[n.id].b < 3).length;
+    const sc = sn.reduce((a, n) => a + Math.min(box(n.id), 3) / 3, 0) / sn.length;
+    const o = { s, ch: c.i, err, sc, r: err / sn.length, seen: sn.length, tot: ns.length };
+    if (!best || o.r > best.r + 1e-9 || (Math.abs(o.r - best.r) < 1e-9 && o.sc < best.sc)) best = o;
+  }));
+  return best && (best.err || best.sc < 0.999) ? best : null;
 }
 
 /* ---------- Rendu général ---------- */
@@ -219,7 +290,7 @@ function render() {
   else if (VIEW === 'chapter') h = chapterView();
   else if (VIEW === 'errors') h = errorsView();
   else if (VIEW === 'settings') h = settingsView();
-  APP.innerHTML = `<div class="wrap">${h}</div>${tabs()}${SHEET ? sheetHtml() : ''}`;
+  APP.innerHTML = `<div class="wrap">${h}</div>${tabs()}`;
   window.scrollTo(0, 0);
 }
 function tabs() {
@@ -230,11 +301,9 @@ function tabs() {
 function bar(p, cls) { return `<div class="bar ${cls || ''}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`; }
 
 function homeView() {
-  const nb = nextBlock(), today = T();
-  const doneN = D.program.filter(b => S.blocks[b.n] && S.blocks[b.n].done).length;
-  const todayN = Object.values(S.blocks).filter(x => x.done && x.at === today).length;
-  const mcs = mastery(BYS.cs), msoc = mastery(BYS.soc);
-  let h = `<div class="top"><h1>Programme 20 h</h1><span class="who">PLATINI</span></div><p class="lvl">Niveau <b class="num">${levelOf()}</b> · encore ${toNext()} notion${toNext() > 1 ? 's' : ''} maîtrisée${toNext() > 1 ? 's' : ''} pour le niveau ${levelOf() + 1}</p>`;
+  const t = T(), p = nextPlan(), gq = goalQ(), dq = doneQ(), rd = roundsToday();
+  const tot = D.notions.length, seenN = D.notions.filter(n => seen(n.id)).length, mastN = mastered(BYS.cs) + mastered(BYS.soc);
+  let h = `<div class="top"><h1>Programme</h1><span class="who">PLATINI</span></div><p class="lvl">Niveau <b class="num">${levelOf()}</b> · encore ${toNext()} notion${toNext() > 1 ? 's' : ''} maîtrisée${toNext() > 1 ? 's' : ''} pour le niveau ${levelOf() + 1}</p>`;
   if (window.top !== window.self) {
     h += `<div class="note">Version de dépannage, ouverte dans Claude. Ta progression se transfère dans l'appli hors ligne avec le code de sauvegarde (Réglages).</div>`;
   } else if (BIP && !standalone()) {
@@ -242,37 +311,26 @@ function homeView() {
   } else if (!standalone() && /iPhone|iPad|iPod/.test(navigator.userAgent) && !getLS(LSI)) {
     h += `<div class="note">Pour l'ouvrir sans réseau : dans Safari, touche le bouton Partager, puis « Sur l'écran d'accueil ». Ouvre-la ensuite depuis son icône. <button class="btn ghost" data-act="hideinstall" style="margin-top:10px;min-height:44px">Compris</button></div>`;
   }
-  if (nb) {
-    const dd = dayOf(D.days[nb.day].date), when = dd === today ? "Prévu aujourd'hui" : dd > today ? `Prévu le ${D.days[nb.day].label.toLowerCase()}` : `Prévu le ${D.days[nb.day].label.toLowerCase()} : tu rattrapes`;
-    h += `<section class="next c-${nb.s}"><div class="band"><span>Bloc ${nb.n} sur 48</span><span>${esc(when)}</span></div><div class="body"><span class="chip">${esc(SUBJ[nb.s].nom)}</span><h2>${esc(blkTitle(nb))}</h2><p class="mut small">25 min · ${esc(blkMeta(nb))}</p><button class="btn sc" data-act="start" data-n="${nb.n}">Commencer le bloc</button></div></section>`;
-  } else {
-    h += `<section class="endcard"><h2>Programme terminé</h2><p>Les 48 blocs sont faits. Continue avec « Chapitres » (réviser, boss) et « Erreurs » jusqu'aux colles des 16 et 17 décembre.</p></section>`;
-  }
+  const left = Math.max(0, gq - dq), nr = Math.ceil(left / NSZ);
+  const why = t <= dayOf(LEARN_BY) ? 'pour avoir vu tout le cours le 6 décembre et le revoir le 7' : t === dayOf(FOND_BY) ? 'pour finir de revoir le cours aujourd\'hui' : 'pour garder le cours en tête jusqu\'aux colles des 16 et 17 décembre';
+  h += `<div class="goal"><div class="h"><b>Objectif du jour</b><span class="num">${dq} / ${gq} questions</span></div>${bar(dq / gq * 100)}<span class="mut small">${left ? `Encore ${pl(nr, 'round')} de ${NSZ}, environ ${fmtHM(left * paceSec())} à ton rythme, ${why}.` : `Atteint. Chaque round en plus te donne de l'avance.`}${rd ? ` Fait aujourd'hui : ${pl(rd, 'round')}.` : ''}</span></div>`;
+  const test = p.k === 'B' || p.k === 'E';
+  h += `<section class="next c-${p.s}"><div class="band"><span>Round suivant</span><span>${esc(KIND[p.k])}</span></div><div class="body"><span class="chip">${esc(SUBJ[p.s].nom)}</span><h2>${esc(planTitle(p))}</h2><p class="mut small">${esc(planMeta(p))}</p>${test ? '' : sizeSeg()}<button class="btn sc" data-act="round">Lancer le round</button></div></section>`;
+  const w = weakest();
+  if (w) h += weakBtn(w);
   h += `<div class="stats">
-    <div class="stat"><b class="num">${fmtHM(S.time.total)}</b><span>révisées sur 20 h</span>${bar(S.time.total / 720)}</div>
-    <div class="stat"><b class="num">${doneN} / 48</b><span>blocs faits · aujourd'hui ${todayN}</span>${bar(doneN / 0.48)}</div>
-    <div class="stat c-cs"><b class="num">${pct(mcs)} %</b><span>maîtrise contrats spé.</span>${bar(pct(mcs))}</div>
-    <div class="stat c-soc"><b class="num">${pct(msoc)} %</b><span>maîtrise sociétés</span>${bar(pct(msoc))}</div>
+    <div class="stat"><b class="num">${seenN} / ${tot}</b><span>notions vues</span>${bar(seenN / tot * 100)}</div>
+    <div class="stat"><b class="num">${mastN} / ${tot}</b><span>notions maîtrisées</span>${bar(mastN / tot * 100)}</div>
+    <div class="stat c-cs"><b class="num">${pct(mastery(BYS.cs))} %</b><span>maîtrise contrats spé. · ${unseenOf('cs').length} à découvrir</span>${bar(pct(mastery(BYS.cs)))}</div>
+    <div class="stat c-soc"><b class="num">${pct(mastery(BYS.soc))} %</b><span>maîtrise sociétés · ${unseenOf('soc').length} à découvrir</span>${bar(pct(mastery(BYS.soc)))}</div>
   </div>`;
-  const st = streak();
-  h += `<p class="mut small" style="margin:-6px 0 14px">${st ? `Série : ${st} jour${st > 1 ? 's' : ''} de suite avec au moins 10 min. ` : ''}Une notion est maîtrisée après 3 bonnes réponses, à des jours différents.</p>`;
-  // Grille
-  const tdi = D.days.findIndex(d => dayOf(d.date) === today);
-  const short = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim', 'Lun'];
-  h += `<div class="gridwrap"><div class="grid">${D.days.map((d, i) => `<div class="dlab ${i === tdi ? 'today' : ''}">${short[i]}<br>${d.date.slice(8).replace(/^0/, '')}</div>`).join('')}`;
-  for (let r = 0; r < 6; r++) for (let c = 0; c < 8; c++) {
-    const b = D.program[c * 6 + r], done = S.blocks[b.n] && S.blocks[b.n].done, nx = nb && nb.n === b.n;
-    h += `<button class="cell c-${b.s} ${done ? 'done' : ''} ${nx ? 'nx' : ''}" data-act="cell" data-n="${b.n}" aria-label="Bloc ${b.n}, ${esc(SUBJ[b.s].court)}, ${KIND[b.k]}${done ? ', fait' : ''}">${done ? '✓' : LET[b.k]}</button>`;
-  }
-  h += `</div><div class="legend"><span class="chip c-cs">Contrats spé.</span><span class="chip c-soc">Sociétés</span><span>A apprendre · R réviser · B boss · E examen · X erreurs</span></div></div>`;
+  const st = streak(), K = recBest('K'), pf = perfectN();
+  h += `<div class="recs"><div><b class="num">${K ? '×' + K : '–'}</b><span>série record</span></div><div><b class="num">${pf}</b><span>round${pf > 1 ? 's' : ''} parfait${pf > 1 ? 's' : ''}</span></div><div><b class="num">${st}</b><span>jour${st > 1 ? 's' : ''} de suite</span></div><div><b class="num">${fmtHM(S.time.total)}</b><span>au total</span></div></div>`;
+  h += `<p class="mut small" style="margin-top:12px">Un round compte quand il est fini. Une notion est maîtrisée après 3 bonnes réponses, à des jours différents.</p>`;
   return h;
 }
-function sheetHtml() {
-  const b = D.program.find(x => x.n === SHEET);
-  if (!b) return '';
-  const st = S.blocks[b.n];
-  return `<div class="sheet" data-act="closesheet"><div class="c-${b.s}" data-stop="1"><span class="chip">${esc(SUBJ[b.s].nom)} · bloc ${b.n} · ${esc(D.days[b.day].label)}</span><h2>${esc(blkTitle(b))}</h2><p class="mut small">25 min · ${esc(blkMeta(b))}${st && st.done ? ` · fait (${st.ok}/${st.tot} justes)` : ''}</p><button class="btn sc" data-act="start" data-n="${b.n}">${st && st.done ? 'Refaire ce bloc' : 'Lancer ce bloc'}</button><button class="btn ghost" data-act="closesheet">Fermer</button></div></div>`;
-}
+function sizeSeg() { return `<div class="seg" role="group" aria-label="Taille du round">${SIZES.map(z => `<button data-act="size" data-z="${z}" class="${z === NSZ ? 'on' : ''}" aria-pressed="${z === NSZ}">${z} questions</button>`).join('')}</div>`; }
+function weakBtn(w) { return `<button class="item weak c-${w.s}" data-act="weak"><div class="h"><b>Round point faible</b><span class="chip">${esc(SUBJ[w.s].court)}</span></div><span>${esc(chLabel(w.s, w.ch))}</span><span class="mut small">${w.err ? pl(w.err, 'erreur') + ' à reprendre · ' : ''}${w.seen}/${w.tot} notions vues · ${NSZ} questions</span></button>`; }
 
 function chaptersView() {
   let h = `<div class="top"><h1>Chapitres</h1><span class="who">PLATINI</span></div>`;
@@ -297,7 +355,7 @@ function chapterView() {
   let h = `<div class="c-${s.id}"><button class="btn ghost" data-go="chapters" style="width:auto;min-height:44px;margin-bottom:14px">← Chapitres</button>
     <span class="chip">${esc(s.nom)}</span><h1 style="margin:6px 0 10px">${esc(c.code)} · ${esc(c.t)}</h1>
     <p class="mut small">${pct(mastery(ns))} % de maîtrise · ${mastered(ns)}/${ns.length} notions maîtrisées</p>${bar(pct(mastery(ns)))}
-    <div class="row" style="margin-top:14px"><button class="btn sc" data-act="freech">Réviser</button><button class="btn ghost" data-act="write">Écrire</button><button class="btn ghost" data-act="chboss">Boss</button></div><p class="mut small" style="margin-top:6px">10 min chacun. « Écrire » : tu rédiges, l'appli vérifie les idées clés, et Claude peut corriger en un geste.</p>
+    <div class="row" style="margin-top:14px"><button class="btn sc" data-act="freech">Réviser</button><button class="btn ghost" data-act="write">Écrire</button><button class="btn ghost" data-act="chboss">Boss</button></div><p class="mut small" style="margin-top:6px">Réviser : un round de ${NSZ} questions sur ce chapitre. Écrire : ${Math.min(NSZ, 10)} réponses à rédiger ; l'appli vérifie les idées clés, et Claude peut corriger en un geste. Boss : 15 questions en 10 min.</p>
     <div class="seg">${tabsL.map(t => `<button data-act="chtab" data-tab="${t[0]}" class="${CHV.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
   if (CHV.tab === 'noyau') h += `<div class="prose">${c.noyau}</div>`;
   else if (CHV.tab === 'pieges') h += `<div class="prose">${c.pieges}</div>`;
@@ -311,18 +369,18 @@ function errorsView() {
     const e = errorsOf(s);
     h += `<div class="sec c-${s}"><span class="chip">${esc(SUBJ[s].nom)} · ${e.length} à reprendre</span></div>`;
     if (!e.length) { h += `<p class="mut small">Aucune erreur en cours.</p>`; return; }
-    h += `<button class="btn sc c-${s}" data-act="freeerr" data-s="${s}" style="margin-bottom:10px">Reprendre mes erreurs · 10 min</button><div class="c-${s}">${e.slice(0, 40).map(n => `<div class="rule"><b><span class="dot b${Math.min(3, box(n.id))}"></span>${esc(n.t)}</b><span>${esc(n.a)}</span><span class="e">Ratée ${S.cards[n.id].w} fois · ${esc(chLabel(s, n.ch))}</span></div>`).join('')}</div>`;
+    h += `<button class="btn sc c-${s}" data-act="freeerr" data-s="${s}" style="margin-bottom:10px">Reprendre mes erreurs · round de ${NSZ}</button><div class="c-${s}">${e.slice(0, 40).map(n => `<div class="rule"><b><span class="dot b${Math.min(3, box(n.id))}"></span>${esc(n.t)}</b><span>${esc(n.a)}</span><span class="e">Ratée ${S.cards[n.id].w} fois · ${esc(chLabel(s, n.ch))}</span></div>`).join('')}</div>`;
   });
   return h;
 }
 function settingsView() {
   return `<div class="top"><h1>Réglages</h1><span class="who">PLATINI</span></div>
   <div class="list">
-   <div class="item"><b>Synchroniser l'iPhone et le PC</b>${GH() ? `<span class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</span>${syncMsg ? `<span class="err">${esc(syncMsg)}</span>` : ''}<button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn ghost" data-act="syncoff">Désactiver sur cet appareil</button>` : `<span class="mut small">Ta progression passe par un « gist » secret de ton compte GitHub. Elle se met à jour seule à l'ouverture et à la fin de chaque bloc, dès qu'il y a du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois : crée un jeton qui n'a accès qu'aux gists, puis colle-le ici, sur l'iPhone et sur le PC.</span><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions%20L3" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" data-act="syncon">3. Activer la synchro</button>`}</div>
-   <div class="item"><b>Rappels dans ton calendrier</b><span class="mut small">Deux séances de 3 blocs par jour, du 1er au 7 décembre, avec une alerte au début. Choisis tes horaires : le fichier s'ajoute au Calendrier de l'iPhone ou du PC, et les alertes marchent même sans réseau.</span><div class="grid2">${[['9h-14h', '9 h et 14 h'], ['10h-16h', '10 h et 16 h'], ['14h-18h', '14 h et 18 h'], ['17h-20h30', '17 h et 20 h 30']].map(x => `<a class="btn ghost" href="rappels-${x[0]}.ics" target="_blank" rel="noopener">${x[1]}</a>`).join('')}</div></div>
+   <div class="item"><b>Synchroniser l'iPhone et le PC</b>${GH() ? `<span class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</span>${syncMsg ? `<span class="err">${esc(syncMsg)}</span>` : ''}<button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn ghost" data-act="syncoff">Désactiver sur cet appareil</button>` : `<span class="mut small">Ta progression passe par un « gist » secret de ton compte GitHub. Elle se met à jour seule à l'ouverture et à la fin de chaque round, dès qu'il y a du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois : crée un jeton qui n'a accès qu'aux gists, puis colle-le ici, sur l'iPhone et sur le PC.</span><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions%20L3" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" data-act="syncon">3. Activer la synchro</button>`}</div>
+   <div class="item"><b>Rappels dans ton calendrier</b><span class="mut small">Deux séances par jour, du 1er au 7 décembre, avec une alerte au début. Choisis tes horaires : le fichier s'ajoute au Calendrier de l'iPhone ou du PC, et les alertes marchent même sans réseau.</span><div class="grid2">${[['9h-14h', '9 h et 14 h'], ['10h-16h', '10 h et 16 h'], ['14h-18h', '14 h et 18 h'], ['17h-20h30', '17 h et 20 h 30']].map(x => `<a class="btn ghost" href="rappels-${x[0]}.ics" target="_blank" rel="noopener">${x[1]}</a>`).join('')}</div></div>
    <div class="item"><b>Copier ma progression</b><span class="mut small">La progression reste sur l'appareil où tu révises. Ce code sert de sauvegarde et de passage entre l'iPhone et le PC : copie-le (dans Notes, par exemple), puis colle-le sur l'autre appareil.</span><button class="btn ghost" data-act="export">Copier le code de progression</button><textarea id="exp" class="field" readonly hidden></textarea></div>
    <div class="item"><b>Ajouter la progression d'un autre appareil</b><span class="mut small">Les deux progressions sont fusionnées : rien n'est perdu, ni ici ni là-bas.</span><textarea id="imp" class="field" placeholder="Colle ici le code copié sur l'autre appareil"></textarea><button class="btn ghost" data-act="import">Fusionner</button></div>
-   <div class="item"><b>Installer l'appli</b><span class="mut small">Sur l'iPhone : ouvre l'adresse dans Safari, touche Partager, puis « Sur l'écran d'accueil ». Sur le PC : ouvre l'adresse dans Chrome ou Edge, puis « Installer » (icône à droite de la barre d'adresse). Ouvre-la une fois avec du réseau : elle marche ensuite sans réseau.</span><span class="mut small">Au clavier : touches 1 à 4 pour répondre, V ou F pour vrai ou faux, I pour l'indice, Entrée pour continuer ; pour les questions de mémoire, 1 (je ne savais pas), 2 (à moitié), 3 (je savais).</span></div>
+   <div class="item"><b>Installer l'appli</b><span class="mut small">Sur l'iPhone : ouvre l'adresse dans Safari, touche Partager, puis « Sur l'écran d'accueil ». Sur le PC : ouvre l'adresse dans Chrome ou Edge, puis « Installer » (icône à droite de la barre d'adresse). Ouvre-la une fois avec du réseau : elle marche ensuite sans réseau.</span><span class="mut small">Au clavier : touches 1 à 4 pour répondre, V ou F pour vrai ou faux, I pour l'indice, Entrée pour continuer (et, sur le bilan, pour lancer le round suivant) ; pour les questions de mémoire, 1 (je ne savais pas), 2 (à moitié), 3 (je savais).</span></div>
    <div class="item"><b>Effacer toute la progression</b><span class="mut small">Irréversible, sauf si tu as copié un code de sauvegarde.</span><button class="btn ghost" data-act="reset1" id="r1">Effacer…</button><button class="btn" data-act="reset2" id="r2" hidden style="background:var(--ko);color:#fff">Oui, tout effacer</button></div>
    <div class="item"><b>Verrouiller l'appli</b><span class="mut small">Oublie le code d'accès sur cet appareil. La progression est gardée.</span><button class="btn ghost" data-act="lock">Verrouiller</button></div>
    <p class="mut small">Contenu du ${esc(D.built.split('-').reverse().join('/'))} : ${D.notions.length} notions, ${D.defis.reduce((a, d) => a + d.i.length, 0)} défis, 18 chapitres. Droit des sociétés : dissolution exclue.</p>
@@ -331,8 +389,8 @@ function settingsView() {
 
 /* ---------- Séance ---------- */
 function newRun(o) {
-  R = Object.assign({ type: 'free', blk: null, s: 'cs', label: '', limit: BLOCK, active: 0, fresh: [], rev: [], def: [], weak: [], ahead: [], requeue: [], used: {}, retry: {}, noyau: {}, shown: 0, fsr: 0, rc: 0, results: [], cur: null, paused: false, timeUp: false, test: null, ended: false, exhausted: false }, o);
-  R.m0 = mastery(BYS[R.s]); R.k0 = mastered(BYS[R.s]); R.lv0 = levelOf();
+  R = Object.assign({ type: 'round', k: 'R', s: 'cs', label: '', N: NSZ, active: 0, fresh: [], rev: [], def: [], weak: [], ahead: [], fill: [], requeue: [], used: {}, retry: {}, noyau: {}, shown: 0, combo: 0, cbest: 0, fsr: 0, rc: 0, results: [], recs: [], cur: null, paused: false, test: null, ended: false, exhausted: false }, o);
+  R.m0 = mastery(BYS[R.s]); R.k0 = mastered(BYS[R.s]); R.lv0 = levelOf(); R.K0 = recBest('K');
 }
 function mkItem(id, kind, test) {
   const n = NOT[id];
@@ -358,50 +416,55 @@ function makeTest(s, chs, max, limit, key) {
   shuffle(DBYS[s].filter(o => chs.includes(o.ch))).slice(0, max - items.length).forEach(o => items.push(mkDefi(o, true)));
   return { q: shuffle(items), i: 0, ok: 0, t: 0, limit, done: false, key, need: Math.ceil(items.length * 0.8) };
 }
-function startProgram(n) {
-  const b = D.program.find(x => x.n === n); if (!b) return;
-  const s = b.s, tg = targetsUpTo(s, b.day), nx = nextTargets(s, b.day);
-  const base = { type: 'block', blk: b, s, label: `Bloc ${b.n} · ${KIND[b.k]}` };
-  const all = targetsUpTo(s, D.days.length - 1);
-  if (b.k === 'A') newRun(Object.assign(base, { order: 'A', fresh: freshOf(s, tg), rev: dueOf(s), def: defOf(s), weak: weakOf(s), ahead: freshOf(s, all) }));
-  else if (b.k === 'R') newRun(Object.assign(base, { order: 'R', rev: dueOf(s), def: defOf(s), weak: weakOf(s), ahead: freshOf(s, all) }));
-  else if (b.k === 'B') { newRun(Object.assign(base, { order: 'R', def: defOf(s), weak: weakOf(s, b.ch), ahead: freshOf(s, all) })); R.test = makeTest(s, b.ch, 20, BOSS_T, 'B' + b.n); }
-  else if (b.k === 'E') { newRun(Object.assign(base, { def: defOf(s), weak: weakOf(s) })); R.test = makeTest(s, allCh(s), 30, EXAM_T, 'E' + b.n); }
-  else newRun(Object.assign(base, { rev: errorsOf(s).concat(dueOf(s)), def: defOf(s), weak: weakOf(s) }));
+function startPlan(p) {
+  const s = p.s, all = allCh(s), base = { s, k: p.k, label: KIND[p.k], plan: p };
+  if (p.k === 'A') newRun(Object.assign(base, { order: 'A', fresh: freshOf(s, p.chs), rev: dueOf(s), def: defOf(s), weak: weakOf(s), ahead: freshOf(s, all), fill: fillOf(s) }));
+  else if (p.k === 'R') newRun(Object.assign(base, { order: 'R', rev: dueOf(s), def: defOf(s), weak: weakOf(s), ahead: freshOf(s, all), fill: fillOf(s) }));
+  else if (p.k === 'B') { newRun(Object.assign(base, { type: 'test', label: 'Boss · ' + groupName(s, p.g) })); R.test = makeTest(s, GROUPS[s][p.g], 20, BOSS_T, gKey(s, p.g)); R.N = R.test.q.length; }
+  else if (p.k === 'E') { newRun(Object.assign(base, { type: 'test' })); R.test = makeTest(s, all, 30, EXAM_T, 'E' + s); R.N = R.test.q.length; }
+  else newRun(Object.assign(base, { order: 'R', rev: errorsOf(s), def: defOf(s), weak: weakOf(s), fill: fillOf(s) }));
   go();
 }
-function startFreeChapter(s, ch) { newRun({ type: 'free', s, label: `Révision · ${chLabel(s, ch)}`, limit: FREE_T, fresh: freshOf(s, [ch]), rev: dueOf(s).filter(n => n.ch === ch), def: defOf(s, [ch]), weak: weakOf(s, [ch]) }); go(); }
-function startChapterBoss(s, ch) { newRun({ type: 'cboss', s, label: `Boss · ${chLabel(s, ch)}`, limit: BOSS_T + 60 }); R.test = makeTest(s, [ch], 15, BOSS_T, 'C' + s + ch); go(); }
-function startWrite(s, ch) { const ns = chNotions(s, ch).filter(n => n.kw); const seenFirst = shuffle(ns.filter(n => seen(n.id))).sort((a, b) => box(a.id) - box(b.id)).concat(shuffle(ns.filter(n => !seen(n.id)))); newRun({ type: 'free', s, label: `Écrire · ${chLabel(s, ch)}`, limit: FREE_T, force: 'ecrit', rev: seenFirst }); go(); }
-function startErrors(s) { newRun({ type: 'free', s, label: 'Mes erreurs', limit: FREE_T, rev: errorsOf(s), def: [], weak: weakOf(s) }); go(); }
-function go() { VIEW = 'run'; R.cur = pickNext(); if (!R.cur) { R.exhausted = true; return endRun(); } startTick(); paintRun('top'); }
+function startChapter(s, ch, weakMode) {
+  const errs = errorsOf(s).filter(n => n.ch === ch), due = dueOf(s).filter(n => n.ch === ch && !errs.includes(n));
+  newRun({ s, k: weakMode ? 'W' : 'C', label: (weakMode ? 'Point faible · ' : '') + chLabel(s, ch), order: 'R', fresh: weakMode ? [] : freshOf(s, [ch]), rev: errs.concat(due), def: defOf(s, [ch]), weak: weakOf(s, [ch]), ahead: weakMode ? freshOf(s, [ch]) : [], fill: fillOf(s, [ch]) });
+  go();
+}
+function startWeak() { const w = weakest(); if (w) startChapter(w.s, w.ch, true); }
+function startChapterBoss(s, ch) { newRun({ type: 'test', s, k: 'B', label: 'Boss · ' + chLabel(s, ch), bossCh: ch }); R.test = makeTest(s, [ch], 15, BOSS_T, 'C' + s + ch); R.N = R.test.q.length; go(); }
+function startWrite(s, ch) { const ns = chNotions(s, ch).filter(n => n.kw); const seenFirst = shuffle(ns.filter(n => seen(n.id))).sort((a, b) => box(a.id) - box(b.id)).concat(shuffle(ns.filter(n => !seen(n.id)))); newRun({ s, k: 'H', label: 'Écrire · ' + chLabel(s, ch), force: 'ecrit', N: Math.min(NSZ, 10), rev: seenFirst }); go(); }
+function startErrors(s) { newRun({ s, k: 'X', label: 'Mes erreurs', rev: errorsOf(s), weak: weakOf(s) }); go(); }
+function go() { VIEW = 'run'; SHEET = null; R.cur = pickNext(); if (!R.cur) { R.exhausted = true; return endRun(); } startTick(); paintRun('top'); }
 
 function pickNext() {
-  if (R.test && !R.test.done) {
+  if (R.test) {
+    if (R.test.done) return null;
     if (R.test.i < R.test.q.length && R.test.t < R.test.limit) { const it = R.test.q[R.test.i++]; R.used[it.id] = 1; return it; }
     finishTest(); return { kind: 'testend' };
   }
-  if (R.type === 'cboss') return null;
   for (let j = 0; j < R.requeue.length; j++) if (R.requeue[j].at <= R.shown) { const x = R.requeue.splice(j, 1)[0]; return mkItem(x.id, x.k); }
+  /* Le noyau d'un chapitre ne s'affiche qu'au tout premier contact avec ce chapitre */
+  const noyau = (s, ch) => { const k = s + ch; if (R.noyau[k]) return null; R.noyau[k] = 1; return firstContact(s, ch) ? { kind: 'noyau', s, ch } : null; };
   if (R.fresh.length && !(R.fsr >= 4 && avail(R.rev))) {
     const n = R.fresh[0];
-    if (!R.noyau[n.s + n.ch]) { R.noyau[n.s + n.ch] = 1; return { kind: 'noyau', s: n.s, ch: n.ch }; }
+    const ny = noyau(n.s, n.ch); if (ny) return ny;
     R.fresh.shift();
-    if (R.used[n.id]) return pickNext();
+    if (R.used[n.id] || seen(n.id)) return pickNext();
     R.used[n.id] = 1; R.fsr++; return mkItem(n.id, 'qcm');
   }
   R.fsr = 0; R.rc++;
   if (R.rc % 3 === 0) { const d = take(R.def); if (d) { R.used[d.id] = 1; return mkDefi(d); } }
   const r = take(R.rev); if (r) { R.used[r.id] = 1; return mkItem(r.id, fmt(r.id)); }
   const takeAhead = () => {
-    const a = R.ahead.find(n => !R.used[n.id]); if (!a) return null;
-    if (!R.noyau[a.s + a.ch]) { R.noyau[a.s + a.ch] = 1; return { kind: 'noyau', s: a.s, ch: a.ch }; }
+    const a = R.ahead.find(n => !R.used[n.id] && !seen(n.id)); if (!a) return null;
+    const ny = noyau(a.s, a.ch); if (ny) return ny;
     R.used[a.id] = 1; return mkItem(a.id, 'qcm');
   };
   const takeWeak = () => { const w = take(R.weak); if (!w) return null; R.used[w.id] = 1; return mkItem(w.id, fmt(w.id)); };
-  const nx = R.order === 'R' ? (takeWeak() || takeAhead()) : (takeAhead() || takeWeak());
+  const nx = takeWeak() || takeAhead();
   if (nx) return nx;
   const d = take(R.def); if (d) { R.used[d.id] = 1; return mkDefi(d); }
+  const f = take(R.fill); if (f) { R.used[f.id] = 1; return mkItem(f.id, fmt(f.id)); }
   if (R.requeue.length) { const x = R.requeue.shift(); return mkItem(x.id, x.k); }
   return null;
 }
@@ -410,9 +473,7 @@ function finishTest() {
   t.done = true; t.tot = t.q.length; t.won = t.ok >= t.need;
   const prev = S.boss[t.key];
   S.boss[t.key] = { best: Math.max(prev ? prev.best : 0, t.ok), tot: t.tot, won: !!(t.won || (prev && prev.won)), at: T() };
-  const missed = R.results.filter(x => x.test && x.g !== 'ok').map(x => NOT[x.id] || DIT[x.id]).filter(Boolean);
-  missed.forEach(x => { delete R.used[x.id]; });
-  R.rev = missed.concat(R.rev); save();
+  save();
 }
 function answer(g) {
   const it = R.cur; if (!it || it.done) return;
@@ -420,14 +481,16 @@ function answer(g) {
   gradeCard(it.id, g);
   R.results.push({ id: it.id, kind: it.kind, g, test: it.test });
   if (it.test && g === 'ok') R.test.ok++;
-  if (!it.test && g !== 'ok' && (R.retry[it.id] || 0) < 2) { R.retry[it.id] = (R.retry[it.id] || 0) + 1; R.requeue.push({ id: it.id, k: it.kind === 'defi' ? 'defi' : 'qcm', at: R.shown + 3 }); }
+  if (g === 'ok') { R.combo++; if (R.combo > R.cbest) R.cbest = R.combo; }
+  else R.combo = 0;
+  if (!it.test && g !== 'ok' && (R.retry[it.id] || 0) < 2 && R.shown + 1 < R.N) { R.retry[it.id] = (R.retry[it.id] || 0) + 1; R.requeue.push({ id: it.id, k: it.kind === 'defi' ? 'defi' : 'qcm', at: Math.min(R.shown + 3, R.N - 1) }); }
   R.shown++;
   paintRun('fb');
 }
 function nextStep() {
-  if (R.timeUp) return endRun();
+  if (R.test ? (R.test.done && R.cur && R.cur.kind === 'testend') : R.shown >= R.N) return endRun();
   R.cur = pickNext();
-  if (!R.cur) { R.exhausted = true; return endRun(); }
+  if (!R.cur) { if (!R.test) R.exhausted = true; return endRun(); }
   paintRun('top');
 }
 function startTick() { stopTick(); lastTs = Date.now(); tickH = setInterval(onTick, 1000); }
@@ -438,22 +501,27 @@ function onTick() {
   if (dt > 2.5 || dt < 0) dt = 1;
   R.active += dt; if (R.test && !R.test.done) R.test.t += dt;
   addTime(dt); paintTimer();
-  if (!R.timeUp && R.active >= R.limit) { R.timeUp = true; if (!R.cur || R.cur.done || R.cur.kind === 'noyau' || R.cur.kind === 'testend') endRun(); else paintFoot(); }
 }
 document.addEventListener('visibilitychange', () => { lastTs = Date.now(); if (document.visibilityState === 'hidden' && S) saveNow(); if (document.visibilityState === 'visible' && D && VIEW !== 'run') syncNow(false); });
 window.addEventListener('pagehide', () => { if (S) saveNow(); });
 function endRun(quit) {
   if (!R || R.ended) return;
   R.ended = true; stopTick();
-  if (R.test && !R.test.done && R.test.i > 0) finishTest();
-  const items = R.results.filter(x => x.kind !== 'noyau');
-  const firstTry = {}; items.forEach(x => { if (!(x.id in firstTry)) firstTry[x.id] = x.g; });
+  if (R.test && !R.test.done && !quit && R.test.i > 0) finishTest();
+  const firstTry = {}; R.results.forEach(x => { if (!(x.id in firstTry)) firstTry[x.id] = x.g; });
   R.ok = Object.values(firstTry).filter(g => g === 'ok').length; R.tot = Object.keys(firstTry).length;
-  if (R.type === 'block' && (R.timeUp || R.exhausted || R.active >= DONE_MIN) && !(quit && R.active < DONE_MIN)) {
-    const prev = S.blocks[R.blk.n];
-    S.blocks[R.blk.n] = { done: 1, sec: Math.round(R.active), ok: R.ok, tot: R.tot, at: T(), first: prev && prev.first ? prev.first : T() };
+  const full = R.test ? R.test.done : R.shown >= R.N;
+  if (!quit && (full || (R.exhausted && R.shown >= Math.ceil(R.N / 2)))) {
+    S.blocks['r' + DEV + Date.now().toString(36)] = { done: 1, r: 1, k: R.k, s: R.s, q: R.shown, ok: R.ok, tot: R.tot, cb: R.cbest, z: R.N, sec: Math.round(R.active), at: T(), ts: Date.now() };
     R.counted = true;
+    if (!R.test && SIZES.includes(R.N) && R.shown >= R.N) {
+      const k = 'Q' + R.N, prev = recBest(k), perfect = R.results.every(x => x.g === 'ok');
+      if (perfect) R.recs.push(`Round parfait : ${R.N} sur ${R.N} du premier coup`);
+      else if (prev && R.ok > prev) R.recs.push(`Meilleur score en round de ${R.N} : ${R.ok} justes du premier coup`);
+      setRec(k, R.ok, R.N, perfect);
+    }
   }
+  if (R.cbest > R.K0 && R.cbest >= 3) { setRec('K', R.cbest, 0, false); R.recs.push(`Record de série : ${R.cbest} bonnes réponses d'affilée`); }
   saveNow(); VIEW = 'end'; paintEnd();
   setTimeout(() => syncNow(false), 300);
 }
@@ -469,24 +537,26 @@ function paintRun(mode) {
     body = `<div class="kind">Le noyau · ${esc(c.code)} ${esc(c.t)}</div><p class="mut small" style="margin-bottom:12px">Lis-le une fois, sans chercher à tout retenir : les questions qui suivent font le travail de mémoire.</p><div class="prose">${c.noyau}</div>${c.tableau ? `<h3 style="margin:18px 0 8px;font-size:17px">Le tableau des avant-contrats</h3><div class="scroll">${c.tableau}</div>` : ''}${c.pieges ? `<details style="margin-top:16px"><summary style="font-weight:650;min-height:44px">Les pièges de la leçon</summary><div class="prose">${c.pieges}</div></details>` : ''}`;
   } else if (it.kind === 'testend') {
     const t = R.test;
-    body = `<div class="endcard" style="text-align:center"><span class="mut">${t.key[0] === 'E' ? 'Examen blanc' : 'Boss'}</span><div class="big">${t.ok}/${t.tot}</div><h2>${t.won ? (t.key[0] === 'E' ? 'Réussi' : 'Boss battu') : `Il fallait ${t.need}`}</h2><p class="mut small">${R.type === 'cboss' ? 'Les questions ratées sont dans « Erreurs ».' : 'Les questions ratées reviennent maintenant, avec leur correction.'}</p></div>`;
+    body = `<div class="endcard" style="text-align:center"><span class="mut">${t.key[0] === 'E' ? 'Examen blanc' : 'Boss'}</span><div class="big">${t.ok}/${t.tot}</div><h2>${t.won ? (t.key[0] === 'E' ? 'Réussi' : 'Boss battu') : `Il fallait ${t.need}`}</h2><p class="mut small">Les questions ratées sont dans « Erreurs » et reviennent dans tes prochains rounds.</p></div>`;
   } else body = itemHtml(it);
-  const timer = R.test && !R.test.done ? `<span class="timer boss num" id="tm">${fmtMS(R.test.limit - R.test.t)}</span>` : `<span class="timer num" id="tm">${fmtMS(R.limit - R.active)}</span>`;
-  const prog = R.test && !R.test.done ? (R.test.i - 1) / R.test.q.length * 100 : R.active / R.limit * 100;
-  APP.innerHTML = `<div class="run c-${s}"><div class="rbar"><div class="l1"><button class="icon" data-act="quit" aria-label="Quitter">${ICON.x}</button><div class="rtitle"><span class="chip">${esc(SUBJ[s].court)}</span><b>${esc(R.label)}</b></div>${timer}<button class="icon" data-act="pause" aria-label="Pause">${ICON.pause}</button></div><div class="prog"><i id="pg" style="width:${Math.max(0, Math.min(100, prog))}%"></i></div></div><div class="rbody" id="rb">${body}</div><div class="foot"><div id="ft">${footHtml()}</div></div>${R.paused ? `<div class="pause"><div><h2>En pause</h2><p class="mut">Le minuteur est arrêté.</p><button class="btn sc" data-act="resume">Reprendre</button></div></div>` : ''}${SHEET === 'quit' ? quitSheet() : ''}</div>`;
+  const isQ = it.kind !== 'noyau' && it.kind !== 'testend', qn = Math.min(R.N, R.shown + (isQ && !it.done ? 1 : 0)), tst = R.test && !R.test.done;
+  const big = tst ? `<span class="timer boss num" id="tm" aria-label="Temps restant">${fmtMS(R.test.limit - R.test.t)}</span>` : `<span class="timer num" aria-label="Question ${qn} sur ${R.N}">${qn}/${R.N}</span>`;
+  const rec = R.combo > R.K0 && R.K0 >= 3;
+  const l2 = `<div class="l2"><span class="num">${tst ? `Question ${qn} sur ${R.N}` : `Temps <span id="tm">${fmtMS(R.active)}</span>`}</span>${R.combo >= 2 ? `<span class="combo num${rec ? ' rec' : R.combo >= 5 ? ' hot' : ''}">Série ×${R.combo}${rec ? ' · record' : ''}</span>` : ''}</div>`;
+  const prog = R.shown / Math.max(1, R.N) * 100;
+  APP.innerHTML = `<div class="run c-${s}"><div class="rbar"><div class="l1"><button class="icon" data-act="quit" aria-label="Quitter">${ICON.x}</button><div class="rtitle"><span class="chip">${esc(SUBJ[s].court)}</span><b>${esc(R.label)}</b></div>${big}<button class="icon" data-act="pause" aria-label="Pause">${ICON.pause}</button></div>${l2}<div class="prog"><i id="pg" style="width:${Math.max(0, Math.min(100, prog))}%"></i></div></div><div class="rbody" id="rb">${body}</div><div class="foot"><div id="ft">${footHtml()}</div></div>${R.paused ? `<div class="pause"><div><h2>En pause</h2><p class="mut">Le chrono est arrêté.</p><button class="btn sc" data-act="resume">Reprendre</button></div></div>` : ''}${SHEET === 'quit' ? quitSheet() : ''}</div>`;
   if (mode === 'top') { window.scrollTo(0, 0); return; }
   window.scrollTo(0, y0);
   if (mode === 'fb') { const el = document.querySelector('#rb .fb, #rb .answer, #rb .hint'); if (el) { const r = el.getBoundingClientRect(); if (r.top > innerHeight * 0.6) window.scrollTo({ top: window.scrollY + r.top - innerHeight * 0.28, behavior: 'smooth' }); } }
 }
 function paintTimer() {
-  const el = document.getElementById('tm'), pg = document.getElementById('pg'); if (!el || !R) return;
-  if (R.test && !R.test.done) { el.textContent = fmtMS(R.test.limit - R.test.t); }
-  else { el.textContent = fmtMS(R.limit - R.active); if (pg) pg.style.width = Math.min(100, R.active / R.limit * 100) + '%'; }
+  const el = document.getElementById('tm'); if (!el || !R) return;
+  el.textContent = R.test && !R.test.done ? fmtMS(R.test.limit - R.test.t) : fmtMS(R.active);
 }
 function paintFoot() { const f = document.getElementById('ft'); if (f) f.innerHTML = footHtml(); }
 function quitSheet() {
-  const long = R.active >= DONE_MIN && R.type === 'block';
-  return `<div class="sheet" data-act="closesheet"><div data-stop="1"><h2>${long ? 'Terminer le bloc ?' : 'Quitter la séance ?'}</h2><p class="mut small">${long ? `${fmtHM(R.active)} de travail : le bloc sera compté comme fait.` : `Le temps passé est compté. ${R.type === 'block' ? 'Le bloc reste à faire (il est compté à partir de 15 min).' : ''}`}</p><button class="btn sc" data-act="dquit">${long ? 'Terminer le bloc' : 'Quitter'}</button><button class="btn ghost" data-act="closesheet">Continuer</button></div></div>`;
+  const left = Math.max(0, R.N - R.shown), tst = !!R.test;
+  return `<div class="sheet" data-act="closesheet"><div data-stop="1"><h2>${tst ? 'Abandonner le boss ?' : 'Quitter le round ?'}</h2><p class="mut small">${left ? `Encore ${pl(left, 'question')}. ` : ''}Tes réponses sont gardées, mais ${tst ? 'le boss ne compte que s\'il va jusqu\'au bout' : 'le round ne compte dans l\'objectif du jour que s\'il est fini'}.</p><button class="btn sc" data-act="closesheet">Continuer</button><button class="btn ghost" data-act="dquit">Quitter</button></div></div>`;
 }
 const LETTERS = ['A', 'B', 'C', 'D'];
 const REF = /\b(?:[Aa]rt\.\s*(?:[LRD]\.\s*)?\d+(?:-\d+)*(?:\s*al\.\s*\d+)?|(?:Com\.|Civ\.\s*\d(?:re|e)|Ass\.\s*plén\.|Ch\.\s*mixte|Ch\.\s*réunies|Soc\.|Req\.|CJCE|CJUE)[^.;:()]{0,24}?\d{4})/;
@@ -554,9 +624,9 @@ function fbHtml(it, g, ans, ex, rule) {
 }
 function footHtml() {
   const it = R.cur; if (!it) return '';
-  const nextLbl = R.timeUp ? 'Voir le bilan' : 'Suite';
-  if (it.kind === 'noyau') return `<button class="btn sc" data-act="next">${R.timeUp ? 'Voir le bilan' : 'Aux questions'}</button>`;
-  if (it.kind === 'testend') return `<button class="btn sc" data-act="next">${R.type === 'cboss' ? 'Voir le bilan' : 'Continuer'}</button>`;
+  const nextLbl = !R.test && R.shown >= R.N ? 'Voir le bilan' : 'Suite';
+  if (it.kind === 'noyau') return `<button class="btn sc" data-act="next">Aux questions</button>`;
+  if (it.kind === 'testend') return `<button class="btn sc" data-act="next">Voir le bilan</button>`;
   if (it.done) return `<button class="btn sc" data-act="next">${nextLbl}</button>`;
   if (it.kind === 'qcm') return it.test || it.hintShown ? '' : `<button class="btn ghost" data-act="hint">Indice</button>`;
   if (it.kind === 'vf') return `<div class="row"><button class="btn ghost" data-act="vf" data-v="1">Vrai</button><button class="btn ghost" data-act="vf" data-v="0">Faux</button></div>`;
@@ -583,7 +653,7 @@ function pickOpt(i) {
 
 /* ---------- Bilan ---------- */
 function paintEnd() {
-  const s = R.s, m1 = mastery(BYS[s]), k1 = mastered(BYS[s]);
+  const s = R.s, m1 = mastery(BYS[s]), k1 = mastered(BYS[s]), t = R.test;
   const miss = [], seenIds = {};
   R.results.filter(x => x.g !== 'ok').sort((a, b) => (a.g === 'ko' ? 0 : 1) - (b.g === 'ko' ? 0 : 1)).forEach(x => { if (!seenIds[x.id] && miss.length < 3) { seenIds[x.id] = 1; miss.push(x.id); } });
   const keep = miss.map(id => {
@@ -591,14 +661,21 @@ function paintEnd() {
     if (n) return `<div class="rule"><b>${esc(n.t)}</b><span>${esc(n.a)}</span><span class="e">${esc(n.e)}</span></div>`;
     const o = DIT[id]; return `<div class="rule"><b>${esc(o.it.x)}</b><span>${esc(o.d.c[o.it.c])}</span><span class="e">${esc(o.it.e)}</span></div>`;
   }).join('');
-  const nb = nextBlock();
-  const title = R.type === 'block' ? (R.counted ? `Bloc ${R.blk.n} terminé` : `Bloc ${R.blk.n} interrompu`) : 'Séance terminée';
+  const exam = t && t.key[0] === 'E';
+  const title = t ? (!t.done ? 'Boss abandonné' : exam ? 'Examen blanc terminé' : t.won ? 'Boss battu' : 'Boss pas encore battu') : R.counted ? 'Round terminé' : 'Round interrompu';
+  const gq = goalQ(), dq = doneQ(), rd = roundsToday(), p = nextPlan(), w = weakest();
+  const score = t && t.done ? `<div class="big">${t.ok}/${t.tot}</div><span class="mut">${exam ? 'justes' : `il en fallait ${t.need}`} · meilleure série ×${R.cbest}</span>` : `<div class="big">${R.ok}/${R.tot}</div><span class="mut">justes du premier coup · meilleure série ×${R.cbest}</span>`;
+  let note = '';
+  if (R.exhausted) note = R.counted ? `Round écourté à ${pl(R.shown, 'question')} : plus rien d'autre à travailler ici pour l'instant.` : `Plus rien à travailler ici pour l'instant${R.shown ? ' : round trop court pour compter' : ''}.`;
+  else if (!R.counted && !t) note = 'Round interrompu : il ne compte pas dans l\'objectif, mais tes réponses sont gardées.';
+  const retry = t && t.done && !exam && !t.won;
   APP.innerHTML = `<div class="wrap c-${s}"><span class="chip">${esc(SUBJ[s].nom)}</span><h1 style="margin:6px 0 16px">${esc(title)}</h1>
-   ${levelOf() > R.lv0 ? `<div class="note" style="font-weight:650">Niveau ${levelOf()} atteint : ${mastered(BYS.cs) + mastered(BYS.soc)} notions maîtrisées.</div>` : ''}<div class="endcard"><div class="big">${R.ok}/${R.tot}</div><span class="mut">justes du premier coup · niveau ${levelOf()}, encore ${toNext()} pour le suivant</span></div>
-   <div class="stats"><div class="stat"><b class="num">${fmtHM(R.active)}</b><span>comptées · total ${fmtHM(S.time.total)} sur 20 h</span></div><div class="stat"><b class="num">${pct(m1)} %</b><span>maîtrise (${m1 >= R.m0 ? '+' : ''}${pct(m1) - pct(R.m0)} pts) · ${k1} maîtrisées</span>${bar(pct(m1))}</div></div>
-   ${R.type === 'block' && !R.counted ? `<p class="note">Moins de 15 min : le bloc reste à faire. Ton temps est quand même compté.</p>` : ''}${R.tot === 0 ? `<p class="note">Rien à travailler ici pour l'instant : tout est à jour. Passe au bloc suivant ou lance un boss depuis « Chapitres ».</p>` : ''}
+   ${levelOf() > R.lv0 ? `<div class="note" style="font-weight:650">Niveau ${levelOf()} atteint : ${mastered(BYS.cs) + mastered(BYS.soc)} notions maîtrisées.</div>` : ''}${R.recs.map(x => `<div class="note" style="font-weight:650">${esc(x)}</div>`).join('')}
+   <div class="endcard">${score}</div>
+   <div class="stats"><div class="stat"><b class="num">${dq} / ${gq}</b><span>questions du jour · ${pl(rd, 'round')}</span>${bar(dq / gq * 100)}</div><div class="stat"><b class="num">${pct(m1)} %</b><span>maîtrise (${m1 >= R.m0 ? '+' : ''}${pct(m1) - pct(R.m0)} pts) · ${k1} maîtrisées</span>${bar(pct(m1))}</div></div>
+   ${note ? `<p class="note">${esc(note)}</p>` : ''}
    ${keep ? `<div class="sec">À retenir (${miss.length})</div><div class="keep">${keep}</div>` : `<p class="mut">Aucune erreur : rien à reprendre.</p>`}
-   <div style="display:grid;gap:10px;margin-top:20px">${nb ? `<button class="btn sc c-${nb.s}" data-act="start" data-n="${nb.n}">Bloc suivant · ${esc(SUBJ[nb.s].court)} · ${esc(KIND[nb.k])}</button><p class="mut small" style="text-align:center">Pause de 5 min avant de l'enchaîner.</p>` : ''}<button class="btn ghost" data-go="home">Accueil</button></div></div>`;
+   <div style="display:grid;gap:10px;margin-top:20px">${retry ? `<button class="btn sc" data-act="retry">Retenter le boss</button>` : ''}<button class="btn ${retry ? 'ghost' : 'sc'} c-${p.s}" data-act="round">Round suivant · ${esc(SUBJ[p.s].court)} · ${esc(KIND[p.k])}</button>${w ? `<button class="btn ghost" data-act="weak">Round point faible · ${esc(chLabel(w.s, w.ch))}</button>` : ''}<button class="btn ghost" data-go="home">Accueil</button></div></div>`;
   window.scrollTo(0, 0);
 }
 
@@ -623,12 +700,14 @@ APP.addEventListener('click', ev => {
   const a = t.dataset.act, g = t.dataset.go;
   if (g) { VIEW = g; SHEET = null; R = VIEW === 'home' ? null : R; render(); return; }
   switch (a) {
-    case 'start': SHEET = null; startProgram(+t.dataset.n); break;
-    case 'cell': SHEET = +t.dataset.n; render(); break;
+    case 'round': startPlan(nextPlan()); break;
+    case 'size': NSZ = +t.dataset.z; setLS(LSN, String(NSZ)); render(); break;
+    case 'weak': startWeak(); break;
+    case 'retry': { const o = R; if (o && o.plan && o.plan.k === 'B') startPlan(o.plan); else if (o && o.bossCh != null) startChapterBoss(o.s, o.bossCh); break; }
     case 'closesheet': if (ev.target === t || t.tagName === 'BUTTON') { SHEET = null; VIEW === 'run' ? paintRun() : render(); } break;
     case 'chapter': CHV = { s: t.dataset.s, ch: +t.dataset.ch, tab: 'noyau' }; VIEW = 'chapter'; render(); break;
     case 'chtab': CHV.tab = t.dataset.tab; render(); break;
-    case 'freech': startFreeChapter(CHV.s, CHV.ch); break;
+    case 'freech': startChapter(CHV.s, CHV.ch, false); break;
     case 'chboss': startChapterBoss(CHV.s, CHV.ch); break;
     case 'freeerr': startErrors(t.dataset.s); break;
     case 'hideinstall': setLS(LSI, '1'); render(); break;
@@ -661,6 +740,7 @@ APP.addEventListener('click', ev => {
 });
 
 document.addEventListener('keydown', ev => {
+  if (VIEW === 'end' && ev.key === 'Enter' && !ev.metaKey && !ev.ctrlKey) { const b = document.querySelector('.wrap [data-act=round]'); if (b) { ev.preventDefault(); b.click(); } return; }
   if (VIEW !== 'run' || !R || !R.cur || R.ended || R.paused || SHEET === 'quit' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   const k = ev.key.toLowerCase(), it = R.cur, q = sel => document.querySelector(sel);
@@ -685,7 +765,12 @@ async function boot() {
   if (code) { try { D = await decrypt(ENC, code); } catch (e) { D = null; } }
   if (D) start(); else lockView();
 }
-if ('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
-window.__rl3 = { get R() { return R; }, get S() { return S; }, get D() { return D; } };
+if ('serviceWorker' in navigator) {
+  /* Nouvelle version installée : l'appli se recharge d'elle-même, sauf en plein round */
+  const hadCtl = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && VIEW !== 'run') { reloaded = true; location.reload(); } });
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+window.__rl3 = { get R() { return R; }, get S() { return S; }, get D() { return D; }, nextPlan: () => nextPlan(), goalQ: () => goalQ(), doneQ: () => doneQ(), weakest: () => weakest(), roundsToday: () => roundsToday() };
 boot();
 })();

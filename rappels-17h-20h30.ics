@@ -6,226 +6,226 @@ METHOD:PUBLISH
 X-WR-CALNAME:Révisions L3
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-11-30-1@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261130T193000Z
 DTEND:20261130T210000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-01-0@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261201T160000Z
 DTEND:20261201T173000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-01-1@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261201T193000Z
 DTEND:20261201T210000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-02-0@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261202T160000Z
 DTEND:20261202T173000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-02-1@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261202T193000Z
 DTEND:20261202T210000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-03-0@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261203T160000Z
 DTEND:20261203T173000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-03-1@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261203T193000Z
 DTEND:20261203T210000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-04-0@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261204T160000Z
 DTEND:20261204T173000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-04-1@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261204T193000Z
 DTEND:20261204T210000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-05-0@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261205T160000Z
 DTEND:20261205T173000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-05-1@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261205T193000Z
 DTEND:20261205T210000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-06-0@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261206T160000Z
 DTEND:20261206T173000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-06-1@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261206T193000Z
 DTEND:20261206T210000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-07-0@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261207T160000Z
 DTEND:20261207T173000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:rl3-17h-20h30-2026-12-07-1@revision-l3
-DTSTAMP:20261130T174626Z
+DTSTAMP:20261204T112319Z
 DTSTART:20261207T193000Z
 DTEND:20261207T210000Z
-SUMMARY:Révisions L3 : 3 blocs
-DESCRIPTION:Ouvre l'appli et enchaîne 3 blocs de 25 min\, avec 5 min de pa
- use entre deux.
+SUMMARY:Révisions L3 : tes rounds
+DESCRIPTION:Ouvre l'appli et lance « Round suivant » jusqu'à ton objecti
+ f du jour.
 URL:https://erwantitep79-dev.github.io/revision-L3/
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Révisions L3 : 3 blocs
+DESCRIPTION:Révisions L3 : tes rounds
 TRIGGER:PT0M
 END:VALARM
 END:VEVENT
