@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.9 (7 déc. 2026)';
+const VERSION = '2.0 (7 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -594,7 +594,7 @@ function appSnap() {
 function progressView() {
   const t = T(), ctx = ctxNow(), tb = E.timeByDay(P);
   const week = [...Array(7)].reduce((a, _, i) => a + (tb[E.keyOf(t - i)] || 0), 0), tot = Object.values(tb).reduce((a, x) => a + x, 0);
-  let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression et colle le code dans l'atelier (vue Progrès).</p><div class="grid2"><a class="btn" href="${ATELIER_URL}" target="_blank" rel="noopener">Ouvrir l'atelier</a><button class="btn ghost" data-act="appsnap">Envoyer ma progression à l'atelier</button></div><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller les notes de l'atelier</button></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
+  let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression et colle le code dans l'atelier (vue Progrès).</p><div class="grid2"><button class="btn" data-act="atsync">Ouvrir l'atelier avec ma progression</button><button class="btn ghost" data-act="atpull">Récupérer les notes de l'atelier</button></div><p class="small mut" style="margin:8px 0 0">Un geste dans chaque sens : le premier bouton copie ta progression et ouvre l'atelier (colle-la dans le champ de la vue Progrès, elle s'importe seule). Après une correction, copie les notes dans l'atelier, puis appuie sur le second bouton ici.</p><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller des notes à la main</button></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
   const days = [...Array(14)].map((_, i) => t - 13 + i), mx = Math.max(1800, ...days.map(d => tb[E.keyOf(d)] || 0));
   h += `<div class="chart" aria-label="Temps travaillé sur 14 jours">${days.map(d => `<i class="${d === t ? 't' : ''}" style="height:${Math.round((tb[E.keyOf(d)] || 0) / mx * 100)}%" title="${E.fmtDay(d)} : ${fmtMin(tb[E.keyOf(d)] || 0)}"></i>`).join('')}</div><div class="chartl">${days.map(d => `<span>${new Date(d * 864e5).getUTCDate()}</span>`).join('')}</div>
     ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (10 min au moins par jour) · record de série en round : ${Object.keys(P.rec.best).map(k => k + ' q. → ' + P.rec.best[k]).join(', ') || '—'} · rounds parfaits : ${P.rec.perfect || 0}</p></div>`;
@@ -1418,6 +1418,12 @@ APP.addEventListener('click', async ev => {
       const c = ok.find(x => A && x.s === A.s) || ok[0]; if (A && !c.suj) c.suj = A.suj;
       const res = saveCorr(c, A ? A.id : null); if (A) { A.stage = 'done'; A.noteId = res.n.id; } saveP(); render(); return toast(corrToast(res)); }
     case 'corrpaste': SHEET = { k: 'corrpaste' }; return render();
+    case 'atsync': { try { window.open(ATELIER_URL, '_blank', 'noopener'); } catch (e) {} return copyText(appSnap(), 'Progression copiée : dans l\'atelier, colle-la dans le champ de la vue Progrès.'); }
+    case 'atpull': { let txt = ''; try { txt = await navigator.clipboard.readText(); } catch (e) { SHEET = { k: 'corrpaste' }; render(); return toast('Lecture du presse-papiers refusée : colle les notes ici.'); }
+      const r = parseCorr(txt), ok = r.filter(x => !x.err);
+      if (!ok.length) return toast('Rien à récupérer : dans l\'atelier, appuie sur « Copier mes notes pour l\'appli » d\'abord.', 4000);
+      const res = ok.map(c => saveCorr(c, null)), nn = res.filter(x => !x.dup).length; render();
+      return toast(!nn ? 'Ces notes étaient déjà enregistrées.' : nn === 1 ? '1 nouvelle note enregistrée.' : nn + ' nouvelles notes enregistrées.'); }
     case 'appsnap': return copyText(appSnap(), 'Code copié : colle-le dans l\'atelier, vue Progrès.');
     case 'corrsave': { const r = parseCorr((document.getElementById('cpaste') || {}).value), ok = r.filter(x => !x.err), er = document.getElementById('cperr');
       if (!r.length) { if (er) er.textContent = 'Aucune ligne RV-CORR trouvée : copie bien la fin de la correction de Claude.'; return; }
