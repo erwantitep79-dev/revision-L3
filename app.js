@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '2.1 (7 déc. 2026)';
+const VERSION = '2.2 (7 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -80,9 +80,12 @@ function addSec(n, s) {
 }
 const todaySec = () => E.timeByDay(P)[KEY()] || 0;
 function streak() { const tb = E.timeByDay(P); let t = T(), n = 0; const ok = d => (tb[E.keyOf(d)] || 0) >= 600; if (!ok(t)) t--; while (ok(t)) { n++; t--; } return n; }
-function pace() { let q = 0, sec = 0; const tb = E.timeByDay(P); E.dayKeys(P).forEach(k => { const d = E.dayStats(P, E.dayOf(k)); if (d.q >= 10 && tb[k]) { q += d.q; sec += tb[k]; } }); return q >= 60 ? Math.min(75, Math.max(15, sec / q)) : 30; }
-const ctxNow = () => ({ items: C.items, subjects: C.subjects, P, today: T(), pace: pace() });
-function goal() { const t = T(); if (!P.goal || P.goal.day !== t || P.goal.v !== 3) { P.goal = E.computeGoal(ctxNow()); saveP(); } return P.goal; }
+/* Vitesse estimée : 50 % plus rapide que la mesure brute (demande du 7 déc. 2026) */
+const PACE_FACTOR = 1.5;
+function pace() { let q = 0, sec = 0; const tb = E.timeByDay(P); E.dayKeys(P).forEach(k => { const d = E.dayStats(P, E.dayOf(k)); if (d.q >= 10 && tb[k]) { q += d.q; sec += tb[k]; } }); return (q >= 60 ? Math.min(75, Math.max(15, sec / q)) : 30) / PACE_FACTOR; }
+const baseCtx = () => ({ items: C.items, subjects: C.subjects, P, today: T(), pace: pace() });
+const ctxNow = () => { const c = baseCtx(), m = blocMin(); if (m) { c.blocSubs = blocSubjects(); c.blocQ = Math.ceil(m * 60 / c.pace * 1.1); } return c; };
+function goal() { const t = T(); if (!P.goal || P.goal.day !== t || P.goal.v !== 4) { P.goal = E.computeGoal(ctxNow()); saveP(); } return P.goal; }
 
 /* ---------- Contenu : packs intégrés (chiffrés) + packs importés ---------- */
 async function decrypt(enc, code) {
@@ -152,7 +155,8 @@ function applySeeds() {
   if (P.days && Object.keys(P.days).length) { const dv = P.ddev[DEV] || (P.ddev[DEV] = {}); Object.keys(P.days).forEach(k => { if (!dv[k] || (dv[k].q || 0) < (P.days[k].q || 0)) dv[k] = P.days[k]; }); P.days = {}; }
   if (!P.settings.name) P.settings.name = 'PLATINI';
   if (P.settings.budget == null) P.settings.budget = 120;
-  if (P.settings.bloc == null) P.settings.bloc = 90;
+  if (P.settings.bloc == null) P.settings.bloc = 120;
+  P.mig = P.mig || {}; if (!P.mig.bloc120) { P.mig.bloc120 = 1; if (+P.settings.bloc === 90) P.settings.bloc = 120; }
   saveNow();
 }
 
@@ -283,6 +287,7 @@ function todayView() {
     <button class="item" data-act="corrpaste"><b>Coller une correction de Claude</b><span class="small mut">Ou les notes copiées depuis l'atelier : elles comptent dans ton estimation.</span></button>
     <button class="item" data-act="weak"><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Tes notions les moins sûres.'}</span></button>
     ${(() => { const gs = errorsBySubject(); return gs.length ? gs.map(g => `<button class="item" data-act="errors" data-s="${esc(g.s)}"><b>Mes erreurs · ${esc(court(g.s))}</b><span class="small mut">${pl(g.its.length, 'notion ratée', 'notions ratées')} à leur dernière question.</span></button>`).join('') : `<button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Aucune pour le moment : ce bouton lance tes notions les moins sûres.</span></button>`; })()}</div>`;
+  h += estCard();
   if (!standalone()) h += `<p class="tiny soft" style="margin-top:16px">${/iPhone|iPad/.test(navigator.userAgent) ? 'Astuce : dans Safari, Partager puis « Sur l\'écran d\'accueil » pour l\'avoir comme une appli, même sans réseau.' : 'Astuce : installe l\'appli (icône dans la barre d\'adresse) pour l\'ouvrir sans réseau.'}</p>`;
   return h;
 }
@@ -306,6 +311,7 @@ function subjectsView() {
     h += `<button class="item" data-act="subject" data-s="${esc(sj.id)}"><div class="h"><b>${esc(sj.nom)}</b><span class="small mut">${xd != null ? (xd >= t ? 'J-' + (xd - t) : 'passé') : 'sans examen'}</span></div><span class="small mut">${ex && ex.label ? esc(ex.label) + ' · ' : ''}${m.seen}/${m.tot} notions vues${nP ? ' · ' + pl(nP, 'exercice') + ' de production' : ''}${nB ? ' · ' + pl(nB, 'examen blanc', 'examens blancs') : ''}</span>${bar(m.r * 100)}</button>`;
   });
   h += `</div>`;
+  h += estCard();
   if (arch.length) h += `<h2>Archivées</h2><div class="list">${arch.map(sj => `<div class="item" style="cursor:default"><div class="h"><b>${esc(sj.nom)}</b><button class="btn ghost" data-act="unarchive" data-s="${esc(sj.id)}">Restaurer</button></div><span class="small mut">Progression gardée.</span></div>`).join('')}</div>`;
   return h;
 }
@@ -592,38 +598,62 @@ function appSnap() {
   return 'RV-APP1 ' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/* ---------- Mon semestre 5 : estimation de la moyenne (L3 droit privé, livret 2026-2027) ---------- */
-const SEMN = { ue3: "UE3 (droit du travail et procédure civile, épreuve unique de 2 h)", ue4: 'UE4 (assurances et communication, épreuve unique de 2 h)', ang: 'Anglais, épreuve écrite de 2 h', angtd: 'Anglais, TD', pix: 'Numérique / PIX' };
-const semGet = k => { const n = (P.notes || []).find(x => x.id === 'sem-' + k); return n && n.note !== '' && n.note != null ? +n.note : null; };
-function semSet(k, v) { P.notes = (P.notes || []).filter(x => x.id !== 'sem-' + k); if (v != null) P.notes.push({ id: 'sem-' + k, s: 'sem', label: SEMN[k] || k, note: v, kind: 'sem', date: KEY(), u: Date.now() }); else { P.gone = P.gone || {}; P.gone['sem-' + k] = Date.now(); } saveP(); syncSoon(); }
-function semEst(s) { const es = E.estimate(ctxNow(), s); return es && !es.none ? { lo: es.lo, hi: es.hi, hyp: false } : { lo: 8, hi: 12, hyp: true }; }
-function semRows() {
-  const ex = k => P.exams[k] || {}, mid = (a, b) => ({ lo: Math.round((a.lo + b.lo) / 2 * 2) / 2, hi: Math.round((a.hi + b.hi) / 2 * 2) / 2, hyp: a.hyp || b.hyp });
-  const known = (key, est) => { const v = semGet(key); return v != null ? { lo: v, hi: v, real: true, key } : Object.assign({ key }, est); };
-  const rows = [];
-  ['cs', 'soc'].forEach((s, i) => { const e = semEst(s), a = E.ueAvg(ex(s), e.lo), b = E.ueAvg(ex(s), e.hi); rows.push({ ue: 'UE' + (i + 1), nom: subj(s).nom, coef: 2, lo: a ? a.avg : e.lo, hi: b ? b.avg : e.hi, hyp: e.hyp || (a && a.hyp) || (b && b.hyp), note: 'Colle 50 %, pré-colle 30 %, TD 20 %' }); });
-  rows.push(Object.assign({ ue: 'UE3', nom: 'Droit du travail et procédure civile', coef: 2, note: 'Une épreuve unique de 2 h sur les deux matières' }, known('ue3', mid(semEst('trav'), semEst('pc')))));
-  rows.push(Object.assign({ ue: 'UE4', nom: 'Droit des assurances et communication', coef: 2, note: 'Une épreuve unique de 2 h sur les deux matières' }, known('ue4', semEst('as'))));
-  const d = semEst('dlf'), parts = [[40, d.lo, d.hi, 'Droits et libertés fondamentaux'], ...[['ang', 20], ['angtd', 20], ['pix', 20]].map(([k, w]) => { const v = semGet(k); return [w, v != null ? v : 10, v != null ? v : 10, SEMN[k], v == null, k]; })];
-  const lo = parts.reduce((a, x) => a + x[0] * x[1], 0) / 100, hi = parts.reduce((a, x) => a + x[0] * x[2], 0) / 100;
-  rows.push({ ue: 'UE5', nom: 'Culture juridique', coef: 2, lo: Math.round(lo * 10) / 10, hi: Math.round(hi * 10) / 10, hyp: d.hyp || parts.some(x => x[4]), note: 'DLF 40 %, anglais 20 % + TD 20 %, numérique 20 %', parts });
-  return rows;
+/* ---------- Estimateur du semestre 5 (L3 droit privé, livret 2026-2027) : interactif, notes matière par matière ---------- */
+const SEMLAB = { cs_colle: 'Colle de contrats spéciaux', soc_colle: 'Colle de sociétés', trav: 'Droit du travail', pc: 'Procédure civile', as: 'Droit des assurances', hdc: 'Histoire du droit des contrats', dlf: 'Droits et libertés fondamentaux', ang: 'Anglais, épreuve écrite', angtd: 'Anglais, TD', pix: 'Numérique / PIX' };
+const R1 = x => Math.round(x * 10) / 10;
+const semIds = k => (P.notes || []).filter(x => x.kind === 'sem' && x.k === k && !(P.gone || {})[x.id]);
+const semGet = k => { const l = semIds(k).sort((a, b) => (b.u || 0) - (a.u || 0))[0]; return l && l.note !== '' && l.note != null ? +l.note : null; };
+function semSet(k, v) {
+  P.gone = P.gone || {}; semIds(k).forEach(x => { P.gone[x.id] = Date.now(); });
+  if (v != null) P.notes.push({ id: 'sem-' + k + '-' + Date.now().toString(36), k, s: 'sem', label: SEMLAB[k] || k, note: v, kind: 'sem', date: KEY(), u: Date.now() });
+  saveP(); syncSoon();
 }
-function semCard() {
-  const rows = semRows(), R1 = x => Math.round(x * 10) / 10, lo = R1(rows.reduce((a, r) => a + r.lo, 0) / rows.length), hi = R1(rows.reduce((a, r) => a + r.hi, 0) / rows.length);
-  const fixed = rows.filter(r => r.real), rest = rows.filter(r => !r.real), need = rest.length ? R1((10 * rows.length - fixed.reduce((a, r) => a + r.lo, 0)) / rest.length) : null;
-  let h = `<div class="card"><h3 style="margin-top:0">Mon semestre 5 · estimation</h3><p class="small mut" style="margin:0 0 6px">L3 droit privé, 5 UE de même poids (coefficient 2 chacune).</p><div class="est">${fr(lo)} à ${fr(hi)}</div><p class="small" style="margin:2px 0 10px">${hi < 10 ? 'Semestre sous 10 dans tes deux estimations.' : lo >= 10 ? 'Semestre au-dessus de 10 dans tes deux estimations.' : 'Le 10 se joue dans la fourchette.'}${need != null ? ` Pour 10 de moyenne, il te faut <b>${fr(need)}</b> en moyenne sur les ${rest.length} UE à venir.` : ''}</p>`;
-  rows.forEach(r => {
-    h += `<div class="row sb" style="border-top:1px solid var(--line);padding:8px 0"><div style="min-width:0;flex:1"><b>${esc(r.ue)} · ${esc(r.nom)}</b><div class="small mut">${esc(r.note)}${r.hyp ? ' · avec une hypothèse à 10 là où il manque une note' : ''}</div></div><div style="text-align:right"><b>${r.lo === r.hi ? fr(r.lo) : fr(r.lo) + ' à ' + fr(r.hi)}</b>${r.real ? '<div class="small mut">note réelle</div>' : ''}</div></div>`;
-    if (r.key) h += `<div style="padding:0 0 6px"><button class="btn quiet" data-act="semedit" data-k="${r.key}">${r.real ? 'Changer la note réelle' : 'J\'ai la note : la saisir'}</button></div>`;
-    if (r.parts) h += r.parts.filter(x => x[5]).map(x => `<div class="row sb small" style="padding:2px 0"><span class="mut">${esc(x[3])} (${x[0]} %)</span><button class="btn quiet" data-act="semedit" data-k="${x[5]}">${semGet(x[5]) != null ? fr(semGet(x[5])) + ' · changer' : 'saisir la note'}</button></div>`).join('');
+function semApp(s) { const es = E.estimate(ctxNow(), s); return es && !es.none ? { lo: es.lo, hi: es.hi, hyp: false } : { lo: 8, hi: 12, hyp: true }; }
+function estUEs() {
+  const line = (key, w, app, o) => { const v = semGet(key), a = app || { lo: 10, hi: 10, hyp: true }; return Object.assign({ key, label: SEMLAB[key], w, app: a, own: v, lo: v != null ? v : a.lo, hi: v != null ? v : a.hi, hyp: v == null && a.hyp }, o || {}); };
+  const sumUE = lines => { const W = lines.reduce((a, l) => a + l.w, 0); return { lo: R1(lines.reduce((a, l) => a + l.w * l.lo, 0) / W), hi: R1(lines.reduce((a, l) => a + l.w * l.hi, 0) / W), W }; };
+  const ues = [];
+  ['cs', 'soc'].forEach((s, i) => {
+    const ex = P.exams[s] || {}, c = ex.compo || [];
+    const lines = c.length ? c.map((x, j) => x.cible ? line(s + '_colle', +x.coef, semApp(s), { label: 'Colle' }) : { compo: s + ':' + j, label: x.l, w: +x.coef, own: x.note != null && x.note !== '' ? +x.note : null, lo: x.note != null && x.note !== '' ? +x.note : +(x.hyp != null ? x.hyp : 10), hi: x.note != null && x.note !== '' ? +x.note : +(x.hyp != null ? x.hyp : 10), hyp: x.note == null || x.note === '', app: { lo: +(x.hyp != null ? x.hyp : 10), hi: +(x.hyp != null ? x.hyp : 10), hyp: true } }) : [line(s + '_colle', 100, semApp(s), { label: 'Colle' })];
+    ues.push({ ue: 'UE' + (i + 1), nom: subj(s).nom, s, lines });
   });
-  return h + `<p class="small mut" style="margin:10px 0 0">Le livret ne donne pas les règles de compensation entre UE : vérifie-les auprès de la scolarité avant de compter sur une compensation. Colle, pré-colle et TD viennent de l'écran de chaque matière. Droit de la communication n'a pas encore de fiche dans l'appli : l'estimation de l'UE4 suit celle des assurances.</p></div>`;
+  ues.push({ ue: 'UE3', nom: 'Droit du travail et procédure civile', lines: [line('trav', 50, semApp('trav')), line('pc', 50, semApp('pc'))], note: 'Une épreuve unique de 2 h sur les deux matières : l\'appli compte les deux à égalité.' });
+  ues.push({ ue: 'UE4', nom: 'Droit des assurances et histoire du droit des contrats', lines: [line('as', 50, semApp('as')), line('hdc', 50, null)], note: 'Une épreuve unique de 2 h sur les deux matières : l\'appli compte les deux à égalité.' });
+  ues.push({ ue: 'UE5', nom: 'Culture juridique', lines: [line('dlf', 40, semApp('dlf')), line('ang', 20, null), line('angtd', 20, null), line('pix', 20, null)] });
+  ues.forEach(u => Object.assign(u, sumUE(u.lines), { hyp: u.lines.some(l => l.hyp) }));
+  return ues;
+}
+function estAdvice(ues, lo, hi) {
+  const all = []; ues.forEach(u => u.lines.forEach(l => all.push(Object.assign({ lev: l.w / u.W / ues.length, ue: u.ue }, l))));
+  const out = [], mid = x => (x.lo + x.hi) / 2;
+  const mdl = (lo + hi) / 2;
+  out.push(mdl >= 10 ? `Au milieu de ta fourchette (${fr(R1(mdl))}), tu es au-dessus de 10 : l'enjeu est de protéger les UE les plus fragiles, pas d'en chercher d'autres.` : `Au milieu de ta fourchette (${fr(R1(mdl))}), il te manque ${fr(R1(10 - mdl))} point de moyenne, soit ${fr(R1((10 - mdl) * ues.length))} points à gagner au total sur les ${ues.length} UE.`);
+  const cands = all.filter(l => l.own == null && !l.compo && l.lev >= 0.08 && !l.hyp).sort((a, b) => mid(a) - mid(b)).slice(0, 2);
+  cands.forEach((cand, k) => out.push(`${k ? 'Ensuite' : 'Priorité'} : <b>${esc(cand.label)}</b> (${cand.ue}), estimée ${cand.lo === cand.hi ? fr(cand.lo) : fr(cand.lo) + ' à ' + fr(cand.hi)}. Un point gagné ici ajoute ${fr(R1(cand.lev * 100) / 100)} point à ta moyenne du semestre.`));
+  const miss = all.filter(l => l.hyp && l.own == null); if (miss.length) out.push(`Pas de note ni d'estimation pour : ${miss.map(l => esc(l.label)).join(', ')}. L'appli compte ${miss.some(l => l.app.lo !== l.app.hi) ? '8 à 12' : '10'} par défaut : saisis ta note ou ton objectif pour que la fourchette devienne vraie.`);
+  if (hi - lo > 3) out.push('Ta fourchette est large : chaque copie corrigée (atelier) ou examen blanc noté la resserre.');
+  return out;
+}
+function estCard() {
+  const ues = estUEs(), lo = R1(ues.reduce((a, u) => a + u.lo, 0) / ues.length), hi = R1(ues.reduce((a, u) => a + u.hi, 0) / ues.length), adv = estAdvice(ues, lo, hi);
+  const fld = (attr, v, ph) => `<input class="field" style="width:84px;text-align:center;flex:none" inputmode="decimal" ${attr} value="${v != null ? esc(String(v).replace('.', ',')) : ''}" placeholder="${esc(ph)}" aria-label="Ta note sur 20">`;
+  let h = `<h2>Estimateur du semestre 5</h2><div class="card"><p class="small mut" style="margin:0 0 6px">L3 droit privé : 5 UE de même poids. Saisis ta note ou ton objectif matière par matière : elle remplace l'estimation de l'appli. Vide le champ pour revenir à l'appli.</p><div class="est" id="estsem">${fr(lo)} à ${fr(hi)}</div><p class="small" style="margin:2px 0 8px">${hi < 10 ? 'Sous 10 dans tes deux bornes.' : lo >= 10 ? 'Au-dessus de 10 dans tes deux bornes.' : 'Le 10 se joue dans la fourchette.'}</p>`;
+  ues.forEach(u => {
+    h += `<div style="border-top:1px solid var(--line);padding:10px 0 4px"><div class="row sb"><b>${esc(u.ue)} · ${esc(u.nom)}</b><b>${u.lo === u.hi ? fr(u.lo) : fr(u.lo) + ' à ' + fr(u.hi)}</b></div>${u.note ? `<div class="tiny soft">${esc(u.note)}</div>` : ''}`;
+    u.lines.forEach(l => {
+      const ph = l.app.lo === l.app.hi ? fr(l.app.lo) : fr(l.app.lo) + ' à ' + fr(l.app.hi);
+      h += `<div class="row sb" style="gap:10px;margin-top:6px"><div style="min-width:0;flex:1"><span class="small">${esc(l.label)}</span> <span class="tiny soft">${l.w} %</span><div class="tiny soft">${l.compo ? (l.own != null ? 'note saisie' : 'hypothèse à ' + fr(l.lo)) : l.own != null ? 'ta note · appli : ' + ph : 'appli : ' + ph + (l.hyp ? ' (hypothèse)' : '')}</div></div>${fld(l.compo ? `data-semc="${esc(l.compo)}"` : `data-sem="${esc(l.key)}"`, l.own, ph)}</div>`;
+    });
+    h += `</div>`;
+  });
+  h += `<div class="advice" style="margin-top:10px;border-left:3px solid var(--cy,#0e7490);padding:8px 0 8px 12px"><b>Conseil de l'appli</b>${adv.map(x => `<p class="small" style="margin:6px 0 0">${x}</p>`).join('')}</div><p class="tiny soft" style="margin:10px 0 0">Le livret ne donne pas les règles de compensation entre UE : vérifie-les à la scolarité.</p></div>`;
+  return h;
 }
 function progressView() {
   const t = T(), ctx = ctxNow(), tb = E.timeByDay(P);
   const week = [...Array(7)].reduce((a, _, i) => a + (tb[E.keyOf(t - i)] || 0), 0), tot = Object.values(tb).reduce((a, x) => a + x, 0);
-  let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression et colle le code dans l'atelier (vue Progrès).</p><div class="grid2"><button class="btn" data-act="atsync">Ouvrir l'atelier avec ma progression</button><button class="btn ghost" data-act="atpull">Récupérer les notes de l'atelier</button></div><p class="small mut" style="margin:8px 0 0">Un geste dans chaque sens : le premier bouton copie ta progression et ouvre l'atelier (colle-la dans le champ de la vue Progrès, elle s'importe seule). Après une correction, copie les notes dans l'atelier, puis appuie sur le second bouton ici.</p><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller des notes à la main</button></div>${semCard()}<div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
+  let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
   const days = [...Array(14)].map((_, i) => t - 13 + i), mx = Math.max(1800, ...days.map(d => tb[E.keyOf(d)] || 0));
   h += `<div class="chart" aria-label="Temps travaillé sur 14 jours">${days.map(d => `<i class="${d === t ? 't' : ''}" style="height:${Math.round((tb[E.keyOf(d)] || 0) / mx * 100)}%" title="${E.fmtDay(d)} : ${fmtMin(tb[E.keyOf(d)] || 0)}"></i>`).join('')}</div><div class="chartl">${days.map(d => `<span>${new Date(d * 864e5).getUTCDate()}</span>`).join('')}</div>
     ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (10 min au moins par jour) · record de série en round : ${Object.keys(P.rec.best).map(k => k + ' q. → ' + P.rec.best[k]).join(', ') || '—'} · rounds parfaits : ${P.rec.perfect || 0}</p></div>`;
@@ -664,8 +694,9 @@ function settingsView() {
     <label class="lab" for="sbud">Temps visé par jour dans l'appli <span class="soft">(minutes, facultatif)</span></label><input id="sbud" class="field" inputmode="numeric" value="${esc(P.settings.budget || '')}" placeholder="Ex. : 120" data-set="budget">
     <p class="tiny soft" style="margin-top:6px">Sert à te prévenir quand l'objectif du jour le dépasse.</p>
     <label class="lab" for="sone">Mode une main (iPhone)</label><select id="sone" class="field" data-set="onehand"><option value="">Non</option><option value="1" ${P.settings.onehand ? 'selected' : ''}>Oui : la question se place en bas, près du pouce</option></select>
-    <label class="lab" for="sbloc">Blocs par matière (majeures)</label><select id="sbloc" class="field" data-set="bloc">${[['90', '1 h 30 par matière, puis l\'autre'], ['120', '2 h par matière, puis l\'autre'], ['0', 'Désactivés : l\'appli alterne round par round']].map(([v, l]) => `<option value="${v}" ${String(+P.settings.bloc || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label class="lab" for="sbloc">Blocs par matière (majeures)</label><select id="sbloc" class="field" data-set="bloc">${[['90', '1 h 30 par matière, puis l\'autre'], ['120', '2 h par matière, puis l\'autre (conseillé)'], ['150', '2 h 30 par matière, puis l\'autre'], ['0', 'Désactivés : l\'appli alterne round par round']].map(([v, l]) => `<option value="${v}" ${String(+P.settings.bloc || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <p class="tiny soft" style="margin:4px 0 0">Pendant un bloc, « Continuer » ne propose que la matière du bloc ; le temps compté est le temps travaillé sur cette matière.</p></div>`;
+  h += `<div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression à l'atelier.</p><div class="grid2"><button class="btn" data-act="atsync">Ouvrir l'atelier avec ma progression</button><button class="btn ghost" data-act="atpull">Récupérer les notes de l'atelier</button></div><p class="small mut" style="margin:8px 0 0">Un geste dans chaque sens : le premier bouton copie ta progression et ouvre l'atelier (colle-la dans le champ de la vue Progrès de l'atelier, elle s'importe seule). Après une correction, copie les notes dans l'atelier, puis appuie sur le second bouton ici.</p><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller des notes à la main</button></div>`;
   h += `<div class="card"><h3>Synchroniser l'iPhone et le PC</h3>${GH() ? `<p class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</p>${syncMsg ? `<p class="err">${esc(syncMsg)}</p>` : ''}<div class="row"><button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn quiet" data-act="syncoff">Désactiver sur cet appareil</button></div>` : `<p class="small mut">Ta progression passe par un fichier secret de ton compte GitHub (un « gist ») qui ne contient que tes chiffres de révision. Elle se met à jour seule à l'ouverture, à la fin de chaque séance et au retour du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois sur chaque appareil : crée un jeton limité aux gists (choisis une durée longue, par exemple 90 jours), puis colle-le ici.</p><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" style="margin-top:8px" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" style="margin-top:8px" data-act="syncon">3. Activer la synchro</button>`}</div>`;
   h += `<div class="card"><h3>Sauvegardes de l'appareil</h3><p class="small mut">Une copie par jour, gardée 7 jours sur cet appareil. « Récupérer » fusionne la copie avec ta progression : elle rajoute ce qui manque, elle n'efface rien. Si tu supprimes l'appli de l'iPhone, ces copies partent avec elle : la synchro et l'export restent les vraies protections.</p><button class="btn ghost" data-act="bklist">Voir les sauvegardes</button><div id="bklist" style="margin-top:8px"></div></div><div class="card"><h3>Sauvegarder et passer d'un appareil à l'autre</h3><p class="small mut">Sauvegarde manuelle, et solution de secours si la synchro n'est pas activée : exporte ici, importe sur l'autre appareil. Les deux progressions sont fusionnées : rien ne se perd.</p>
     <div class="row"><button class="btn ghost" data-act="pexport">Exporter (fichier)</button><button class="btn ghost" data-act="pcopy">Copier le code</button></div>
@@ -691,9 +722,6 @@ function sheetHtml() {
       <div class="row" style="margin-top:14px"><button class="btn" data-act="exsave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'corrpaste') {
     b = `<h3>Coller une correction de Claude</h3><p class="small mut">Colle toute la réponse de Claude, ou seulement sa dernière ligne (RV-CORR …). La note entre dans ta note estimée ; une copie entière ou un cas pratique entier compte comme un examen blanc.</p><textarea id="cpaste" class="field" rows="6" placeholder="RV-CORR cs plan 11 pb,titres « Le prix dans la vente »"></textarea><p id="cperr" class="small" style="color:var(--ko);margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn" data-act="corrsave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
-  } else if (SHEET.k === 'semnote') {
-    const v = semGet(SHEET.key);
-    b = `<h3>${esc(SEMN[SHEET.key] || SHEET.key)}</h3><label class="lab" for="sn">Note réelle sur 20</label><input id="sn" class="field" inputmode="decimal" value="${v != null ? esc(String(v).replace('.', ',')) : ''}"><p id="snerr" class="small" style="color:var(--ko);margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn" data-act="semsave">Enregistrer</button>${v != null ? '<button class="btn ghost" data-act="semdel">Retirer</button>' : ''}<button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'noteadd') {
     b = `<h3>Ajouter une note · ${esc(subj(SHEET.s).nom)}</h3><label class="lab" for="nl">Intitulé</label><input id="nl" class="field" placeholder="Ex. : Examen blanc du 9 décembre"><div class="grid2"><div><label class="lab" for="nn">Note sur 20</label><input id="nn" class="field" inputmode="decimal"></div><div><label class="lab" for="nk">Type</label><select id="nk" class="field"><option value="reelle">Note réelle (même épreuve)</option><option value="reelle2">Note réelle (autre exercice)</option><option value="blanc">Examen blanc noté</option></select></div></div><div class="row" style="margin-top:14px"><button class="btn" data-act="notesave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'blankask') {
@@ -731,7 +759,17 @@ function fmtFor(it, forced) {
   if (L === 2) { const o = ['rappel']; if (has.vf) o.push('vf'); if (has.tr) o.push('trou', 'trou'); if (has.kw) o.push('ecrit'); return pick(o); }
   const o = ['rappel']; if (has.kw) o.push('ecrit', 'ecrit', 'ecrit'); if (has.tr) o.push('trou'); return pick(o);
 }
-const entry = (it, forced) => { const e = { it, f: fmtFor(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
+const LASTF = {};
+/* Une notion déjà posée aujourd'hui revient dans un autre format (cela rend un bloc de 2 h possible sans bonus) */
+function fmtVar(it, forced) {
+  let f = fmtFor(it, forced); const c = P.cards[it.id];
+  if (!forced && c && c.last === T() && LASTF[it.id] && E.MEMORY[it.type] && it.type !== 'classement' && !E.PROD[it.type]) {
+    for (let k = 0; k < 8 && f === LASTF[it.id]; k++) f = fmtFor(it, forced);
+    if (f === LASTF[it.id]) f = ['rappel', 'qcm'].find(x => x !== LASTF[it.id]) || f;
+  }
+  LASTF[it.id] = f; return f;
+}
+const entry = (it, forced) => { const e = { it, f: fmtVar(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
 function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [], blocN: (P.bloc && P.bloc.day === KEY()) ? P.bloc.n : 0 }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
 function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); startTick(); paintRun(); }
 function nextEntry() {
@@ -764,7 +802,7 @@ let RECENT = [], LASTPRAC = null, ATL = new Set(); const BONUSW = new Set();
 const blocMin = () => +P.settings.bloc || 0;
 const secOn = s => ((E.dayStats(P, T()).s || {})[s] || {}).sec || 0;
 function blocSubjects() {
-  return E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past && !(a.ex && +a.ex.minutes > 0) && itemsOf(a.s).length)
+  return E.activeSubjects(baseCtx()).filter(a => !a.paused && !a.past && !(a.ex && +a.ex.minutes > 0) && itemsOf(a.s).length)
     .sort((a, b) => (a.xd == null ? 9e9 : a.xd) - (b.xd == null ? 9e9 : b.xd)).map(a => a.s);
 }
 function currentBloc(peek) {
@@ -787,7 +825,7 @@ function currentBloc(peek) {
 }
 function blocSwitch() {
   const cb = currentBloc(); if (!cb) return;
-  P.bloc = { day: KEY(), s: cb.next, t0: secOn(cb.next), n: cb.n + 1, prev: cb.s }; saveP();
+  P.bloc = { day: KEY(), s: cb.next, t0: secOn(cb.next), n: cb.el < 300 ? cb.n : cb.n + 1, prev: cb.el < 300 ? cb.prev : cb.s }; saveP();
   toast('Bloc suivant : ' + court(cb.next) + '.');
 }
 const ctxBloc = () => { const cb = currentBloc(); return cb ? Object.assign(ctxNow(), { only: cb.s }) : ctxNow(); };
@@ -1450,9 +1488,6 @@ APP.addEventListener('click', async ev => {
       const c = ok.find(x => A && x.s === A.s) || ok[0]; if (A && !c.suj) c.suj = A.suj;
       const res = saveCorr(c, A ? A.id : null); if (A) { A.stage = 'done'; A.noteId = res.n.id; } saveP(); render(); return toast(corrToast(res)); }
     case 'corrpaste': SHEET = { k: 'corrpaste' }; return render();
-    case 'semedit': SHEET = { k: 'semnote', key: t.dataset.k }; return render();
-    case 'semsave': { const v = parseFloat(String((document.getElementById('sn') || {}).value).replace(',', '.')); if (!(v >= 0 && v <= 20)) { const er = document.getElementById('snerr'); if (er) er.textContent = 'Une note entre 0 et 20.'; return; } semSet(SHEET.key, v); SHEET = null; render(); return toast('Note enregistrée : elle remplace l\'estimation.'); }
-    case 'semdel': semSet(SHEET.key, null); SHEET = null; render(); return toast('Note retirée.');
     case 'atsync': { try { window.open(ATELIER_URL, '_blank', 'noopener'); } catch (e) {} return copyText(appSnap(), 'Progression copiée : dans l\'atelier, colle-la dans le champ de la vue Progrès.'); }
     case 'atpull': { let txt = ''; try { txt = await navigator.clipboard.readText(); } catch (e) { SHEET = { k: 'corrpaste' }; render(); return toast('Lecture du presse-papiers refusée : colle les notes ici.'); }
       const r = parseCorr(txt), ok = r.filter(x => !x.err);
@@ -1499,6 +1534,13 @@ APP.addEventListener('change', async ev => {
   if (t.dataset.act === 'pimpfile' && t.files && t.files[0]) { try { importProgress(await readFile(t.files[0])); } catch (e) { toast('Lecture du fichier impossible.'); } return; }
   if (t.dataset.act === 'srcfile' && t.files && t.files.length) { const s = await ensureSubject(document.getElementById('srcs').value, document.getElementById('srcnew').value); if (s) addSources([...t.files], s); return; }
   if (t.id === 'srcs') { document.getElementById('srcnew').classList.toggle('hide', t.value !== '__new'); return; }
+  if (t.dataset.sem || t.dataset.semc) {
+    const raw = t.value.trim().replace(',', '.'), v = raw === '' ? null : parseFloat(raw), y = window.scrollY;
+    if (v != null && !(v >= 0 && v <= 20)) { t.value = ''; return toast('Une note entre 0 et 20.'); }
+    if (t.dataset.sem) semSet(t.dataset.sem, v);
+    else { const [sx, jx] = t.dataset.semc.split(':'), ex = P.exams[sx]; if (ex && ex.compo) { ex.compo = ex.compo.map(c => Object.assign({}, c)); ex.compo[+jx].note = v; ex.u = Date.now(); saveP(); syncSoon(); } }
+    render(); window.scrollTo(0, y); return;
+  }
   if (t.dataset.set) { const k = t.dataset.set; let v = t.value.trim(); if (k === 'budget') v = +v || ''; if (k === 'name') v = v || 'PLATINI'; P.settings[k] = v; saveP(); toast('Enregistré.'); }
 });
 APP.addEventListener('input', ev => {
@@ -1543,7 +1585,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && VIEW !== 'run' && VIEW !== 'blank') { reloaded = true; if (P) saveNow(); location.reload(); } });
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
-window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E };
+window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch };
 boot();
 async function dailyBackup() { try { const b = (await IDB.get('kv', 'backups')) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, 'backups'); } } catch (e) {} }
 setTimeout(dailyBackup, 6000);

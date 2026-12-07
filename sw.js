@@ -1,6 +1,6 @@
 /* Révisions : tout est mis en cache au premier lancement, puis l'appli marche sans réseau.
    Changer V à chaque mise à jour : l'appli se recharge d'elle-même à l'ouverture (sauf en pleine séance). */
-const V = 'rv-2026-12-07-f';
+const V = 'rv-2026-12-07-g';
 const FILES = ['./', 'index.html', 'app.css', 'engine.js', 'app.js', 'data.enc', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'FORMAT_PACK.md'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

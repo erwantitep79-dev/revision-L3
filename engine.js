@@ -212,14 +212,25 @@ E.subjectState = function (ctx, a) {
     const left = Math.max(1, last - t + 1);
     quota = Math.ceil((unseen.length + learnedToday) / left);
   }
-  const newLeft = Math.max(0, Math.min(unseen.length, quota - learnedToday));
+  let newLeft = Math.max(0, Math.min(unseen.length, quota - learnedToday));
   const prod = {};
   const meth = a.ex && a.ex.methode ? E.dayOf(a.ex.methode) : (xd != null ? xd - 9 : null);
   if (!a.paused && !a.past && xd != null && meth != null && t >= meth && t < xd) {
     const q = PROD_QUOTA[(a.ex && a.ex.format) || 'cas'] || {};
     Object.keys(q).forEach(k => { const n = its.filter(i => i.type === k).length; if (n) prod[k] = Math.min(q[k], n); });
   }
-  return { s: a.s, a, mem, seen, unseen, due, quota, learnedToday, newLeft, prod, items: its };
+  /* Renforcement planifié : pendant un bloc, la journée contient assez de questions pour remplir le bloc (ctx.blocQ), avant tout « bonus » */
+  let extra = [];
+  if (ctx.blocQ && ctx.blocSubs && ctx.blocSubs.includes(a.s) && !a.paused && !a.past) {
+    const done = ((E.dayStats(P, t).s || {})[a.s] || {}).q || 0, want = Math.max(0, ctx.blocQ - done - due.length - newLeft);
+    if (want) {
+      const dueSet = new Set(due.map(i => i.id));
+      extra = seen.filter(i => !dueSet.has(i.id)).sort((x, y) => ((card(x.id).last === t) - (card(y.id).last === t)) || E.recallAt(card(x.id), t) - E.recallAt(card(y.id), t)).slice(0, want);
+      /* Si le fond déjà vu ne suffit pas, on avance dans les notions pas encore vues plutôt que de proposer un bonus */
+      if (extra.length < want && unseen.length > newLeft && !a.paused && !a.past) newLeft = Math.min(unseen.length, newLeft + (want - extra.length));
+    }
+  }
+  return { s: a.s, a, mem, seen, unseen, due, quota, learnedToday, newLeft, extra, prod, items: its };
 };
 /* Budget : minutes par jour (facultatif) pour une matière → nombre de questions au rythme réel */
 E.capQ = (a, pace) => (a.ex && +a.ex.minutes > 0 ? Math.max(5, Math.floor(+a.ex.minutes * 60 / (pace || 30))) : Infinity);
@@ -243,12 +254,12 @@ E.computeGoal = function (ctx) {
   E.activeSubjects(ctx).forEach(a => {
     if (a.paused || a.past) return;
     const st = E.subjectState(ctx, a), done = (E.dayStats(ctx.P, t).s[a.s] || {}).q || 0;
-    const need = Math.min(E.capQ(a, pace), st.due.length + st.newLeft + done);
+    const need = Math.min(E.capQ(a, pace), st.due.length + st.newLeft + (st.extra ? st.extra.length : 0) + done);
     per[a.s] = { q: need, due: st.due.length, nw: st.newLeft, prod: st.prod };
     q += need; sec += need * pace;
     Object.keys(st.prod).forEach(k => { prod[k] = (prod[k] || 0) + st.prod[k]; sec += st.prod[k] * PROD_SEC[k]; });
   });
-  return { v: 3, day: t, q, prod, per, sec: Math.round(sec) };
+  return { v: 4, day: t, q, prod, per, sec: Math.round(sec) };
 };
 /* Prochaine activité : révisions dues, notions nouvelles, production, examen blanc prévu */
 E.nextActivity = function (ctx, size) {
@@ -272,6 +283,8 @@ E.nextActivity = function (ctx, size) {
   if (rev) { out.next = { k: 'review', s: rev.st.s, n: Math.min(size, rev.its.length), ids: rev.its.slice(0, size).map(i => i.id) }; return out; }
   if (learnSt) { out.next = { k: 'learn', s: learnSt.s, n: Math.min(size, learnSt.newLeft, left(learnSt)) }; return out; }
   if (prodLeft.length) { out.next = { k: 'prod', s: prodLeft[0].s, type: prodLeft[0].k, n: Math.min(prodLeft[0].k === 'plan' ? 1 : 3, prodLeft[0].n) }; return out; }
+  const exSt = sts.find(st => st.extra && st.extra.length);
+  if (exSt) { out.next = { k: 'review', s: exSt.s, n: Math.min(size, exSt.extra.length), ids: exSt.extra.slice(0, size).map(i => i.id), extra: true }; return out; }
   out.next = { k: 'done' };
   return out;
 };
