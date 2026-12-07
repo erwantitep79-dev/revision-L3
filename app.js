@@ -817,9 +817,9 @@ function blocSubjects() {
 }
 /* Chaque matière garde son bloc non fini jusqu'à la fin de la journée : changer de matière ne le fait jamais repartir de zéro (P.blocMap = { day, m: { matière: { t0, n } } }) */
 function blocMap() { const k = KEY(); if (!P.blocMap || P.blocMap.day !== k) P.blocMap = { day: k, m: {} }; return P.blocMap.m; }
-function openBloc(s, prevS, n, m) {
+function openBloc(s, prevS, n, m, own) {
   const r = blocMap()[s];
-  return r && secOn(s) - r.t0 < m * 60 ? { day: KEY(), s, t0: r.t0, n: r.n, prev: prevS } : { day: KEY(), s, t0: secOn(s), n, prev: prevS };
+  return r && secOn(s) - r.t0 < m * 60 ? { day: KEY(), s, t0: r.t0, n: own ? r.n : n, prev: prevS } : { day: KEY(), s, t0: secOn(s), n, prev: prevS };
 }
 function currentBloc(peek) {
   const m = blocMin(); if (!m) return null;
@@ -845,7 +845,7 @@ function currentBloc(peek) {
 }
 function blocTo(s, cb) {
   const mp = blocMap(); mp[cb.s] = { t0: P.bloc.t0, n: P.bloc.n };
-  const b = openBloc(s, cb.s, cb.el < 300 ? cb.n : cb.n + 1, cb.m);
+  const b = openBloc(s, cb.s, cb.el < 300 ? cb.n : cb.n + 1, cb.m, true);
   if (!(mp[s] && b.t0 === mp[s].t0) && cb.el < 300) b.prev = cb.prev;
   P.bloc = b; saveP();
 }
