@@ -57,7 +57,31 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   check(/Bilan du round/.test(await text()), 'round d\'apprentissage mené jusqu\'au bilan');
   const ds = await page.evaluate(() => window.__rv.E.dayStats(window.__rv.P, window.__rv.E.today()));
   check(ds.q > 0 && ds.qm === ds.q && ds.ms > 0, `rythme : questions et temps de mémoire comptés ensemble (${ds.qm} q., ${ds.ms} s)`);
+  check(/Aujourd'hui : \d+ \/ \d+ questions/.test(await text()), 'bilan : où en est la journée');
   await clean('Bilan');
+
+  /* Objectif de questions choisi : il valide la journée, puis on continue sans fin */
+  await click('[data-tab=today]'); await click('[data-act=qgoal]');
+  check(/Objectif de questions par jour/.test(await text()), 'fenêtre « Objectif de questions par jour »');
+  await page.fill('#qgv', '3'); await click('[data-act=qgoalsave]');
+  const tq = await text();
+  check(new RegExp(`${ds.q} / 3`).test(tq) && /Journée validée/.test(tq), `objectif 3 : compteur au-delà (${ds.q} / 3) et journée validée`);
+  check(/1 jour de suite/.test(tq), 'série : la journée validée compte');
+  const meth0 = await page.evaluate(() => { const ex = window.__rv.P.exams.tst, m = ex.methode; ex.methode = '2099-01-01'; return m || null; });
+  await click('[data-tab=progress]'); await click('[data-tab=today]');
+  const lab = await page.textContent('#primary');
+  check(/^Encore · 15 questions/.test(lab.trim()), `programme fait : le bouton propose encore des questions (« ${lab.trim()} »)`);
+  for (let k = 0; k < 3; k++) {
+    await click('#primary'); await page.waitForSelector('.run');
+    const r = await page.evaluate(() => ({ label: window.__rv.R.label, n: window.__rv.R.q.length }));
+    check(r.n > 0 && !/Bonus/.test(r.label), `round sans fin n° ${k + 1} : ${r.n} questions (« ${r.label} »)`);
+    await click('[data-act=quit]'); await click('[data-act=quitok]'); await click('[data-tab=today]');
+  }
+  await page.evaluate(m => { const ex = window.__rv.P.exams.tst; if (m) ex.methode = m; else delete ex.methode; }, meth0);
+  await click('[data-tab=settings]');
+  check((await page.inputValue('#sqg')) === '3', 'Réglages : l\'objectif choisi apparaît');
+  await click('[data-tab=today]'); await click('[data-act=qgoal]'); await click('[data-act=qgoalset][data-v="0"]');
+  check(!/ton objectif/.test(await text()) && await page.evaluate(() => !window.__rv.P.settings.qgoal), 'retour à l\'objectif automatique');
 
   /* Réponse écrite : « ne … que » et faute de frappe */
   const g1 = await page.evaluate(() => window.__rv.E.kwGrade("Le vendeur n'est tenu que des vices", [['tenu']]).g);

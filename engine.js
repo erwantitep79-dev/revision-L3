@@ -361,6 +361,16 @@ E.pace = function (P) {
   if (q + qm >= 60) return clamp((sec + secm) / (q + qm));
   return 30;
 };
+/* Journée validée : l'objectif de questions de mémoire choisi est atteint (qgoal > 0), sinon 10 minutes de travail.
+   L'objectif ne limite rien : on peut continuer au-delà, il sert seulement à valider la journée (série de jours). */
+E.dayValid = (P, t, qgoal, tb) => (qgoal > 0 ? E.dayStats(P, t).q >= qgoal : ((tb || E.timeByDay(P))[E.keyOf(t)] || 0) >= 600);
+/* Série : jours validés d'affilée jusqu'à aujourd'hui (ou jusqu'à hier, tant que la journée en cours n'est pas validée) */
+E.streak = function (P, t, qgoal) {
+  const tb = E.timeByDay(P), ok = d => E.dayValid(P, d, qgoal, tb);
+  let d = t, n = 0; if (!ok(d)) d--;
+  while (n < 5000 && ok(d)) { n++; d--; }
+  return n;
+};
 /* Objectif du jour, figé à la première ouverture (P.goal) */
 E.computeGoal = function (ctx) {
   const t = ctx.today, pace = ctx.pace || 30, per = {};

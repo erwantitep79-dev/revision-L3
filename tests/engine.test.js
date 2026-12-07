@@ -287,6 +287,19 @@ test('dayStats additionne les appareils, y compris le temps des rounds de mémoi
   assert.equal(d.q, 15); assert.equal(d.ok, 13); assert.equal(d.s.a.sec, 400); assert.equal(d.prod['a:squelette'], 1); assert.equal(d.ms, 385); assert.equal(d.qm, 0);
 });
 
+test('série de jours : 10 minutes par jour, ou l\'objectif de questions choisi', () => {
+  const P = E.blankP(), put = (d, q, sec) => { const k = E.keyOf(T0 - d); (P.ddev.d1 = P.ddev.d1 || {})[k] = { q, qm: q, ok: q, s: {}, prod: {} }; (P.tdev.d1 = P.tdev.d1 || {})[k] = sec; };
+  put(1, 250, 7000); put(2, 120, 4000); put(3, 300, 8000); put(5, 400, 9000);
+  assert.equal(E.streak(P, T0, 0), 3, 'sans objectif : 10 min suffisent ; aujourd\'hui pas encore validé, la série part d\'hier');
+  assert.equal(E.streak(P, T0, 200), 1, 'objectif 200 : le jour à 120 questions casse la série');
+  assert.equal(E.dayValid(P, T0 - 3, 300), true, 'objectif atteint pile : jour validé');
+  put(0, 210, 6000);
+  assert.equal(E.streak(P, T0, 200), 2, 'aujourd\'hui validé : il compte');
+  /* Deux appareils le même jour : les questions s'additionnent */
+  P.ddev.d2 = { [E.keyOf(T0 - 2)]: { q: 90, ok: 90, s: {}, prod: {} } };
+  assert.equal(E.streak(P, T0, 200), 4, '120 + 90 questions sur deux appareils = 210');
+});
+
 test("rythme : seulement le temps des rounds de mémoire quand il est connu", () => {
   const P = E.blankP();
   assert.equal(E.pace(P), 30, 'par défaut');
