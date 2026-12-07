@@ -334,12 +334,19 @@ E.estimate = function (ctx, s) {
   if (fmt === 'qcm') brute = 20 * M;
   else if (ps) brute = 20 * (0.4 * M + 0.6 * ps.m);
   if (brute != null) ev.push({ k: 'calcul', v: brute, w: fmt === 'qcm' ? 1 : 0.3 + Math.min(1, ps.n / 10) });
-  (P.notes || []).filter(n => n.s === s && n.note != null && n.note !== '').forEach(n => ev.push({ k: n.kind, label: n.label, v: +n.note, w: n.kind === 'blanc' ? 1.5 : (n.memeFormat === false ? 0.5 : 1) }));
+  (P.notes || []).filter(n => n.s === s && n.note != null && n.note !== '').forEach(n => ev.push({ k: n.kind, label: n.label, v: +n.note, w: n.w != null ? +n.w : (n.kind === 'blanc' ? 1.5 : (n.memeFormat === false ? 0.5 : 1)) }));
   if (!ev.length) return { none: true, M, ps };
   const W = ev.reduce((a, x) => a + x.w, 0), c = ev.reduce((a, x) => a + x.v * x.w, 0) / W;
   const h = Math.max(1, 3 - 0.6 * W);
   const r2 = x => Math.round(x * 2) / 2;
   return { lo: Math.max(0, r2(c - h)), hi: Math.min(20, r2(c + h)), c: Math.round(c * 10) / 10, M, ps, brute, ev, W };
+};
+/* Moyenne de l'UE si l'épreuve est notée « colle », d'après la composition (simulation) */
+E.ueAvg = function (ex, colle) {
+  if (!ex || !ex.compo || !ex.compo.length || colle == null) return null;
+  let tot = 0, acc = 0, hyp = false;
+  for (const c of ex.compo) { let n = c.cible ? colle : c.note; if (n == null || n === '') { n = c.hyp; hyp = true; } if (n == null || n === '') return null; tot += +c.coef; acc += +c.coef * +n; }
+  return tot ? { avg: Math.round(acc / tot * 10) / 10, hyp } : null;
 };
 /* Note à obtenir à l'épreuve pour une moyenne visée, d'après la composition de l'UE */
 E.needed = function (ex, target) {

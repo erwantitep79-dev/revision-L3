@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.7 (7 déc. 2026)';
+const VERSION = '1.8 (7 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -13,6 +13,14 @@ const FIELDW = { forme: 10, date: 5, probleme: 20, regle: 20, conditions: 25, ex
 const PLANF = [['pb', 'Problématique'], ['I', 'I.'], ['IA', 'A.'], ['IB', 'B.'], ['II', 'II.'], ['IIA', 'A.'], ['IIB', 'B.'], ['refs', 'Ce que tu mettrais dedans : articles, arrêts, idées (en vrac)']];
 const PLAN_GRID = ['Ma problématique est une vraie question, à laquelle mon plan répond.', 'Mes titres répondent au sujet : ce ne sont pas des thèmes de cours.', 'Le I et le II avancent une idée chacun (pas « règle / exception » plaqué).', "Chaque partie contient une règle et sa limite ou son exception.", 'Mes titres sont courts, sans verbe conjugué, et parallèles.', 'Je n\'ai rien mis hors sujet (vérifie la délimitation).'];
 const BLANK_GRID = { cas: ["J'ai posé un problème de droit par question, sous forme de question.", "J'ai cité chaque règle avec toutes ses conditions et son texte.", "J'ai donné l'exception ou l'argument adverse.", "J'ai appliqué la règle aux faits, fait par fait.", "J'ai conclu nettement chaque question.", "J'ai vérifié la forme sociale et la date des faits."], dissertation: ["Mon accroche mène au sujet.", "J'ai défini les termes et délimité le sujet.", "Ma problématique est une question à laquelle mon plan répond.", "Mon plan est en deux parties qui avancent une idée chacune.", "Chaque sous-partie contient une règle précise et sa limite.", "J'ai cité les textes et les arrêts exacts."], commentaire: ["Ma fiche d'arrêt est exacte (qui parle, qui gagne).", "Mon problème de droit est abstrait.", "Mon plan est tiré de l'arrêt, pas du cours.", "J'ai donné la valeur et la portée."], qcm: [], oral: [] };
+/* ---------- Atelier dissertation et corrections de Claude (V1.8) ---------- */
+const AFMT = { sprint: { l: 'Sprint', d: 'Problématique et titres du I et du II', m: 10 }, plan: { l: 'Plan détaillé', d: 'Problématique, plan et contenu de chaque partie', m: 60 }, intro: { l: 'Introduction et plan', d: 'Introduction rédigée, puis le plan détaillé', m: 90 }, copie: { l: 'Copie entière', d: 'Trois heures, comme le jour de la colle', m: 180 } };
+const CW = { sprint: 0.3, plan: 0.6, intro: 0.9, copie: 1.5, cas: 1.5, partiel: 0.6 };
+const CFMTL = { sprint: 'sprint', plan: 'plan détaillé', intro: 'introduction et plan', copie: 'copie entière', cas: 'cas pratique', partiel: 'cas pratique partiel' };
+const PRIO = { pb: 'Problématique', titres: 'Titres qui ne répondent pas au sujet', plan: 'Plan descriptif ou déséquilibré', exc: 'Règle sans son exception', prof: 'Position de la prof absente', intro: 'Introduction incomplète', refs: 'Références absentes ou inexactes', redac: 'Rédaction : chapeaux, transitions, style', temps: 'Gestion du temps', qual: 'Qualification des faits', cond: 'Conditions de la règle incomplètes', appli: 'Application aux faits', concl: 'Conclusion de chaque question' };
+const PRIO_D = ['pb', 'titres', 'plan', 'exc', 'prof', 'intro', 'refs', 'redac', 'temps'], PRIO_K = ['qual', 'cond', 'exc', 'appli', 'concl', 'refs', 'redac', 'temps'];
+const AFLDN = { pb: 'la problématique', intro: "l'introduction", copie: 'la copie', I: 'le titre du I', II: 'le titre du II', IA: 'I. A', IB: 'I. B', IIA: 'II. A', IIB: 'II. B' };
+const codeLine = (s, fmt, suj) => `\n\nTermine ta correction par cette ligne, pour mon appli de révision, sans rien changer à sa forme :\nRV-CORR ${s} ${fmt} <note sur 20> <priorités>${suj ? ' « ' + suj + ' »' : ''}\nPriorités : jusqu'à trois codes séparés par des virgules, sans espace, parmi ${(fmt === 'cas' || fmt === 'partiel' ? PRIO_K : PRIO_D).join(', ')}.`;
 const getLS = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const setLS = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 const delLS = k => { try { localStorage.removeItem(k); } catch (e) {} };
@@ -211,6 +219,7 @@ function render() {
       case 'subject': h = subjectView(); break;
       case 'chapter': h = chapterView(); break;
       case 'tensions': h = tensionsView(); break;
+      case 'atelier': h = atelierView(); break;
       case 'blanks': h = blanksView(); break;
       case 'add': h = addView(); break;
       case 'progress': h = progressView(); break;
@@ -268,6 +277,8 @@ function todayView() {
   { const st0 = E.stepStats(P), arr = Object.keys(st0).filter(k => st0[k].n >= 3).map(k => ({ k, m: st0[k].sum / st0[k].n })).sort((a, b) => a.m - b.m); if (arr.length) h += `<p class="small" style="margin:14px 0 0">Étape de méthode la plus fragile : <b>${esc(FIELDN[arr[0].k] || arr[0].k)}</b> (${pct(arr[0].m)} % de réussite). Détail dans Progrès.</p>`; }
   h += `<h2>Autres séances</h2><div class="grid2">
     ${Object.keys(C.seed.tensions || {}).filter(x => C.subjects[x] && !isArch(x)).map(x => `<button class="item" data-act="tensions" data-s="${esc(x)}"><b>Tensions · ${esc(court(x))}</b><span class="small mut">${x === 'cs' ? 'Pôles, sujets, ce que pense la prof.' : 'Les sept tensions et leurs règles.'}</span></button>`).join('')}
+    ${(() => { const ds0 = E.activeSubjects(ctx).filter(a => !a.paused && !a.past && a.ex && a.ex.format === 'dissertation').map(a => a.s)[0]; if (!ds0) return ''; const A = P.atelier && P.atelier.s === ds0 ? P.atelier : null; return `<button class="item" data-act="atelier" data-s="${esc(ds0)}"><b>Atelier dissertation</b><span class="small mut">${A && A.stage === 'write' ? 'Copie en cours : « ' + esc(A.suj) + ' »' : A && A.stage === 'sent' ? 'Correction de Claude à coller' : 'Sujet tiré, chrono, correction par Claude.'}</span></button>`; })()}
+    <button class="item" data-act="corrpaste"><b>Coller une correction de Claude</b><span class="small mut">La note compte dans ton estimation.</span></button>
     <button class="item" data-act="weak"><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Tes notions les moins sûres.'}</span></button>
     ${(() => { const gs = errorsBySubject(); return gs.length ? gs.map(g => `<button class="item" data-act="errors" data-s="${esc(g.s)}"><b>Mes erreurs · ${esc(court(g.s))}</b><span class="small mut">${pl(g.its.length, 'notion ratée', 'notions ratées')} à leur dernière question.</span></button>`).join('') : `<button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Aucune pour le moment : ce bouton lance tes notions les moins sûres.</span></button>`; })()}</div>`;
   if (!standalone()) h += `<p class="tiny soft" style="margin-top:16px">${/iPhone|iPad/.test(navigator.userAgent) ? 'Astuce : dans Safari, Partager puis « Sur l\'écran d\'accueil » pour l\'avoir comme une appli, même sans réseau.' : 'Astuce : installe l\'appli (icône dans la barre d\'adresse) pour l\'ouvrir sans réseau.'}</p>`;
@@ -320,6 +331,131 @@ function tensionsView() {
   h += `<p class="tiny soft" style="margin-top:14px">« Avant / après 2016 » est une grille de lecture, jamais un plan : la méthodologie de la faculté proscrit le plan chronologique.</p>`;
   return h;
 }
+function parseCorr(txt) {
+  const out = [], re = /RV-CORR\s+([a-z]+)\s+([a-z]+)\s+(\d{1,2}(?:[.,]\d{1,2})?)(?:\s*\/\s*20)?[ \t]*([a-z]+(?:[ \t]*,[ \t]*[a-z]+)*)?[ \t]*(?:[«"“][ \t]*([^»"”\n]+?)[ \t]*[»"”])?/gi;
+  let m; while ((m = re.exec(String(txt || '')))) {
+    const s = m[1].toLowerCase(), fmt = m[2].toLowerCase(), note = parseFloat(m[3].replace(',', '.'));
+    if (!C.subjects[s] || !CW[fmt] || !(note >= 0 && note <= 20)) { out.push({ err: true, raw: m[0].trim() }); continue; }
+    out.push({ s, fmt, note, prio: [...new Set((m[4] || '').toLowerCase().split(/\s*,\s*/).filter(k => PRIO[k]))].slice(0, 3), suj: (m[5] || '').trim() });
+  }
+  return out;
+}
+function saveCorr(c, link) {
+  const k = KEY(), dup = P.notes.find(n => n.kind === 'claude' && n.s === c.s && n.fmt === c.fmt && +n.note === c.note && (n.suj || '') === c.suj && n.day === k);
+  if (dup) return { dup: true, n: dup };
+  const n = { id: uid('n'), s: c.s, kind: 'claude', fmt: c.fmt, w: CW[c.fmt], note: c.note, prio: c.prio, suj: c.suj, label: 'Claude · ' + CFMTL[c.fmt] + (c.suj ? ' · « ' + c.suj + ' »' : ''), day: k, at: Date.now(), link: link || null, u: Date.now() };
+  P.notes.push(n); saveP(); syncSoon();
+  try { snapEst(); } catch (e) {}
+  return { n };
+}
+function corrToast(r) {
+  const n = r.n, es = E.estimate(ctxNow(), n.s);
+  return r.dup ? 'Cette correction était déjà enregistrée.' : `${fr(n.note)}/20 enregistré · ${court(n.s)}${es && !es.none ? ` · note estimée : ${fr(es.lo)} à ${fr(es.hi)}` : ''}`;
+}
+const bankOf = s => (((C.seed.tensions || {})[s] || {}).sujets) || [];
+const atEl = A => Math.max(0, (A.acc || 0) + (A.run ? Date.now() - A.t0 : 0));
+const atF = () => (AFMT[P.settings.atfmt] ? P.settings.atfmt : 'plan');
+function atStart(s, suj, bank) {
+  P.atelier = { id: uid('a'), s, fmt: atF(), suj: bank ? bank.s : suj, chs: bank ? bank.chs : [], bank: !!bank, v: {}, grid: [], acc: 0, t0: Date.now(), run: true, tick: 0, paper: false, stage: 'write', at: Date.now(), u: Date.now() };
+  saveP(); startTick(); window.scrollTo(0, 0); render();
+}
+function atDraw(s) {
+  let p = bankOf(s).filter(x => !ATL.size || x.chs.some(c => ATL.has(c)));
+  const rec = new Set((P.atRecent || []).slice(-12)), q = p.filter(x => !rec.has(x.s)); if (q.length) p = q;
+  if (!p.length) return toast('Aucun sujet pour ces leçons : enlève un filtre.');
+  const x = p[Math.floor(Math.random() * p.length)];
+  P.atRecent = (P.atRecent || []).concat(x.s).slice(-24);
+  atStart(s, null, x);
+}
+function atPrompt(A) {
+  const v = k => (A.v[k] || '').trim(), F = AFMT[A.fmt], gN = A.grid.filter(Boolean).length, miss = PLAN_GRID.filter((g, i) => !A.grid[i]);
+  let m = `Correction de dissertation · ${subj(A.s).nom}\nFormat : ${F.l} · temps ${Math.round((A.sec != null ? A.sec * 1000 : atEl(A)) / 60000)} min pour un objectif de ${F.m} min\nSujet : « ${A.suj} »\nAutocontrôle : ${gN}/${PLAN_GRID.length}${miss.length ? ' (non coché : ' + miss.join(' ; ') + ')' : ''}\n\n`;
+  if (A.fmt === 'copie') m += A.paper ? 'Copie manuscrite : je joins les photos à ce message.' : v('copie');
+  else {
+    if (A.fmt === 'intro') m += 'INTRODUCTION\n' + v('intro') + '\n\n';
+    m += 'PROBLÉMATIQUE\n' + v('pb') + '\n\nPLAN\n';
+    ['I', 'II'].forEach(P0 => {
+      m += P0 + '. ' + v(P0) + '\n';
+      if (A.fmt !== 'sprint') ['A', 'B'].forEach(S0 => { m += '   ' + S0 + '. ' + v(P0 + S0) + '\n' + (v(P0 + S0 + 'c') ? '      ' + v(P0 + S0 + 'c').replace(/\n/g, '\n      ') + '\n' : ''); });
+    });
+  }
+  return m + '\nCorrige avec la méthodologie de la faculté et le cours de la prof : note indicative sur 20, trois priorités au maximum, puis la version corrigée de mon plan.' + codeLine(A.s, A.fmt, A.suj);
+}
+async function atSend() {
+  const A = P.atelier; if (!A) return;
+  APP.querySelectorAll('[data-afld]').forEach(x => { A.v[x.dataset.afld] = x.value; });
+  APP.querySelectorAll('[data-agrid]').forEach(x => { A.grid[+x.dataset.agrid] = x.checked; });
+  const req = A.fmt === 'copie' ? (A.paper ? [] : ['copie']) : A.fmt === 'sprint' ? ['pb', 'I', 'II'] : ['pb', 'I', 'IA', 'IB', 'II', 'IIA', 'IIB'].concat(A.fmt === 'intro' ? ['intro'] : []);
+  const miss = req.filter(k => !(A.v[k] || '').trim()), er = document.getElementById('aterr');
+  if (miss.length) { if (er) er.textContent = 'Il manque encore : ' + miss.map(k => AFLDN[k]).join(', ') + '.'; return; }
+  if (A.run) { A.acc += Date.now() - A.t0; A.run = false; }
+  const sec = Math.round(A.acc / 1000), extra = Math.max(0, Math.min(sec, AFMT[A.fmt].m * 90) - (A.tick || 0));
+  if (extra) addSec(extra, A.s);
+  const score = A.grid.filter(Boolean).length / PLAN_GRID.length;
+  P.prod.push({ id: uid('p'), item: 'atelier', type: 'plan', s: A.s, at: Date.now(), day: KEY(), sec, score: Math.round(score * 100) / 100, parts: { grille: score }, txt: Object.assign({ sujet: A.suj, format: A.fmt }, A.v), u: Date.now() });
+  const d = day(); d.prod = d.prod || {}; d.prod[A.s + ':plan'] = (d.prod[A.s + ':plan'] || 0) + 1;
+  Object.assign(A, { stage: 'sent', sentAt: Date.now(), sec, u: Date.now() });
+  saveP(); syncSoon();
+  const txt = atPrompt(A);
+  render();
+  await copyText(txt, 'Copié : colle-le dans une conversation du projet L3.');
+}
+function atClockTxt(A) { return fmtClock(atEl(A) / 1000); }
+function atelierView() {
+  const s = SUBJ || 'cs', A = P.atelier && P.atelier.s === s && P.atelier.stage !== 'done' ? P.atelier : null, B = bankOf(s);
+  let h = `<button class="btn quiet" data-act="subject" data-s="${esc(s)}">← ${esc(subj(s).nom)}</button><div class="top"><h1>Atelier dissertation</h1></div>`;
+  if (A && A.stage === 'write') {
+    const F = AFMT[A.fmt], v = k => esc(A.v[k] || '');
+    h += `<div class="card"><div class="small mut">${esc(F.l)} · objectif ${fmtMin(F.m * 60)}</div><div class="q" style="margin:6px 0 10px">« ${esc(A.suj)} »</div>
+      <div class="row sb"><b id="atclock" class="atclock ${atEl(A) > F.m * 60000 ? 'warn2' : ''}">${atClockTxt(A)}</b><span class="row" style="gap:8px">${A.dropAsk ? `<button class="btn quiet" data-act="atdropok">Confirmer l'abandon</button><button class="btn quiet" data-act="atdropno">Garder</button>` : `<button class="btn quiet" data-act="atpause">${A.run ? 'Pause' : 'Reprendre'}</button><button class="btn quiet" data-act="atdrop">Abandonner</button>`}</span></div></div>`;
+    const ti = (k, l, ind) => `<div class="fld" style="${ind ? 'padding-left:16px' : ''}"><label class="lab" for="af-${k}">${l}</label><input id="af-${k}" class="field" data-afld="${k}" value="${v(k)}"></div>`;
+    const ta = (k, l, rows, ind, ph) => `<div class="fld" style="${ind ? 'padding-left:16px' : ''}"><label class="lab" for="af-${k}">${l}</label><textarea id="af-${k}" class="field" rows="${rows}" data-afld="${k}" placeholder="${esc(ph || '')}">${v(k)}</textarea></div>`;
+    if (A.fmt === 'copie') {
+      h += `<div class="row" style="gap:8px;margin:4px 0 8px"><button class="btn ${A.paper ? 'ghost' : ''}" data-act="atpaper" data-v="0">Je tape ma copie</button><button class="btn ${A.paper ? '' : 'ghost'}" data-act="atpaper" data-v="1">J'écris sur papier</button></div>`;
+      h += A.paper ? `<p class="small">Écris sur ta copie, chrono lancé. À la fin : « Envoyer à Claude », colle le texte dans une conversation du projet L3 avec les photos de ta copie, puis reviens coller la correction ici.</p>` : ta('copie', 'Ta copie', 18, false, 'Introduction, puis I, A, B, II, A, B, avec chapeaux et transitions');
+    } else {
+      if (A.fmt === 'intro') h += ta('intro', 'Introduction : accroche, définitions, délimitation, contexte, intérêt, problématique, annonce du I et du II', 10);
+      h += ta('pb', 'Problématique', 3, false, 'Une seule question, qui appelle une démonstration');
+      ['I', 'II'].forEach(P0 => {
+        h += ti(P0, P0 + '. Titre');
+        if (A.fmt !== 'sprint') ['A', 'B'].forEach(S0 => { h += ti(P0 + S0, S0 + '. Titre', true) + ta(P0 + S0 + 'c', 'Contenu : idées, articles, arrêts datés, auteurs', 3, true); });
+      });
+    }
+    h += `<h3 style="margin-top:14px">Avant d'envoyer, vérifie</h3>${PLAN_GRID.map((g, i) => `<label class="chk"><input type="checkbox" data-agrid="${i}" ${A.grid[i] ? 'checked' : ''}><span class="small">${esc(g)}</span></label>`).join('')}
+      <button class="btn big wide" style="margin-top:12px" data-act="atsend">Envoyer à Claude</button><p id="aterr" class="small" style="color:var(--ko);margin:6px 0 0"></p>
+      <p class="tiny soft">Le bouton copie ta copie et arrête le chrono. Ton brouillon reste sur cet appareil, même si tu fermes l'appli.</p>`;
+    return h;
+  }
+  if (A && A.stage === 'sent') {
+    const x = A.bank ? B.find(y => y.s === A.suj) : null;
+    h += `<div class="card"><div class="small mut">Envoyée à ${new Date(A.sentAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${esc(AFMT[A.fmt].l)} · ${fmtMin(A.sec)}</div><div class="q" style="margin:6px 0 10px">« ${esc(A.suj)} »</div>
+      <p class="small" style="margin:0 0 10px">Colle le texte copié dans une conversation du projet L3 sur Claude${A.paper ? ', avec les photos de ta copie' : ''}. Claude finit sa correction par une ligne « RV-CORR … » : colle-la ci-dessous.</p>
+      <div class="row" style="gap:8px"><button class="btn ghost" data-act="atcopy">Copier à nouveau</button></div>
+      <details style="margin-top:8px"><summary class="small">Voir le texte copié</summary><textarea class="field" rows="8" readonly style="margin-top:6px">${esc(atPrompt(A))}</textarea></details></div>`;
+    if (x) h += `<details class="card tcard"><summary><b class="small">Tension attendue</b> <span class="small mut">à regarder après avoir écrit</span></summary><p class="small" style="margin:8px 0 0"><b>Tension :</b> ${esc(x.t)}</p><p class="small" style="margin:4px 0 0"><b>Problématique possible :</b> ${esc(x.pb)}</p><p class="tiny soft" style="margin:4px 0 0">${esc(x.src)} · ${x.chs.map(c => esc(chLabel(s, c).split(' · ')[0])).join(', ')}</p></details>`;
+    h += `<div class="card"><h3 style="margin-top:0">Coller la correction de Claude</h3><textarea id="atcorr" class="field" rows="4" placeholder="Colle toute la réponse de Claude, ou seulement sa dernière ligne : RV-CORR ${esc(s)} ${esc(A.fmt)} …"></textarea><p id="aterr" class="small" style="color:var(--ko);margin:6px 0 0"></p>
+      <button class="btn wide" style="margin-top:8px" data-act="atcorr">Enregistrer la note</button></div>
+      <button class="btn quiet" data-act="atnew">Nouveau sujet (tu colleras la correction plus tard depuis l'accueil)</button>`;
+    return h;
+  }
+  const f0 = atF();
+  h += `<div class="card"><h3 style="margin-top:0">Format</h3><div class="grid2">${Object.keys(AFMT).map(k => `<button class="item" data-act="atfmt" data-f="${k}" aria-pressed="${k === f0}"><b>${esc(AFMT[k].l)} · ${fmtMin(AFMT[k].m * 60)}</b><span class="small mut">${esc(AFMT[k].d)}</span></button>`).join('')}</div>`;
+  if (B.length) {
+    const chs = subj(s).chapters.filter(c => B.some(x => x.chs.includes(c.id)));
+    h += `<h3>Leçons à tirer <span class="small mut">(aucune choisie = toutes)</span></h3><div class="chips">${chs.map(c => `<button data-act="atles" data-ch="${esc(c.id)}" aria-pressed="${ATL.has(c.id)}">${esc(c.code || c.t)}</button>`).join('')}</div>
+      <button class="btn big wide" style="margin-top:12px" data-act="atdraw">Tirer un sujet et lancer le chrono</button>`;
+  }
+  h += `<label class="lab" for="atown" style="margin-top:12px">Ou ton propre sujet (TD, annales)</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="atown" class="field" placeholder="La vente, contrat consensuel ?"><button class="btn ghost" data-act="atown">Lancer</button></div></div>`;
+  const ns = P.notes.filter(n => n.kind === 'claude' && n.s === s).sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (ns.length) {
+    const tally = {}; ns.forEach(n => (n.prio || []).forEach(k => { tally[k] = (tally[k] || 0) + 1; }));
+    const tk = Object.keys(tally).sort((a, b) => tally[b] - tally[a]);
+    h += `<h2>Tes corrections</h2><div class="card">${ns.slice(0, 8).map(n => `<div class="row sb small" style="padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap;align-items:flex-start;gap:10px"><span>${esc(n.day ? n.day.slice(8, 10) + '/' + n.day.slice(5, 7) : '')} · ${esc(CFMTL[n.fmt] || '')}${n.suj ? ' · « ' + esc(n.suj) + ' »' : ''}${(n.prio || []).length ? `<br><span class="tiny soft">${n.prio.map(k => esc(PRIO[k])).join(' · ')}</span>` : ''}</span><b>${fr(n.note)}/20</b></div>`).join('')}
+      ${tk.length ? `<p class="small" style="margin:10px 0 0">Ce que je relève le plus : ${tk.slice(0, 3).map(k => `<b>${esc(PRIO[k])}</b> (${tally[k]})`).join(', ')}.</p>` : ''}</div>`;
+  }
+  h += `<button class="btn quiet" data-act="corrpaste">Coller une correction faite ailleurs</button>`;
+  return h;
+}
 function subjectView() {
   const s = SUBJ, sj = subj(s), t = T(), ctx = ctxNow(), ex = P.exams[s], xd = E.examDay(ex);
   const m = E.mastery(ctx, s, null, xd != null ? Math.max(t, xd) : t);
@@ -329,11 +465,12 @@ function subjectView() {
     h += `<p class="small mut" style="margin:6px 0 0">${cap(E.fmtDay(xd, { weekday: 'long', month: 'long' }))} · ${xd >= t ? (xd === t ? "aujourd'hui" : 'dans ' + pl(xd - t, 'jour')) : 'passé'} · ${FMTN[ex.format] || ex.format || ''}${ex.duree ? ' · ' + fmtMin(ex.duree * 60) : ''}${ex.debut && E.dayOf(ex.debut) > t ? ' · en pause jusqu\'au ' + E.fmtDay(E.dayOf(ex.debut), { weekday: undefined }) : ''}${+ex.minutes > 0 ? ' · ' + ex.minutes + ' min par jour' : ''}</p>`;
     const n10 = E.needed(ex, 10), n12 = E.needed(ex, 12);
     if (n10) h += `<p class="small" style="margin:8px 0 0">Note à obtenir pour 10 de moyenne : <b>${fr(n10.need)}</b> · pour 12 : <b>${fr(n12.need)}</b>${n10.hyp ? ' <span class="mut">(avec une hypothèse pour la note inconnue)</span>' : ''}</p>`;
-    const es = E.estimate(ctx, s); if (es && !es.none) h += `<p class="small" style="margin:6px 0 0">Estimation actuelle : <b>${fr(es.lo)} à ${fr(es.hi)}</b> <span class="mut">(détail dans Progrès)</span></p>`;
+    const es = E.estimate(ctx, s); if (es && !es.none) { const u1 = E.ueAvg(ex, es.lo), u2 = E.ueAvg(ex, es.hi); h += `<p class="small" style="margin:6px 0 0">Estimation actuelle : <b>${fr(es.lo)} à ${fr(es.hi)}</b>${u1 && u2 ? ` · moyenne de l'UE : <b>${fr(u1.avg)} à ${fr(u2.avg)}</b>` : ''} <span class="mut">(détail dans Progrès)</span></p>`; }
+    h += `<button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller une correction de Claude</button>`;
   } else h += `<p class="small mut" style="margin:6px 0 0">Pas de date d'examen : ajoute-la pour que le programme du jour en tienne compte.</p>`;
   h += `</div>`;
   h += `<div class="card"><div class="row sb small"><span>Notions vues</span><b>${m.seen} / ${m.tot}</b></div>${bar(m.tot ? m.seen / m.tot * 100 : 0)}<div class="row sb small" style="margin-top:8px"><span>Maîtrise prévue ${xd != null ? 'le jour de l\'examen' : 'aujourd\'hui'}</span><b>${pct(m.r)} %</b></div>${bar(m.r * 100, 'ok')}
-    <div class="grid2" style="margin-top:12px"><button class="btn" data-act="subjround">Réviser la matière</button><button class="btn ghost" data-act="subjwrite">Écrire des réponses</button></div>${(C.seed.tensions || {})[s] ? `<button class="btn ghost wide" style="margin-top:8px" data-act="tensions" data-s="${esc(s)}">Tensions de la matière</button>` : ''}</div>`;
+    <div class="grid2" style="margin-top:12px"><button class="btn" data-act="subjround">Réviser la matière</button><button class="btn ghost" data-act="subjwrite">Écrire des réponses</button></div>${(C.seed.tensions || {})[s] ? `<button class="btn ghost wide" style="margin-top:8px" data-act="tensions" data-s="${esc(s)}">Tensions de la matière</button>` : ''}${(P.exams[s] || {}).format === 'dissertation' ? `<button class="btn ghost wide" style="margin-top:8px" data-act="atelier" data-s="${esc(s)}">Atelier dissertation</button>` : ''}</div>`;
   const types = ['squelette', 'conditions', 'plan'].filter(k => itemsOf(s, i => i.type === k).length);
   const nB = itemsOf(s, i => i.type === 'examen').length;
   if (types.length || nB) {
@@ -449,7 +586,7 @@ function progressView() {
     if (ex && ex.date) {
       h += `<div class="row sb"><span class="small mut">${ex.label ? esc(ex.label) + ' · ' : ''}${xd >= t ? 'J-' + (xd - t) : 'passé'}</span>${(() => { const n = E.needed(ex, 10); return n ? `<span class="small">Pour 10 de moyenne : <b>${fr(n.need)}</b></span>` : ''; })()}</div>`;
       if (es && !es.none) {
-        h += `<div style="margin:8px 0 2px"><span class="small mut">Note estimée</span><div class="est">${fr(es.lo)} à ${fr(es.hi)}</div></div>${estSpark(s)}<details><summary>Comment c'est calculé</summary><div class="small" style="margin-top:6px">
+        h += `<div style="margin:8px 0 2px"><span class="small mut">Note estimée</span><div class="est">${fr(es.lo)} à ${fr(es.hi)}</div></div>${estSpark(s)}${(() => { const u1 = E.ueAvg(ex, es.lo), u2 = E.ueAvg(ex, es.hi); return u1 && u2 ? `<p class="small" style="margin:4px 0 6px">Moyenne de l'UE avec cette estimation : <b>${fr(u1.avg)} à ${fr(u2.avg)}</b>${u1.hyp ? ' <span class="mut">(avec une hypothèse pour la note inconnue)</span>' : ''}</p>` : ''; })()}<details><summary>Comment c'est calculé</summary><div class="small" style="margin-top:6px">
           <p>Ce chiffre est un repère, pas une prédiction validée. Il mélange :</p><ul style="padding-left:18px;margin:0 0 6px">
           <li>le fond : ${pct(es.M)} % de ton cours retenu à la date de l'examen (prévision de mémoire)${ex.format === 'qcm' ? '' : ', compté pour 40 %'} ;</li>
           ${ex.format === 'qcm' ? '' : `<li>la méthode : ${es.ps ? pct(es.ps.m) + ' % de réussite sur tes ' + pl(es.ps.n, 'derniers exercices', 'derniers exercices') + ' de production, compté pour 60 %' : 'aucun exercice de production fait : pas de calcul possible'} ;</li>`}
@@ -466,7 +603,7 @@ function progressView() {
     }
     if (ps) h += `<p class="small mut" style="margin:10px 0 0">Production : ${pct(ps.m)} % de réussite sur les ${pl(ps.n, 'derniers exercices', 'derniers exercices')}.</p>`;
     const ns = P.notes.filter(n => n.s === s);
-    h += `<h3 style="margin-top:14px">Notes</h3>${ns.length ? ns.map(n => `<div class="row sb small" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${esc(n.label)}${n.kind === 'blanc' ? ' <span class="chip acc">examen blanc</span>' : ''}</span><span><b>${fr(n.note)}/20</b> <button class="btn quiet" style="min-height:30px;padding:2px 8px" data-act="notedel" data-id="${esc(n.id)}" aria-label="Supprimer">✕</button></span></div>`).join('') : '<p class="small mut">Aucune note.</p>'}<button class="btn ghost" style="margin-top:8px" data-act="noteadd" data-s="${esc(s)}">Ajouter une note</button>`;
+    h += `<h3 style="margin-top:14px">Notes</h3>${ns.length ? ns.map(n => `<div class="row sb small" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${esc(n.label)}${n.kind === 'blanc' ? ' <span class="chip acc">examen blanc</span>' : ''}${n.kind === 'claude' ? ' <span class="chip">Claude</span>' + ((n.prio || []).length ? '<br><span class="tiny soft">' + n.prio.map(k => esc(PRIO[k] || k)).join(' · ') + '</span>' : '') : ''}</span><span><b>${fr(n.note)}/20</b> <button class="btn quiet" style="min-height:30px;padding:2px 8px" data-act="notedel" data-id="${esc(n.id)}" aria-label="Supprimer">✕</button></span></div>`).join('') : '<p class="small mut">Aucune note.</p>'}<button class="btn ghost" style="margin-top:8px" data-act="noteadd" data-s="${esc(s)}">Ajouter une note</button>`;
     h += `</div>`;
   });
   return h;
@@ -504,6 +641,8 @@ function sheetHtml() {
       <div><label class="lab" for="exme">Méthode à partir du</label><input id="exme" class="field" type="date" value="${esc(ex.methode || '')}"></div></div>
       ${c.length ? `<h3 style="margin-top:14px">Composition de la note</h3>${c.map((x, i) => `<div class="row" style="margin-top:6px"><span class="small" style="flex:1">${esc(x.l)} (${x.coef} %)</span>${x.cible ? '<span class="small mut">à calculer</span>' : `<input class="field" style="max-width:90px" inputmode="decimal" data-compo="${i}" value="${esc(x.note == null ? '' : x.note)}" placeholder="${x.hyp != null ? 'hyp. ' + x.hyp : '/20'}">`}</div>`).join('')}` : ''}
       <div class="row" style="margin-top:14px"><button class="btn" data-act="exsave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
+  } else if (SHEET.k === 'corrpaste') {
+    b = `<h3>Coller une correction de Claude</h3><p class="small mut">Colle toute la réponse de Claude, ou seulement sa dernière ligne (RV-CORR …). La note entre dans ta note estimée ; une copie entière ou un cas pratique entier compte comme un examen blanc.</p><textarea id="cpaste" class="field" rows="6" placeholder="RV-CORR cs plan 11 pb,titres « Le prix dans la vente »"></textarea><p id="cperr" class="small" style="color:var(--ko);margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn" data-act="corrsave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'noteadd') {
     b = `<h3>Ajouter une note · ${esc(subj(SHEET.s).nom)}</h3><label class="lab" for="nl">Intitulé</label><input id="nl" class="field" placeholder="Ex. : Examen blanc du 9 décembre"><div class="grid2"><div><label class="lab" for="nn">Note sur 20</label><input id="nn" class="field" inputmode="decimal"></div><div><label class="lab" for="nk">Type</label><select id="nk" class="field"><option value="reelle">Note réelle (même épreuve)</option><option value="reelle2">Note réelle (autre exercice)</option><option value="blanc">Examen blanc noté</option></select></div></div><div class="row" style="margin-top:14px"><button class="btn" data-act="notesave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'blankask') {
@@ -569,7 +708,7 @@ function startProd(s, type, n, ch) {
 /* ---------- Entraînement sans fin (jamais « plus de questions ») ----------
    Une seule matière. Ordre : erreurs, notions fragiles à la date d'examen, notions pas encore vues (dans l'ordre du cours), puis le reste.
    Les questions des derniers rounds passent en dernier ; une notion déjà vue aujourd'hui revient dans un autre format. */
-let RECENT = [], LASTPRAC = null; const BONUSW = new Set();
+let RECENT = [], LASTPRAC = null, ATL = new Set(); const BONUSW = new Set();
 /* ---------- Blocs : une seule majeure pendant 1 h 30 ou 2 h, puis l'autre ---------- */
 const blocMin = () => +P.settings.bloc || 0;
 const secOn = s => ((E.dayStats(P, T()).s || {})[s] || {}).sec || 0;
@@ -936,7 +1075,8 @@ function gradePlan(en) {
   answerProd(en, 0.5 * cov + 0.5 * grid, { notions: cov, grille: grid }, Object.assign({}, st.v));
 }
 function claudeUrl(text) { return 'https://claude.ai/new?q=' + encodeURIComponent(String(text).slice(0, 5500)); }
-function claudePrompt(en) {
+function claudePrompt(en) { const p = claudePrompt0(en); return en.f === 'plan' ? p + codeLine(en.it.s, 'plan', en.it.sujet) : en.f === 'squelette' ? p + codeLine(en.it.s, 'partiel', '') : p; }
+function claudePrompt0(en) {
   const it = en.it, st = en.st, sn = subj(it.s).nom;
   if (en.f === 'ecrit') return `Corrige ma réponse de cours (${sn}, ${chLabel(it.s, it.ch)}).\n\nQuestion : ${it.q}\n\nMa réponse : ${st.typed || "(je n'ai pas su répondre)"}\n\nRéponse de référence : ${it.a}. ${it.e}\n\nConsigne : corrige uniquement le fond. Dis d'abord si ma réponse est juste, incomplète ou fausse. Trois priorités au maximum. Termine par la règle à retenir en une phrase. Langage simple, sans métaphore.`;
   if (en.f === 'squelette') return `Corrige le squelette de mon raisonnement de cas pratique (${sn}).\n\nFaits : ${it.faits}\nQuestion : ${it.q}\n\nMa réponse :\n${it.fields.map(f => `- ${FIELDN[f.k]} : ${st.v[f.k] || '(vide)'}`).join('\n')}\n\nCorrigé de la fiche :\n${it.fields.map(f => `- ${FIELDN[f.k]} : ${f.a}`).join('\n')}\n\nConsigne : dis pour chaque étape si c'est juste, incomplet ou faux, puis trois priorités au maximum. Vérifie que je n'oublie aucune condition ni l'exception. Langage simple.`;
@@ -978,10 +1118,12 @@ function onTick() {
   let s = null, on = false;
   if (VIEW === 'run' && R && !R.ended && !SHEET) { on = Date.now() - lastAct < 180000; s = R.s || (R.cur && R.cur.it && R.cur.it.s) || null; }
   else if (VIEW === 'blank' && BL && !BL.paused && !BL.stage) { on = true; s = BL.s; }
-  else if (VIEW !== 'run' && VIEW !== 'blank') return stopTick();
+  else if (VIEW === 'atelier' && P.atelier && P.atelier.stage === 'write' && P.atelier.run && !SHEET) { on = true; s = P.atelier.s; }
+  else if (VIEW !== 'run' && VIEW !== 'blank' && VIEW !== 'atelier') return stopTick();
   if (on) {
     addSec(1, s);
     if (VIEW === 'run') { R.sec++; if (R.limit && R.sec >= R.limit) return endRun(false, true); }
+    else if (VIEW === 'atelier') { P.atelier.tick = (P.atelier.tick || 0) + 1; }
     else { BL.sec++; BL.u = Date.now(); const it = C.byId[BL.item]; if (it && BL.sec >= it.duree * 60 + 1800) { BL.paused = true; toast('Temps largement dépassé : chrono en pause.'); paintBlank(); } }
     if (BL && VIEW === 'blank' && BL.sec % 60 === 0) paintBlank();
     if (Date.now() - P.upd > 15000) saveP();
@@ -989,6 +1131,7 @@ function onTick() {
   const c = document.getElementById('clk');
   if (c) { if (VIEW === 'run' && R) { c.textContent = clockTxt(); c.classList.toggle('warn2', clockWarn()); } else if (VIEW === 'blank' && BL) { const it = C.byId[BL.item]; c.textContent = fmtClock(it.duree * 60 - BL.sec); } }
   const d = document.getElementById('tday'); if (d) d.textContent = "Aujourd'hui " + fmtMin(todaySec());
+  const ac = document.getElementById('atclock'); if (ac && P.atelier) { ac.textContent = atClockTxt(P.atelier); ac.classList.toggle('warn2', atEl(P.atelier) > AFMT[P.atelier.fmt].m * 60000); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && P) saveNow(); });
 window.addEventListener('pagehide', () => { if (P) saveNow(); });
@@ -1237,6 +1380,29 @@ APP.addEventListener('click', async ev => {
     case 'blocswitch': blocSwitch(); return render();
     case 'tensions': SUBJ = t.dataset.s; VIEW = 'tensions'; TAB = 'subjects'; window.scrollTo(0, 0); return render();
     case 'tensround': return startTensions(t.dataset.s, t.dataset.ch || null);
+    case 'atelier': SUBJ = t.dataset.s || SUBJ || 'cs'; VIEW = 'atelier'; TAB = 'subjects'; window.scrollTo(0, 0); render(); return startTick();
+    case 'atfmt': P.settings.atfmt = t.dataset.f; saveP(); return render();
+    case 'atles': { const c = t.dataset.ch; ATL.has(c) ? ATL.delete(c) : ATL.add(c); return render(); }
+    case 'atdraw': return atDraw(SUBJ || 'cs');
+    case 'atown': { const v = ((document.getElementById('atown') || {}).value || '').trim(); if (!v) return toast("Tape d'abord ton sujet."); return atStart(SUBJ || 'cs', v, null); }
+    case 'atpause': { const A = P.atelier; if (!A) return; if (A.run) { A.acc += Date.now() - A.t0; A.run = false; } else { A.t0 = Date.now(); A.run = true; startTick(); } A.u = Date.now(); saveP(); return render(); }
+    case 'atpaper': { const A = P.atelier; if (!A) return; A.paper = t.dataset.v === '1'; saveP(); return render(); }
+    case 'atdrop': if (P.atelier) P.atelier.dropAsk = true; return render();
+    case 'atdropno': if (P.atelier) P.atelier.dropAsk = false; return render();
+    case 'atdropok': if (P.atelier) P.atelier.stage = 'done'; saveP(); return render();
+    case 'atsend': return atSend();
+    case 'atcopy': if (P.atelier) await copyText(atPrompt(P.atelier), 'Copié : colle-le dans une conversation du projet L3.'); return;
+    case 'atnew': if (P.atelier) P.atelier.stage = 'done'; saveP(); return render();
+    case 'atcorr': { const A = P.atelier, r = parseCorr((document.getElementById('atcorr') || {}).value), ok = r.filter(x => !x.err), er = document.getElementById('aterr');
+      if (!r.length) { if (er) er.textContent = 'Aucune ligne RV-CORR trouvée : copie bien la fin de la correction de Claude.'; return; }
+      if (!ok.length) { if (er) er.textContent = 'Ligne illisible : ' + r[0].raw; return; }
+      const c = ok.find(x => A && x.s === A.s) || ok[0]; if (A && !c.suj) c.suj = A.suj;
+      const res = saveCorr(c, A ? A.id : null); if (A) { A.stage = 'done'; A.noteId = res.n.id; } saveP(); render(); return toast(corrToast(res)); }
+    case 'corrpaste': SHEET = { k: 'corrpaste' }; return render();
+    case 'corrsave': { const r = parseCorr((document.getElementById('cpaste') || {}).value), ok = r.filter(x => !x.err), er = document.getElementById('cperr');
+      if (!r.length) { if (er) er.textContent = 'Aucune ligne RV-CORR trouvée : copie bien la fin de la correction de Claude.'; return; }
+      if (!ok.length) { if (er) er.textContent = 'Ligne illisible : ' + r[0].raw; return; }
+      const res = ok.map(c => saveCorr(c, null)); SHEET = null; render(); return toast(res.length > 1 ? res.filter(x => !x.dup).length + ' corrections enregistrées.' : corrToast(res[0])); }
     case 'quit': SHEET = { k: 'quit', at: SHEET && SHEET.at || Date.now() }; return paintRun();
     case 'pause': SHEET = { k: 'pause', at: Date.now() }; return paintRun();
     case 'prev': if (!R || !R.hist.length) return; SHEET = { k: 'prev', i: R.hist.length - 1, at: Date.now() }; return paintRun();
@@ -1276,6 +1442,8 @@ APP.addEventListener('change', async ev => {
 });
 APP.addEventListener('input', ev => {
   const t = ev.target; lastAct = Date.now();
+  if (t.dataset.afld && P.atelier) { P.atelier.v[t.dataset.afld] = t.value; P.atelier.u = Date.now(); const er = document.getElementById('aterr'); if (er) er.textContent = ''; return saveP(); }
+  if (t.dataset.agrid != null && P.atelier) { P.atelier.grid[+t.dataset.agrid] = t.checked; return saveP(); }
   if (!R || !R.cur) return;
   if (t.id === 'ans') R.cur.st.draft = t.value;
   if (t.dataset.fld) R.cur.st.v[t.dataset.fld] = t.value;
