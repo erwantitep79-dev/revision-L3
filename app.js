@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '2.2 (7 déc. 2026)';
+const VERSION = '2.3 (7 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -79,6 +79,15 @@ function addSec(n, s) {
   if (s) { const d = day(), x = d.s[s] || (d.s[s] = { q: 0, ok: 0, sec: 0 }); x.sec = (x.sec || 0) + n; }
 }
 const todaySec = () => E.timeByDay(P)[KEY()] || 0;
+/* Win streak : bonnes réponses d'affilée, toutes questions confondues, gardée d'un round et d'un jour à l'autre. Une réponse fausse l'éteint, une réponse incomplète ne change rien. */
+const winN = () => (P.win && P.win.n) || 0;
+function flame(sz, cls) { return `<svg class="flame ${cls || ''}" width="${sz}" height="${sz}" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 C36 18 52 24 52 42 C52 54 43 60 32 60 C21 60 12 54 12 42 C12 32 18 28 22 20 C24 28 28 30 30 28 C32 22 30 14 32 4 Z" fill="#D85A30"/><path d="M32 32 C35 38 42 41 42 48 C42 54 37 57 32 57 C27 57 22 54 22 48 C22 41 29 38 32 32 Z" fill="#FAC775"/></svg>`; }
+function winHit(g) {
+  const w = P.win || (P.win = { n: 0, best: 0, u: 0 });
+  if (g === 3) { w.n++; if (w.n > (w.best || 0)) w.best = w.n; w.u = Date.now(); }
+  else if (g === 1 && w.n) { w.n = 0; w.u = Date.now(); }
+}
+function winChip(n) { return `<span class="chip win ${n ? '' : 'out'}" title="Win streak : bonnes réponses d'affilée">${flame(14)} Win streak ${n}</span>`; }
 function streak() { const tb = E.timeByDay(P); let t = T(), n = 0; const ok = d => (tb[E.keyOf(d)] || 0) >= 600; if (!ok(t)) t--; while (ok(t)) { n++; t--; } return n; }
 /* Vitesse estimée : 50 % plus rapide que la mesure brute (demande du 7 déc. 2026) */
 const PACE_FACTOR = 1.5;
@@ -257,7 +266,7 @@ function nextLabel(nx) {
 function todayView() {
   const t = T(), ctx = ctxNow(), g = goal(), ds = E.dayStats(P, t), sec = todaySec(), cb = currentBloc(), na = E.nextActivity(cb ? Object.assign(ctxNow(), { only: cb.s }) : ctx, size());
   const acts = E.activeSubjects(ctx);
-  let h = `<div class="top"><div><h1>${esc(name())}</h1><div class="sub">${cap(E.fmtDay(t, { weekday: 'long', month: 'long' }))}</div></div><span class="chip">${pl(streak(), 'jour')} de suite</span></div>`;
+  let h = `<div class="top"><div><h1>${esc(name())}</h1><div class="sub">${cap(E.fmtDay(t, { weekday: 'long', month: 'long' }))}</div></div><div class="chips"><span class="chip">${pl(streak(), 'jour')} de suite</span>${winN() || (P.win && P.win.best) ? winChip(winN()) : ''}</div></div>`;
   const ups = acts.filter(a => a.xd != null && a.xd >= t && !a.paused).sort((a, b) => a.xd - b.xd);
   if (ups.length) h += `<div class="row" style="margin-bottom:12px">${ups.map(a => `<span class="chip ${a.xd - t <= 3 ? 'ko' : a.xd - t <= 7 ? 'mid' : ''}">${esc(court(a.s))} · ${a.xd === t ? "aujourd'hui" : 'J-' + (a.xd - t)}</span>`).join('')}</div>`;
   const bt = (P.sched || []).filter(x => E.dayOf(x.day) === t && C.byId[x.item] && !P.blanks.some(b => b.item === x.item && b.done && E.dayOf(b.day) === t));
@@ -666,7 +675,7 @@ function progressView() {
   let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
   const days = [...Array(14)].map((_, i) => t - 13 + i), mx = Math.max(1800, ...days.map(d => tb[E.keyOf(d)] || 0));
   h += `<div class="chart" aria-label="Temps travaillé sur 14 jours">${days.map(d => `<i class="${d === t ? 't' : ''}" style="height:${Math.round((tb[E.keyOf(d)] || 0) / mx * 100)}%" title="${E.fmtDay(d)} : ${fmtMin(tb[E.keyOf(d)] || 0)}"></i>`).join('')}</div><div class="chartl">${days.map(d => `<span>${new Date(d * 864e5).getUTCDate()}</span>`).join('')}</div>
-    ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (10 min au moins par jour) · record de série en round : ${Object.keys(P.rec.best).map(k => k + ' q. → ' + P.rec.best[k]).join(', ') || '—'} · rounds parfaits : ${P.rec.perfect || 0}</p></div>`;
+    ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (10 min au moins par jour) · Win streak : ${winN()} (record ${(P.win && P.win.best) || 0}) · record de série en round : ${Object.keys(P.rec.best).map(k => k + ' q. → ' + P.rec.best[k]).join(', ') || '—'} · rounds parfaits : ${P.rec.perfect || 0}</p></div>`;
   subjectsSorted().filter(sj => !isArch(sj.id)).forEach(sj => {
     const s = sj.id, ex = P.exams[s], xd = E.examDay(ex); if (!itemsOf(s).length) return;
     const dd = xd != null ? Math.max(t, xd) : t, m = E.mastery(ctx, s, null, dd), es = E.estimate(ctx, s), ps = E.prodScore(P, s), st = E.stepStats(P, s);
@@ -780,7 +789,7 @@ function fmtVar(it, forced) {
   LASTF[it.id] = f; return f;
 }
 const entry = (it, forced) => { const e = { it, f: fmtVar(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
-function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [], blocN: (P.bloc && P.bloc.day === KEY()) ? P.bloc.n : 0 }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
+function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, w0: winN(), pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [], blocN: (P.bloc && P.bloc.day === KEY()) ? P.bloc.n : 0 }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
 function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); startTick(); paintRun(); }
 function nextEntry() {
   const k = R.re.findIndex(x => x.at <= R.pos);
@@ -971,7 +980,7 @@ function answer(g) {
   if (!en.re) {
     let gg = g; if (g === 3 && (en.f === 'qcm' || en.f === 'classe') && !(P.cards[it.id] && P.cards[it.id].n)) gg = 2;
     P.cards[it.id] = E.review(P.cards[it.id], gg, t, E.RET);
-    R.n++; if (g === 3) { R.ok++; R.streak++; R.best = Math.max(R.best, R.streak); } else R.streak = 0;
+    R.n++; if (g === 3) { R.ok++; R.streak++; R.best = Math.max(R.best, R.streak); } else R.streak = 0; winHit(g);
     dayAdd(it.s, g === 3);
   }
   R.pos++;
@@ -988,7 +997,7 @@ function answerProd(en, score, parts, txt) {
   P.cards[it.id] = E.review(P.cards[it.id], g, t, E.RET);
   P.prod.push({ id: uid('p'), item: it.id, type: it.type, s: it.s, at: Date.now(), day: KEY(), sec: Math.round((Date.now() - (en.t0 || Date.now())) / 1000), score: Math.round(score * 100) / 100, parts, txt, u: Date.now() });
   const d = day(); d.prod = d.prod || {}; d.prod[it.s + ':' + it.type] = (d.prod[it.s + ':' + it.type] || 0) + 1;
-  R.n++; if (g === 3) { R.ok++; R.streak++; R.best = Math.max(R.best, R.streak); } else R.streak = 0;
+  R.n++; if (g === 3) { R.ok++; R.streak++; R.best = Math.max(R.best, R.streak); } else R.streak = 0; winHit(g);
   R.log.push({ id: it.id, g, f: it.type, score });
   saveP(); paintRun();
 }
@@ -1020,7 +1029,7 @@ function endRun(quit, timeout) {
   if (!quit && R.n >= R.N && R.N >= 10 && memKinds[R.kind] && !R.test) { const z = String(R.N); P.rec.best[z] = Math.max(P.rec.best[z] || 0, R.best); if (R.ok === R.N) P.rec.perfect = (P.rec.perfect || 0) + 1; }
   if (R.test) { const k = 'test:' + R.s + ':' + R.ch; P.rec.best[k] = Math.max(P.rec.best[k] || 0, R.ok); }
   if (R.kind === 'learn') P.lastLearn = { day: t, s: R.s };
-  LASTEND = { blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s };
+  LASTEND = { w0: R.w0 || 0, blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s };
   snapEst(); saveNow(); R = null; VIEW = quit ? 'today' : 'end'; if (quit) TAB = 'today'; render(); syncSoon();
 }
 function endView() {
@@ -1029,7 +1038,7 @@ function endView() {
   const prod = L.log.filter(x => x.score != null);
   let h = `<div class="top"><h1>${L.timeout ? 'Temps écoulé' : 'Bilan du round'}</h1></div><div class="card"><p class="small mut" style="margin:0 0 8px">${esc(L.label)}</p><div class="kpis">`;
   if (prod.length) h += `<div class="kpi"><b>${pct(prod.reduce((a, x) => a + x.score, 0) / prod.length)} %</b><span>réussite moyenne</span></div><div class="kpi"><b>${prod.length}</b><span>${prod.length > 1 ? 'exercices' : 'exercice'}</span></div>`;
-  else h += `<div class="kpi"><b>${L.ok}/${L.n}</b><span>justes du premier coup</span></div><div class="kpi"><b>${L.best}</b><span>meilleure série</span></div>`;
+  else h += `<div class="kpi"><b>${L.ok}/${L.n}</b><span>justes du premier coup</span></div><div class="kpi"><b>${winN()}</b><span>win streak${(P.win && P.win.best) ? ' · record ' + P.win.best : ''}</span></div>`;
   const tq = L.log.filter(x => x.sec != null && x.f !== 'core'); if (tq.length && !prod.length) h += `<div class="kpi"><b>${Math.round(tq.reduce((a, x) => a + x.sec, 0) / tq.length)} s</b><span>par question</span></div>`;
   h += `<div class="kpi"><b>${fmtMin(L.sec)}</b><span>durée</span></div></div>`;
   if (L.test) h += `<p class="small" style="margin:10px 0 0">${L.ok >= 16 ? 'Réussi : 16 bonnes réponses au moins.' : 'Il en fallait 16 : recommence plus tard.'}</p>`;
@@ -1048,11 +1057,12 @@ function prodLeft() { const en = R && R.cur; if (!en || en.done || !en.it || !E.
 function clockTxt() { if (!R) return ''; if (R.limit) return fmtClock(R.limit - R.sec); const l = prodLeft(); if (l != null) return l >= 0 ? fmtClock(l) : '+' + fmtClock(-l); return fmtClock(R.sec); }
 function clockWarn() { if (!R) return false; if (R.limit) return R.limit - R.sec < 60; const l = prodLeft(); return l != null && l < 60; }
 function paintRun(mode) {
+  { const wn = winN(); R.wpop = R.wpaint != null && wn > R.wpaint; R.wpaint = wn; }
   if (!R) return render();
   const en = R.cur; if (!en) return endRun();
   if (en.f !== 'core' && !en.t0) en.t0 = Date.now();
   const num = Math.min(R.n + (en.done || en.f === 'core' ? 0 : 1), R.N) || 1;
-  APP.innerHTML = `<div class="run ${P.settings.onehand ? 'one' : ''}"><div class="rhead"><div class="l1"><button class="btn quiet" data-act="quit" aria-label="Quitter le round">✕</button><span class="cnt">${en.f === 'core' ? 'Noyau' : num + '/' + R.N}${en.re ? ' · reprise' : ''}</span><span class="clk ${clockWarn() ? 'warn2' : ''}" id="clk">${clockTxt()}</span></div><div class="l2"><span>${esc(R.label)}</span><span id="tday">Aujourd'hui ${fmtMin(todaySec())}</span><span>Série ${R.streak}</span></div><div class="l3"><button class="btn quiet" data-act="pause">Pause <kbd>P</kbd></button>${R.hist.length ? '<button class="btn quiet" data-act="prev">← Question précédente</button>' : ''}</div></div><div class="rbody">${SHEET && SHEET.k === 'pause' ? '<p class="small mut" style="margin-top:24px">Round en pause. La question est masquée.</p>' : entryHtml(en)}</div></div><div class="rfoot"><div class="in">${footHtml(en)}</div></div>${sheetHtml()}`;
+  APP.innerHTML = `<div class="run ${P.settings.onehand ? 'one' : ''}"><div class="rhead"><div class="l1"><button class="btn quiet" data-act="quit" aria-label="Quitter le round">✕</button><span class="cnt">${en.f === 'core' ? 'Noyau' : num + '/' + R.N}${en.re ? ' · reprise' : ''}</span><span class="clk ${clockWarn() ? 'warn2' : ''}" id="clk">${clockTxt()}</span></div><div class="l2"><span class="lbl">${esc(R.label)}</span><span class="win ${winN() ? '' : 'out'} ${R.wpop ? 'pop' : ''}" title="Win streak">${flame(18)} Win streak ${winN()}</span></div><div class="l3"><button class="btn quiet" data-act="pause">Pause <kbd>P</kbd></button>${R.hist.length ? '<button class="btn quiet" data-act="prev">← Question précédente</button>' : ''}<span id="tday" class="tday">Aujourd'hui ${fmtMin(todaySec())}</span></div></div><div class="rbody">${SHEET && SHEET.k === 'pause' ? '<p class="small mut" style="margin-top:24px">Round en pause. La question est masquée.</p>' : entryHtml(en)}</div></div><div class="rfoot"><div class="in">${footHtml(en)}</div></div>${sheetHtml()}`;
   if (mode === 'top') window.scrollTo(0, 0);
   if (!en.done && fine()) { const f = APP.querySelector('.rbody textarea, .rbody input.field'); if (f) f.focus({ preventScroll: true }); }
 }
@@ -1618,7 +1628,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && VIEW !== 'run' && VIEW !== 'blank') { reloaded = true; if (P) saveNow(); location.reload(); } });
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
-window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack };
+window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN };
 boot();
 async function dailyBackup() { try { const b = (await IDB.get('kv', 'backups')) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, 'backups'); } } catch (e) {} }
 setTimeout(dailyBackup, 6000);

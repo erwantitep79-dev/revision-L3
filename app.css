@@ -149,3 +149,13 @@ kbd{font-family:inherit;font-size:12px;border:1px solid var(--line2);border-radi
 /* V1.9 : liens vers l'atelier dans Claude */
 a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 a.item{text-decoration:none;color:inherit}
+
+.chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:58%}
+.win{display:inline-flex;align-items:center;gap:4px}
+.win .flame{flex:none}.win.out .flame{filter:grayscale(1);opacity:.45}
+.chip.win{color:var(--ink);border-color:#EF9F27}
+.rhead .l2 .win{color:var(--ink);font-weight:600}
+.win.pop .flame{animation:winpop .5s ease-out}
+@keyframes winpop{0%{transform:scale(1)}40%{transform:scale(1.45) rotate(-8deg)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.win.pop .flame{animation:none}}
+.rhead .l2{align-items:center;gap:10px}.rhead .l2 .lbl{min-width:0}.win{white-space:nowrap}.rhead .l3{align-items:center}.rhead .tday{margin-left:auto;font-size:12px;color:var(--soft);white-space:nowrap}
