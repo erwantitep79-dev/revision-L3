@@ -157,6 +157,11 @@ function applySeeds() {
   if (P.settings.budget == null) P.settings.budget = 120;
   if (P.settings.bloc == null) P.settings.bloc = 120;
   P.mig = P.mig || {}; if (!P.mig.bloc120) { P.mig.bloc120 = 1; if (+P.settings.bloc === 90) P.settings.bloc = 120; }
+  /* 7 déc. 2026 : PLATINI avait changé de matière à 75 min dans le bloc de contrats spéciaux. On remet ce bloc (le temps déjà fait est gardé) et on garde l'autre pour y revenir. */
+  if (!P.mig.blocCs7 && P.bloc && P.bloc.day === KEY() && P.bloc.s !== 'cs' && itemsOf('cs').length) {
+    P.mig.blocCs7 = 1; const m = (+P.settings.bloc || 0) * 60, done = secOn('cs');
+    if (m && done < m) { const cur = Object.assign({}, P.bloc); delete cur.back; P.bloc = { day: KEY(), s: 'cs', t0: 0, n: cur.prev === 'cs' ? Math.max(1, cur.n - 1) : 1, back: secOn(cur.s) - cur.t0 >= 300 ? cur : undefined }; }
+  }
   saveNow();
 }
 
@@ -262,7 +267,7 @@ function todayView() {
     <div class="row sb small" style="margin-top:10px"><span>Questions de mémoire</span><b>${qDone} / ${g.q}</b></div>${bar(g.q ? qDone / g.q * 100 : 100, qDone >= g.q ? 'ok' : '')}
     ${Object.keys(g.prod).map(k => `<div class="row sb small" style="margin-top:8px"><span>${PRODN[k]}</span><b>${prodDone(k)} / ${g.prod[k]}</b></div>${bar(prodDone(k) / g.prod[k] * 100, prodDone(k) >= g.prod[k] ? 'ok' : '')}`).join('')}
     <p class="small mut" style="margin:10px 0 12px">${remSec > 30 ? `Reste environ ${fmtMin(remSec)} au rythme actuel.` : 'Objectif du jour atteint. Le round bonus vise ton chapitre le plus fragile.'}${P.settings.budget && remSec > 0 && sec + remSec > P.settings.budget * 60 ? ` <b>Au-dessus de ton temps visé (${P.settings.budget} min).</b>` : ''}</p>
-    ${cb ? `<div class="bloc"><div class="row sb small"><span><b>Bloc ${cb.n} · ${esc(court(cb.s))}</b></span><span>${fmtMin(cb.el)} / ${fmtMin(cb.m * 60)}</span></div>${bar(Math.min(100, cb.el / (cb.m * 60) * 100), cb.el >= cb.m * 60 ? 'ok' : '')}<div class="row sb" style="margin-top:6px"><span class="tiny soft">Ensuite : ${esc(court(cb.next))}${cb.prev ? ' · pause de 10 min entre deux blocs' : ''}</span><button class="btn quiet" data-act="blocswitch">Changer de matière</button></div></div>` : ''}
+    ${cb ? `<div class="bloc"><div class="row sb small"><span><b>Bloc ${cb.n} · ${esc(court(cb.s))}</b></span><span>${fmtMin(cb.el)} / ${fmtMin(cb.m * 60)}</span></div>${bar(Math.min(100, cb.el / (cb.m * 60) * 100), cb.el >= cb.m * 60 ? 'ok' : '')}<div class="row sb" style="margin-top:6px"><span class="tiny soft">Ensuite : ${esc(court(cb.next))}${cb.prev ? ' · pause de 10 min entre deux blocs' : ''}</span><button class="btn quiet" data-act="blocswitch">Changer de matière</button></div>${cb.back ? `<div class="row sb" style="margin-top:6px"><span class="tiny soft">Bloc laissé : ${esc(court(cb.back.s))}, ${fmtMin(cb.back.el)} faites</span><button class="btn quiet" data-act="blocback">Revenir à ${esc(court(cb.back.s))}</button></div>` : ''}</div>` : ''}
     ${lateTxt}<button class="btn big wide" data-act="next" id="primary">${esc(nextLabel(na.next))}</button>
     <button class="btn ghost wide" style="margin-top:8px" data-act="quick">Mode 5 minutes</button>
     <div class="row sb" style="margin-top:10px"><div class="seg" role="group" aria-label="Taille des rounds">${SIZES.map(z => `<button data-act="size" data-z="${z}" class="${z === size() ? 'on' : ''}" aria-pressed="${z === size()}">${z}</button>`).join('')}</div><span class="small mut">questions par round</span></div></div>`;
@@ -821,12 +826,21 @@ function currentBloc(peek) {
     const s1 = subs[(subs.indexOf(b.s) + 1) % subs.length];
     b = P.bloc = { day: k, s: s1, t0: secOn(s1), n: b.n + 1, prev: b.s }; saveP();
   }
-  return { s: b.s, el: Math.max(0, secOn(b.s) - b.t0), m, n: b.n, prev: b.prev || null, next: subs[(subs.indexOf(b.s) + 1) % subs.length] };
+  const back = b.back && subs.includes(b.back.s) && b.back.s !== b.s && secOn(b.back.s) - b.back.t0 < m * 60 ? { s: b.back.s, el: Math.max(0, secOn(b.back.s) - b.back.t0), n: b.back.n } : null;
+  return { s: b.s, el: Math.max(0, secOn(b.s) - b.t0), m, n: b.n, prev: b.prev || null, back, next: subs[(subs.indexOf(b.s) + 1) % subs.length] };
 }
 function blocSwitch() {
   const cb = currentBloc(); if (!cb) return;
-  P.bloc = { day: KEY(), s: cb.next, t0: secOn(cb.next), n: cb.el < 300 ? cb.n : cb.n + 1, prev: cb.el < 300 ? cb.prev : cb.s }; saveP();
+  const old = Object.assign({}, P.bloc); delete old.back;
+  P.bloc = { day: KEY(), s: cb.next, t0: secOn(cb.next), n: cb.el < 300 ? cb.n : cb.n + 1, prev: cb.el < 300 ? cb.prev : cb.s, back: cb.el >= 300 && cb.el < cb.m * 60 ? old : undefined }; saveP();
   toast('Bloc suivant : ' + court(cb.next) + '.');
+}
+/* Revenir au bloc quitté sans l'avoir fini : son temps est gardé ; le bloc qu'on quitte reste disponible s'il a plus de 5 min */
+function blocBack() {
+  const cb = currentBloc(); if (!cb || !cb.back) return;
+  const old = Object.assign({}, P.bloc), prevB = P.bloc.back; delete old.back;
+  P.bloc = { day: KEY(), s: prevB.s, t0: prevB.t0, n: prevB.n, prev: prevB.prev, back: cb.el >= 300 && cb.el < cb.m * 60 ? old : undefined }; saveP();
+  toast('Retour au bloc : ' + court(prevB.s) + '.');
 }
 const ctxBloc = () => { const cb = currentBloc(); return cb ? Object.assign(ctxNow(), { only: cb.s }) : ctxNow(); };
 function practicePick(s, ch, n, excl, filt) {
@@ -1467,6 +1481,7 @@ APP.addEventListener('click', async ev => {
     /* séance */
     case 'quick': return startQuick();
     case 'blocswitch': blocSwitch(); return render();
+    case 'blocback': blocBack(); return render();
     case 'tensions': SUBJ = t.dataset.s; VIEW = 'tensions'; TAB = 'subjects'; window.scrollTo(0, 0); return render();
     case 'tensround': return startTensions(t.dataset.s, t.dataset.ch || null);
     case 'atelier': SUBJ = t.dataset.s || SUBJ || 'cs'; VIEW = 'atelier'; TAB = 'subjects'; window.scrollTo(0, 0); render(); return startTick();
@@ -1585,7 +1600,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && VIEW !== 'run' && VIEW !== 'blank') { reloaded = true; if (P) saveNow(); location.reload(); } });
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
-window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch };
+window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack };
 boot();
 async function dailyBackup() { try { const b = (await IDB.get('kv', 'backups')) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, 'backups'); } } catch (e) {} }
 setTimeout(dailyBackup, 6000);
