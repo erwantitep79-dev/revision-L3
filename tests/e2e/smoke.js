@@ -65,10 +65,12 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   check(/Objectif de questions par jour/.test(await text()), 'fenêtre « Objectif de questions par jour »');
   await page.fill('#qgv', '3'); await click('[data-act=qgoalsave]');
   const tq = await text();
-  check(new RegExp(`${ds.q} / 3`).test(tq) && /Journée validée/.test(tq), `objectif 3 : compteur au-delà (${ds.q} / 3) et journée validée`);
-  check(/1 jour de suite/.test(tq), 'série : la journée validée compte');
+  check(new RegExp(`Objectif de questions atteint \\(${ds.q} / 3\\)`).test(tq) && /il reste 1 squelette de cas pratique et 1 exercice de conditions/.test(tq), `objectif 3 atteint (${ds.q} / 3) : la journée attend encore les exercices de méthode`);
+  check(/0 jour de suite/.test(tq), 'série : pas validée sans les exercices de méthode');
   const meth0 = await page.evaluate(() => { const ex = window.__rv.P.exams.tst, m = ex.methode; ex.methode = '2099-01-01'; return m || null; });
   await click('[data-tab=progress]'); await click('[data-tab=today]');
+  const tq2 = await text();
+  check(new RegExp(`Journée validée \\(${ds.q} / 3\\)`).test(tq2) && /1 jour de suite/.test(tq2), 'rien de prévu en méthode : journée validée, la série compte');
   const lab = await page.textContent('#primary');
   check(/^Encore · 15 questions/.test(lab.trim()), `programme fait : le bouton propose encore des questions (« ${lab.trim()} »)`);
   for (let k = 0; k < 3; k++) {
@@ -80,6 +82,8 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   await page.evaluate(m => { const ex = window.__rv.P.exams.tst; if (m) ex.methode = m; else delete ex.methode; }, meth0);
   await click('[data-tab=settings]');
   check((await page.inputValue('#sqg')) === '3', 'Réglages : l\'objectif choisi apparaît');
+  const stx = await text();
+  check(/1 point de qualité à revoir/.test(stx), 'Réglages : rapport qualité du contenu intégré (exception manquante)');
   await click('[data-tab=today]'); await click('[data-act=qgoal]'); await click('[data-act=qgoalset][data-v="0"]');
   check(!/ton objectif/.test(await text()) && await page.evaluate(() => !window.__rv.P.settings.qgoal), 'retour à l\'objectif automatique');
 

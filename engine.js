@@ -301,6 +301,23 @@ const PROD_QUOTA = { cas: { squelette: 3, conditions: 4 }, dissertation: { plan:
 E.PROD_QUOTA = PROD_QUOTA;
 const PROD_SEC = { squelette: 330, conditions: 120, plan: 780 };
 E.PROD_SEC = PROD_SEC;
+/* Exercices de méthode prévus pour une matière le jour t : de la date « méthode » (9 jours avant l'examen par défaut)
+   à la veille de l'examen ; quotas selon le format de l'épreuve, plafonnés au nombre d'exercices disponibles (count(type)) */
+const prodQuota = (a, t, count) => {
+  const prod = {}, xd = a.xd, meth = E.dayOr(a.ex && a.ex.methode, xd != null ? xd - 9 : null);
+  if (!a.paused && !a.past && xd != null && meth != null && t >= meth && t < xd) {
+    const q = PROD_QUOTA[(a.ex && a.ex.format) || 'cas'] || {};
+    Object.keys(q).forEach(k => { const n = count(k); if (n) prod[k] = Math.min(q[k], n); });
+  }
+  return prod;
+};
+const prodCounts = items => { const c = {}; items.forEach(i => { if (E.PROD[i.type]) { const k = i.s + ':' + i.type; c[k] = (c[k] || 0) + 1; } }); return c; };
+/* Exercices de méthode prévus le jour t, par matière : { 'matière:type': nombre } (mêmes clés que dayStats().prod) */
+E.prodPlan = function (ctx, t, cnt) {
+  cnt = cnt || prodCounts(ctx.items); const out = {};
+  E.activeSubjects(Object.assign({}, ctx, { today: t })).forEach(a => { const p = prodQuota(a, t, k => cnt[a.s + ':' + k] || 0); Object.keys(p).forEach(k => { out[a.s + ':' + k] = p[k]; }); });
+  return out;
+};
 E.subjectState = function (ctx, a) {
   const P = ctx.P, t = ctx.today, its = ctx.items.filter(i => i.s === a.s);
   const mem = its.filter(i => E.MEMORY[i.type]);
@@ -322,12 +339,7 @@ E.subjectState = function (ctx, a) {
     quota = Math.ceil((unseen.length + learnedToday) / left);
   }
   const newLeft = Math.max(0, Math.min(unseen.length, quota - learnedToday));
-  const prod = {};
-  const meth = E.dayOr(a.ex && a.ex.methode, xd != null ? xd - 9 : null);
-  if (!a.paused && !a.past && xd != null && meth != null && t >= meth && t < xd) {
-    const q = PROD_QUOTA[(a.ex && a.ex.format) || 'cas'] || {};
-    Object.keys(q).forEach(k => { const n = its.filter(i => i.type === k).length; if (n) prod[k] = Math.min(q[k], n); });
-  }
+  const prod = prodQuota(a, t, k => its.filter(i => i.type === k).length);
   return { s: a.s, a, mem, seen, unseen, due, quota, learnedToday, newLeft, prod, items: its };
 };
 /* Budget : minutes par jour (facultatif) pour une matière → nombre de questions au rythme réel */
@@ -361,12 +373,31 @@ E.pace = function (P) {
   if (q + qm >= 60) return clamp((sec + secm) / (q + qm));
   return 30;
 };
-/* Journée validée : l'objectif de questions de mémoire choisi est atteint (qgoal > 0), sinon 10 minutes de travail.
-   L'objectif ne limite rien : on peut continuer au-delà, il sert seulement à valider la journée (série de jours). */
-E.dayValid = (P, t, qgoal, tb) => (qgoal > 0 ? E.dayStats(P, t).q >= qgoal : ((tb || E.timeByDay(P))[E.keyOf(t)] || 0) >= 600);
+/* Exercices de méthode prévus le jour t et pas encore faits, additionnés par type : { type: nombre }, ou null (tout est fait,
+   rien de prévu, ou pas de contenu). Compté matière par matière, comme le programme : un squelette fait dans une matière
+   dont l'examen est loin ne remplace pas celui prévu pour l'examen qui approche. */
+E.prodLeft = function (P, t, ctx, cnt) {
+  if (!ctx) return null;
+  const plan = E.prodPlan(Object.assign({}, ctx, { P }), t, cnt), done = E.dayStats(P, t).prod, left = {};
+  Object.keys(plan).forEach(x => { const n = plan[x] - (done[x] || 0); if (n > 0) { const ty = x.slice(x.lastIndexOf(':') + 1); left[ty] = (left[ty] || 0) + n; } });
+  return Object.keys(left).length ? left : null;
+};
+E.blankDone = (P, t) => { const k = E.keyOf(t); return (P.blanks || []).some(b => b && b.done && b.day === k); };
+/* Journée validée :
+   - un examen blanc terminé ce jour-là la valide à lui seul (c'est l'entraînement le plus proche de l'épreuve) ;
+   - sans objectif choisi : 10 minutes de travail ;
+   - avec un objectif de questions : l'objectif atteint ET les exercices de méthode prévus ce jour-là faits.
+   L'objectif ne limite rien : au-delà, les rounds continuent. opt : { tb, ctx, cnt } (ctx sert au calcul des exercices prévus). */
+E.dayValid = function (P, t, qgoal, opt) {
+  opt = opt || {};
+  if (E.blankDone(P, t)) return true;
+  if (!(qgoal > 0)) return ((opt.tb || E.timeByDay(P))[E.keyOf(t)] || 0) >= 600;
+  if (E.dayStats(P, t).q < qgoal) return false;
+  return !E.prodLeft(P, t, opt.ctx, opt.cnt);
+};
 /* Série : jours validés d'affilée jusqu'à aujourd'hui (ou jusqu'à hier, tant que la journée en cours n'est pas validée) */
-E.streak = function (P, t, qgoal) {
-  const tb = E.timeByDay(P), ok = d => E.dayValid(P, d, qgoal, tb);
+E.streak = function (P, t, qgoal, ctx) {
+  const opt = { tb: E.timeByDay(P), ctx, cnt: ctx ? prodCounts(ctx.items) : null }, ok = d => E.dayValid(P, d, qgoal, opt);
   let d = t, n = 0; if (!ok(d)) d--;
   while (n < 5000 && ok(d)) { n++; d--; }
   return n;

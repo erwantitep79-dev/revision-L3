@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.7 (7 déc. 2026)';
+const VERSION = '1.8 (7 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -76,12 +76,17 @@ const todaySec = () => E.timeByDay(P)[KEY()] || 0;
 /* Objectif de questions par jour choisi (Réglages, ou « Régler » sur l'accueil) ; 0 = celui du programme du jour.
    Il valide la journée (série de jours) et ne limite rien : au-delà, les rounds continuent sans fin. */
 const qgoal = () => { const n = Math.round(+P.settings.qgoal || 0); return n > 0 ? Math.min(n, 2000) : 0; };
-function streak() { return E.streak(P, T(), qgoal()); }
+function streak() { return E.streak(P, T(), qgoal(), ctxNow()); }
 const pace = () => E.pace(P);
 const ctxNow = () => ({ items: C.items, subjects: C.subjects, P, today: T(), pace: pace() });
 function goal() { const t = T(); if (!P.goal || P.goal.day !== t || P.goal.v !== 3) { P.goal = E.computeGoal(ctxNow()); saveP(); } return P.goal; }
 /* Où en est la journée : objectif visé (le tien, sinon celui du programme), questions de mémoire faites, objectif atteint */
-function qState() { const g = goal(), done = E.dayStats(P, T()).q || 0, mine = qgoal(), target = mine || g.q; return { auto: g.q, mine, target, done, reached: done >= target }; }
+function qState() {
+  const g = goal(), t = T(), ctx = ctxNow(), done = E.dayStats(P, t).q || 0, mine = qgoal(), target = mine || g.q;
+  return { auto: g.q, mine, target, done, reached: done >= target, valid: E.dayValid(P, t, mine, { ctx }), left: mine ? E.prodLeft(P, t, ctx) : null, blank: E.blankDone(P, t) };
+}
+const PRODC = { squelette: ['squelette de cas pratique', 'squelettes de cas pratique'], conditions: ['exercice de conditions', 'exercices de conditions'], plan: ['plan express', 'plans express'] };
+const prodTxt = left => { const a = Object.keys(left).map(k => pl(left[k], (PRODC[k] || [k])[0], (PRODC[k] || [k, k + 's'])[1])); return a.length > 1 ? a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1] : (a[0] || ''); };
 function setQGoal(v) {
   v = Math.min(2000, Math.max(0, Math.round(+v || 0)));
   P.settings.qgoal = v || ''; saveP(); syncSoon(); SHEET = null;
@@ -110,7 +115,7 @@ function buildContent() {
   C = { subjects: {}, items: [], byId: {}, packs: {}, seed: (BUILTIN && BUILTIN.seed) || {} };
   const add = (pk, source) => {
     const rep = E.checkPack(pk);
-    C.packs[rep.pack.id] = Object.assign(rep.pack, { source, n: rep.items.length, at: pk._at || null });
+    C.packs[rep.pack.id] = Object.assign(rep.pack, { source, n: rep.items.length, at: pk._at || null, warn: rep.warnings });
     rep.subjects.forEach(sj => {
       sj.chapters.forEach(c => { c._s = sj.id; c.noyau = clean(c.noyau); c.pieges = clean(c.pieges); c.tableau = clean(c.tableau); });
       const cur = C.subjects[sj.id];
@@ -122,6 +127,8 @@ function buildContent() {
   };
   ((BUILTIN && BUILTIN.packs) || []).forEach(pk => add(pk, 'builtin'));
   USERPACKS.forEach(pk => add(pk, 'user'));
+  /* Avertissements de qualité, sans le bruit des matières et chapitres déclarés par un autre pack */
+  Object.values(C.packs).forEach(p => { p.warn = (p.warn || []).filter(w => { let m = /^matière « (.+?) » non déclarée/.exec(w); if (m) return !C.subjects[m[1]]; m = / : chapitre « (.+?) » absent de la matière « (.+?) »/.exec(w); if (m) { const sj = C.subjects[m[2]]; return !(sj && sj.chapters.some(c => c.id === m[1])); } return true; }); });
   C.items = Object.values(C.byId);
   C.items.forEach((it, k) => {
     it.k = k;
@@ -257,9 +264,10 @@ function nextLabel(nx) {
 }
 /* Message sous l'objectif du jour. Le programme fait, les rounds continuent sans fin : point faible, puis notions les moins sûres. */
 function dayMsg(qs, remSec, progDone) {
-  const more = 'Continue autant que tu veux : chaque round vise ton chapitre le plus fragile, puis tes notions les moins sûres.';
-  if (qs.mine && qs.reached) return `<b>Journée validée (${qs.done} / ${qs.mine}).</b> ${progDone ? more : "Le programme du jour n'est pas fini : le bouton propose la suite."}`;
-  if (!qs.reached || remSec > 30) return `Reste environ ${fmtMin(Math.max(60, remSec))} au rythme actuel.${progDone ? ' Le programme du jour est fait : les rounds suivants visent ton chapitre le plus fragile, puis tes notions les moins sûres.' : ''}`;
+  const more = "Continue autant que tu veux : chaque round vise ton chapitre le plus fragile, puis les notions que tu risques le plus d'oublier le jour de l'examen.";
+  if (qs.mine && qs.valid) return `<b>Journée validée${qs.blank && !qs.reached ? ' par ton examen blanc' : ` (${qs.done} / ${qs.mine})`}.</b> ${progDone ? more : "Le programme du jour n'est pas fini : le bouton propose la suite."}`;
+  if (qs.mine && qs.reached && qs.left) return `<b>Objectif de questions atteint (${qs.done} / ${qs.mine}).</b> Pour valider la journée, il reste ${prodTxt(qs.left)} : c'est ce qui ressemble le plus à l'épreuve.`;
+  if (!qs.reached || remSec > 30) return `Reste environ ${fmtMin(Math.max(60, remSec))} au rythme actuel.${progDone ? " Le programme du jour est fait : les rounds suivants visent ton chapitre le plus fragile, puis les notions que tu risques le plus d'oublier le jour de l'examen." : ''}`;
   return progDone ? `<b>Objectif du jour atteint.</b> ${more}` : "Le programme du jour n'est pas tout à fait fini : le bouton propose la suite.";
 }
 function todayView() {
@@ -468,7 +476,7 @@ function progressView() {
   let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
   const days = [...Array(14)].map((_, i) => t - 13 + i), mx = Math.max(1800, ...days.map(d => tb[E.keyOf(d)] || 0));
   h += `<div class="chart" aria-label="Temps travaillé sur 14 jours">${days.map(d => `<i class="${d === t ? 't' : ''}" style="height:${Math.round((tb[E.keyOf(d)] || 0) / mx * 100)}%" title="${E.fmtDay(d)} : ${fmtMin(tb[E.keyOf(d)] || 0)}"></i>`).join('')}</div><div class="chartl">${days.map(d => `<span>${new Date(d * 864e5).getUTCDate()}</span>`).join('')}</div>
-    ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (${qgoal() ? qgoal() + ' questions au moins par jour' : '10 min au moins par jour'}) · record de série en round : ${Object.keys(P.rec.best).filter(k => /^\d+$/.test(k)).sort((a, b) => a - b).map(k => esc(k) + ' q. → ' + esc(P.rec.best[k])).join(', ') || '—'} · rounds parfaits : ${esc(P.rec.perfect || 0)}</p></div>`;
+    ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour validé', 'jours validés')} d'affilée (${qgoal() ? qgoal() + ' questions et les exercices de méthode du jour' : '10 min au moins'}, ou un examen blanc) · record de série en round : ${Object.keys(P.rec.best).filter(k => /^\d+$/.test(k)).sort((a, b) => a - b).map(k => esc(k) + ' q. → ' + esc(P.rec.best[k])).join(', ') || '—'} · rounds parfaits : ${esc(P.rec.perfect || 0)}</p></div>`;
   subjectsSorted().filter(sj => !isArch(sj.id)).forEach(sj => {
     const s = sj.id, ex = P.exams[s], xd = E.examDay(ex); if (!itemsOf(s).length) return;
     const dd = xd != null ? Math.max(t, xd) : t, m = E.mastery(ctx, s, null, dd), es = E.estimate(ctx, s), ps = E.prodScore(P, s), st = E.stepStats(P, s);
@@ -505,14 +513,14 @@ function settingsView() {
     <label class="lab" for="sbud">Temps visé par jour dans l'appli <span class="soft">(minutes, facultatif)</span></label><input id="sbud" class="field" inputmode="numeric" value="${esc(P.settings.budget || '')}" placeholder="Ex. : 120" data-set="budget">
     <p class="tiny soft" style="margin-top:6px">Sert à te prévenir quand l'objectif du jour le dépasse.</p>
     <label class="lab" for="sqg">Objectif de questions par jour <span class="soft">(facultatif)</span></label><input id="sqg" class="field" inputmode="numeric" value="${esc(P.settings.qgoal || '')}" placeholder="Vide : le programme du jour décide" data-set="qgoal">
-    <p class="tiny soft" style="margin-top:6px">Il valide la journée (série de jours) et ne limite rien : au-delà, tu continues autant que tu veux.</p>
+    <p class="tiny soft" style="margin-top:6px">Avec les exercices de méthode du jour, il valide la journée (un examen blanc suffit à lui seul). Il ne limite rien : au-delà, tu continues autant que tu veux.</p>
     <label class="lab" for="sone">Mode une main (iPhone)</label><select id="sone" class="field" data-set="onehand"><option value="">Non</option><option value="1" ${P.settings.onehand ? 'selected' : ''}>Oui : la question se place en bas, près du pouce</option></select></div>`;
   h += `<div class="card"><h3>Synchroniser l'iPhone et le PC</h3>${GH() ? `<p class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</p>${syncMsg ? `<p class="err">${esc(syncMsg)}</p>` : ''}<div class="row"><button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn quiet" data-act="syncoff">Désactiver sur cet appareil</button></div>` : `<p class="small mut">Ta progression passe par un fichier secret de ton compte GitHub (un « gist ») qui ne contient que tes chiffres de révision. Elle se met à jour seule à l'ouverture, à la fin de chaque séance et au retour du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois sur chaque appareil : crée un jeton limité aux gists (choisis une durée longue, par exemple 90 jours), puis colle-le ici.</p><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" style="margin-top:8px" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" style="margin-top:8px" data-act="syncon">3. Activer la synchro</button>`}</div>`;
   h += `<div class="card"><h3>Sauvegardes de l'appareil</h3><p class="small mut">Une copie par jour, gardée 7 jours sur cet appareil. « Récupérer » fusionne la copie avec ta progression : elle rajoute ce qui manque, elle n'efface rien. Si tu supprimes l'appli de l'iPhone, ces copies partent avec elle : la synchro et l'export restent les vraies protections.</p><button class="btn ghost" data-act="bklist">Voir les sauvegardes</button><div id="bklist" style="margin-top:8px"></div></div><div class="card"><h3>Sauvegarder et passer d'un appareil à l'autre</h3><p class="small mut">Sauvegarde manuelle, et solution de secours si la synchro n'est pas activée : exporte ici, importe sur l'autre appareil. Les deux progressions sont fusionnées : rien ne se perd.</p>
     <div class="row"><button class="btn ghost" data-act="pexport">Exporter (fichier)</button><button class="btn ghost" data-act="pcopy">Copier le code</button></div>
     <label class="btn ghost" style="margin-top:10px">Importer un fichier de progression<input type="file" accept=".json,application/json,text/plain" data-act="pimpfile" class="sr"></label>
     <textarea id="pimp" class="field" style="margin-top:8px" placeholder="… ou colle un code de progression (celui de l'ancienne appli marche aussi)"></textarea><button class="btn ghost" style="margin-top:8px" data-act="pimp">Fusionner ce code</button></div>`;
-  h += `<div class="card"><h3>Packs</h3><div class="col small">${Object.values(C.packs).map(p => `<div class="row sb" style="border-bottom:1px solid var(--line);padding:6px 0"><span>${esc(p.titre)} <span class="soft">· v${p.version} · ${p.source === 'builtin' ? 'intégré' : 'importé'} · ${pl(p.n, 'élément')}</span></span>${p.source === 'user' ? `<button class="btn quiet" style="min-height:32px" data-act="packdel" data-id="${esc(p.id)}">Retirer</button>` : ''}</div>`).join('')}</div><p class="tiny soft" style="margin-top:8px">Retirer un pack enlève ses questions ; ta progression sur ces questions est gardée et revient si tu le réimportes.</p><a class="btn quiet" href="FORMAT_PACK.md" target="_blank" rel="noopener">Format des packs</a></div>`;
+  h += `<div class="card"><h3>Packs</h3><div class="col small">${Object.values(C.packs).map(p => `<div class="row sb" style="border-bottom:1px solid var(--line);padding:6px 0"><span>${esc(p.titre)} <span class="soft">· v${p.version} · ${p.source === 'builtin' ? 'intégré' : 'importé'} · ${pl(p.n, 'élément')}</span></span>${p.source === 'user' ? `<button class="btn quiet" style="min-height:32px" data-act="packdel" data-id="${esc(p.id)}">Retirer</button>` : ''}</div>${p.warn && p.warn.length ? `<details class="tiny"><summary>${pl(p.warn.length, 'point de qualité à revoir', 'points de qualité à revoir')}</summary><div class="soft" style="max-height:240px;overflow:auto;margin:6px 0">${p.warn.slice(0, 300).map(esc).join('<br>')}${p.warn.length > 300 ? '<br>…' : ''}</div><button class="btn ghost" style="min-height:34px" data-act="packwarn" data-id="${esc(p.id)}">Copier la liste pour Claude</button></details>` : ''}`).join('')}</div><p class="tiny soft" style="margin-top:8px">Retirer un pack enlève ses questions ; ta progression sur ces questions est gardée et revient si tu le réimportes.</p><a class="btn quiet" href="FORMAT_PACK.md" target="_blank" rel="noopener">Format des packs</a></div>`;
   h += `<div class="card"><h3>Appareil</h3><p class="small mut">Version ${VERSION} · appareil ${esc(DEV)}${standalone() ? ' · appli installée' : ''}</p><div class="row"><button class="btn ghost" data-act="lock">Verrouiller</button><button class="btn quiet" data-act="reset1" id="r1">Effacer la progression…</button><button class="btn danger hide" data-act="reset2" id="r2">${GH() ? 'Confirmer : effacer aussi sur les appareils synchronisés' : "Confirmer l'effacement"}</button></div></div>`;
   return h;
 }
@@ -532,7 +540,7 @@ function sheetHtml() {
       <div class="row" style="margin-top:14px"><button class="btn" data-act="exsave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'qgoal') {
     const a = goal().q, cur = qgoal(), pre = [100, 150, 200, 250, 300, 400];
-    b = `<h3>Objectif de questions par jour</h3><p class="small mut">Il valide ta journée (la série de jours) et ne limite rien : une fois atteint, tu continues autant que tu veux. Le programme du jour en prévoit ${pl(a, 'question')} : révisions dues et notions nouvelles.</p>
+    b = `<h3>Objectif de questions par jour</h3><p class="small mut">Avec les exercices de méthode prévus ce jour-là, il valide ta journée (la série de jours) ; un examen blanc la valide à lui seul. Il ne limite rien : une fois atteint, tu continues autant que tu veux. Le programme du jour prévoit ${pl(a, 'question')} : révisions dues et notions nouvelles.</p>
       <div class="row" role="group" aria-label="Objectif">${[0].concat(pre).map(v => `<button class="btn ${v === cur ? '' : 'ghost'}" style="min-height:40px;padding:6px 12px" data-act="qgoalset" data-v="${v}" aria-pressed="${v === cur}">${v ? v : 'Auto · ' + a}</button>`).join('')}</div>
       <label class="lab" for="qgv">Autre nombre</label><input id="qgv" class="field" inputmode="numeric" value="${cur && !pre.includes(cur) ? cur : ''}" placeholder="Ex. : 220">
       <div class="row" style="margin-top:14px"><button class="btn" data-act="qgoalsave">Enregistrer ce nombre</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
@@ -700,7 +708,8 @@ function startNext() {
   if (w && !BONUSW.has(wkey)) { BONUSW.add(wkey); return startMix(w.s, w.ch, size(), 'Point faible · ' + chLabel(w.s, w.ch)); }
   const t = T(), acts = E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past).sort((a, b) => (a.xd == null ? 1e9 : a.xd) - (b.xd == null ? 1e9 : b.xd));
   for (const a of acts) {
-    const its = C.items.filter(i => E.MEMORY[i.type] && i.s === a.s && P.cards[i.id] && P.cards[i.id].n && P.cards[i.id].last < t).sort((x, y) => E.recallAt(P.cards[x.id], t) - E.recallAt(P.cards[y.id], t)).slice(0, size());
+    const xd = a.xd != null && a.xd >= t ? a.xd : t; /* les moins sûres le jour de l'examen, pas aujourd'hui */
+    const its = C.items.filter(i => E.MEMORY[i.type] && i.s === a.s && P.cards[i.id] && P.cards[i.id].n && P.cards[i.id].last < t).sort((x, y) => E.recallAt(P.cards[x.id], xd) - E.recallAt(P.cards[y.id], xd)).slice(0, size());
     if (its.length) return startReview(its.map(i => i.id), 'Renforcer · ' + court(a.s));
   }
   startPractice();
@@ -776,7 +785,8 @@ function endView() {
   const tq = L.log.filter(x => x.sec != null && x.f !== 'core'); if (tq.length && !prod.length) h += `<div class="kpi"><b>${Math.round(tq.reduce((a, x) => a + x.sec, 0) / tq.length)} s</b><span>par question</span></div>`;
   h += `<div class="kpi"><b>${fmtMin(L.sec)}</b><span>durée</span></div></div>`;
   if (L.test) h += `<p class="small" style="margin:10px 0 0">${L.ok >= 16 ? 'Réussi : 16 bonnes réponses au moins.' : 'Il en fallait 16 : recommence plus tard.'}</p>`;
-  { const qs = qState(); h += `<p class="small" style="margin:10px 0 0">Aujourd'hui : <b>${qs.done} / ${qs.target}</b> questions${qs.reached ? (qs.mine ? ' · journée validée' : ' · objectif atteint') + ', et tu peux continuer' : ''}.</p>`; }
+  { const qs = qState(), tail = qs.mine ? (qs.valid ? ' · journée validée, et tu peux continuer' : qs.reached && qs.left ? ` · objectif atteint ; pour valider la journée, il reste ${prodTxt(qs.left)}` : '') : (qs.reached ? ' · objectif atteint, et tu peux continuer' : '');
+    h += `<p class="small" style="margin:10px 0 0">Aujourd'hui : <b>${qs.done} / ${qs.target}</b> questions${tail}.</p>`; }
   h += `</div>`;
   if (errs.length) h += `<h2>À revoir</h2><div class="card flat"><ul style="padding-left:18px;margin:0">${errs.map(i => `<li class="small">${esc(i.t || i.q || i.x || i.titre || i.id)}</li>`).join('')}</ul><p class="tiny soft" style="margin:6px 0 0">Elles reviennent demain.</p></div>`;
   h += `<button class="btn big wide" data-act="next" id="primary" style="margin-top:8px">${esc(nextLabel(E.nextActivity(ctxNow(), size()).next))}</button>${L.s && subj(L.s) ? `<button class="btn ghost wide" style="margin-top:8px" data-act="more" data-s="${esc(L.s)}">Encore ${size()} questions · ${esc(court(L.s))}</button>` : ''}<button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
@@ -1241,6 +1251,7 @@ APP.addEventListener('click', async ev => {
     case 'newsubj': { const nm = document.getElementById('nsnom').value.trim(); if (!nm) return toast('Donne un nom à la matière.'); const id = await createSubject(nm, document.getElementById('nsdate').value, document.getElementById('nsfmt').value); SUBJ = id; VIEW = 'subject'; toast('Matière créée.'); return render(); }
     case 'srcopen': return openSource(t.dataset.id);
     case 'srcdel': { try { await IDB.del('sources', t.dataset.id); } catch (e) {} SOURCES = SOURCES.filter(x => x.id !== t.dataset.id); toast('Source retirée.'); return render(); }
+    case 'packwarn': { const p = C.packs[t.dataset.id]; if (!p) return; return copyText(`Pack « ${p.titre} » (id ${p.id}, version ${p.version}) : points de qualité signalés par l'appli. Corrige-les dans le pack en suivant FORMAT_PACK.md, sans rien inventer, puis augmente la version :\n- ${p.warn.join('\n- ')}`, 'Liste copiée : colle-la dans Claude avec le pack.'); }
     case 'packdel': { P.gone['pack:' + t.dataset.id] = Date.now(); USERPACKS = USERPACKS.filter(p => p.id !== t.dataset.id); await saveUserPacks(); buildContent(); P.goal = null; saveP(); syncSoon(); toast('Pack retiré.'); return render(); }
     case 'syncon': { const v = (document.getElementById('tok').value || '').trim(); if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(v)) return toast('Ce n\'est pas un jeton GitHub : il commence par ghp_.'); setLS('rl3-gh', v); syncMsg = ''; toast('Synchro en cours…'); render(); return syncNow(true); }
     case 'syncnow': return syncNow(true);

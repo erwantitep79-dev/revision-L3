@@ -300,6 +300,26 @@ test('série de jours : 10 minutes par jour, ou l\'objectif de questions choisi'
   assert.equal(E.streak(P, T0, 200), 4, '120 + 90 questions sur deux appareils = 210');
 });
 
+test('journée validée : objectif de questions ET exercices de méthode du jour, ou un examen blanc', () => {
+  const items = mkItems(5, 'a').concat([{ id: 'a.sq1', type: 'squelette', s: 'a' }, { id: 'a.sq2', type: 'squelette', s: 'a' }, { id: 'a.c1', type: 'conditions', s: 'a' }],
+    mkItems(2, 'b'), [{ id: 'b.sq1', type: 'squelette', s: 'b' }]);
+  const P = E.blankP(), ctx = ctxOf(items, P, { a: { date: E.keyOf(T0 + 5), format: 'cas' }, b: { date: E.keyOf(T0 + 40), format: 'cas' } }), k0 = E.keyOf(T0), k1 = E.keyOf(T0 - 1);
+  assert.deepEqual(E.prodPlan(ctx, T0), { 'a:squelette': 2, 'a:conditions': 1 }, 'cas pratique à J-5 : quotas plafonnés aux exercices disponibles ; examen à J-40 : rien encore');
+  assert.deepEqual(E.prodPlan(ctx, T0 - 10), {}, 'avant la date « méthode » (J-9) : rien de prévu');
+  P.ddev.d1 = { [k0]: { q: 250, ok: 200, s: {}, prod: { 'a:squelette': 1, 'b:squelette': 3 } } };
+  assert.deepEqual(E.prodLeft(P, T0, ctx), { squelette: 1, conditions: 1 }, 'les squelettes de la matière dont l\'examen est loin ne comptent pas pour l\'autre');
+  assert.equal(E.dayValid(P, T0, 200, { ctx }), false, '250 questions mais des exercices de méthode manquent');
+  assert.equal(E.dayValid(P, T0, 200), true, 'sans contenu connu : les questions suffisent');
+  P.ddev.d2 = { [k0]: { q: 0, ok: 0, s: {}, prod: { 'a:squelette': 1, 'a:conditions': 1 } } };
+  assert.equal(E.prodLeft(P, T0, ctx), null, 'exercices faits sur deux appareils : additionnés');
+  assert.equal(E.dayValid(P, T0, 200, { ctx }), true);
+  assert.equal(E.dayValid(P, T0, 300, { ctx }), false, 'objectif de questions pas atteint');
+  P.blanks = [{ id: 'b1', item: 'x', s: 'a', day: k1, done: true }, { id: 'b2', item: 'x', s: 'a', day: E.keyOf(T0 - 2), done: false }];
+  assert.equal(E.dayValid(P, T0 - 1, 200, { ctx }), true, 'examen blanc terminé : la journée est validée, même sans question');
+  assert.equal(E.dayValid(P, T0 - 2, 200, { ctx }), false, 'examen blanc abandonné ou en cours : non');
+  assert.equal(E.streak(P, T0, 200, ctx), 2);
+});
+
 test("rythme : seulement le temps des rounds de mémoire quand il est connu", () => {
   const P = E.blankP();
   assert.equal(E.pace(P), 30, 'par défaut');
