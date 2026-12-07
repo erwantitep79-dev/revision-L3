@@ -1,0 +1,10 @@
+{
+  "name": "revision-l3",
+  "private": true,
+  "description": "Révisions : outil de révision hors ligne (PWA). Aucune dépendance : le navigateur charge les fichiers tels quels.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check-pack": "node tools/check-pack.js"
+  },
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,399 @@
+/* Tests du moteur (engine.js) : node --test tests/ */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const E = require('../engine.js');
+
+const g = (input, spec) => E.kwGrade(input, spec).g;
+const T0 = E.dayOf('2026-12-07');
+
+/* ---------- Dates ---------- */
+test('dates : jour <-> clé, date invalide', () => {
+  assert.equal(E.keyOf(E.dayOf('2026-12-15')), '2026-12-15');
+  assert.equal(E.dayOf('2026-12-15') - E.dayOf('2026-12-07'), 8);
+  assert.equal(E.examDay({ date: '2026-12-15' }), E.dayOf('2026-12-15'));
+  assert.equal(E.examDay({ date: 'bientôt' }), null, 'une date illisible ne doit pas donner NaN');
+  assert.equal(E.examDay(null), null);
+  assert.equal(E.examDay({}), null);
+});
+
+test("dates : aujourd'hui suit l'heure locale", () => {
+  const d = new Date(), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  assert.equal(E.keyOf(E.today()), key);
+});
+
+/* ---------- Normalisation ---------- */
+test('norm et words', () => {
+  assert.equal(E.norm('Œuvre — L’été'), "oeuvre l'ete");
+  assert.deepEqual(E.words("L'article 1641 du Code civil"), ['l', 'article', '1641', 'du', 'code', 'civil']);
+  assert.deepEqual(E.words('trois mois'), ['3', 'mois']);
+  assert.deepEqual(E.words('L225-1'), ['l', '225', '1']);
+});
+
+/* ---------- Correction par mots-clés ---------- */
+test('kwGrade : groupes et variantes', () => {
+  const spec = [['exception', 'opposer'], ['inherent', 'dette']];
+  assert.equal(g('Elle peut opposer les exceptions inhérentes à la dette', spec), 3);
+  assert.equal(g('Elle peut opposer les exceptions', spec), 2);
+  assert.equal(g('Je ne sais pas', [['exception'], ['inherent'], ['dette']]), 1);
+  assert.equal(g('', spec), 1);
+});
+
+test('kwGrade : polarité oui / non', () => {
+  const spec = ['+', ['exception']];
+  assert.equal(g('Oui, elle peut opposer les exceptions', spec), 3);
+  assert.equal(E.kwGrade('Oui, elle peut opposer les exceptions', spec).polOk, true);
+  assert.equal(g('Non, les exceptions sont inopposables', spec), 1);
+  assert.equal(E.kwGrade('Non, les exceptions sont inopposables', spec).polOk, false);
+  assert.equal(E.kwGrade('Elle peut opposer les exceptions', spec).polOk, null);
+});
+
+test('kwGrade : polarité seule, sans groupe, ne vaut pas 3 sans oui ni non', () => {
+  assert.equal(g('Oui', ['+']), 3);
+  assert.equal(g('Non', ['+']), 1);
+  assert.equal(g('la caution peut le faire', ['+']), 2);
+});
+
+test('kwGrade : négations', () => {
+  assert.equal(g('La caution ne peut pas opposer cette exception', [['opposer']]), 1);
+  assert.equal(g('La caution ne peut opposer cette exception', [['opposer']]), 1, '« ne peut » sans « pas » est une négation');
+  assert.equal(g('Vente sans garantie', [['garantie']]), 1);
+  assert.equal(g('Non, la garantie joue', [['garantie']]), 3, 'le « non » de tête ne nie pas le mot suivant');
+});
+
+test('kwGrade : « ne … que » est une restriction, pas une négation', () => {
+  assert.equal(g("Le vendeur n'est tenu que des vices cachés", [['tenu'], ['vice']]), 3);
+  assert.equal(g('La caution ne peut opposer que les exceptions inhérentes à la dette', [['opposer'], ['inherent']]), 3);
+  assert.equal(g("L'article ne s'applique qu'aux ventes", [['appliqu']]), 3);
+  assert.equal(g("Le vendeur n'est pas tenu que des vices", [['tenu']]), 1, 'un vrai « pas » reste une négation');
+  assert.equal(g('La caution ne peut opposer la nullité, sauf que la dette', [['opposer']]), 1, '« que » trop loin : négation');
+});
+
+test('kwGrade : fautes de frappe', () => {
+  assert.equal(g('requalification du contrat', [['requalif']]), 3);
+  assert.equal(g('reqalification du contrat', [['requalif']]), 3, 'lettre oubliée au milieu');
+  assert.equal(g('requalliification', [['requalif']]), 1, 'deux fautes : non');
+  assert.equal(g('requaliffication', [['requalif']]), 3, 'lettre en trop au milieu');
+  assert.equal(g('la vente', [['vendre']]), 1, 'mots courts : pas de tolérance');
+  assert.equal(g('solidarité', [['solidaire']]), 1, 'deux notions distinctes');
+});
+
+test('kwGrade : nombres et articles', () => {
+  assert.equal(g("L'article 1641 du Code civil", [['1641']]), 3);
+  assert.equal(g("L'article 1642 du Code civil", [['1641']]), 1);
+  assert.equal(g('dans les trois mois', [['3 mois']]), 3);
+});
+
+test('kwGrade : spécifications mal formées ne plantent pas', () => {
+  assert.equal(g('requalification en CDI', 'requalif'), 3, 'chaîne seule = un groupe');
+  assert.equal(g('Oui, requalification en CDI', ['requalif', 'cdi']), 3, 'liste à plat = groupes, pas une polarité');
+  assert.equal(g('requalification', ['requalif', 'cdi']), 2);
+  assert.equal(g('texte', null), 1);
+  assert.equal(g('texte', 42), 1);
+  assert.equal(g('Oui, requalification', { polarite: '+', groupes: [['requalif']] }), 3);
+  assert.equal(E.specPol(['+', ['a']]), '+');
+  assert.equal(E.specPol(['-', ['a']]), '-');
+  assert.equal(E.specPol(['a', 'b']), null);
+  assert.deepEqual(E.specGroups(['requalif', 'cdi']), ['requalif', 'cdi']);
+});
+
+test('exactHit', () => {
+  assert.equal(E.exactHit('Inhérentes', ['inherentes']), true);
+  assert.equal(E.exactHit('inhérente', ['inherentes']), true, 'une faute sur un mot long');
+  assert.equal(E.exactHit('dol', ['vol']), false, 'mot court : exact');
+  assert.equal(E.exactHit("l'article 1641", ['1641']), true);
+  assert.equal(E.exactHit('', ['x']), false);
+});
+
+test('isQuestion', () => {
+  assert.equal(E.isQuestion('Le vendeur est-il tenu ?'), true);
+  assert.equal(E.isQuestion('Le vendeur est tenu.'), false);
+});
+
+/* ---------- FSRS ---------- */
+test('FSRS : invariants', () => {
+  assert.ok(Math.abs(E.R(5, 5) - 0.9) < 1e-12, 'R(S, S) = 0,9');
+  assert.ok(Math.abs(E.interval(5, 0.9) - 5) < 1e-9, 'intervalle à 90 % = S');
+});
+
+test('FSRS : premier passage puis révisions', () => {
+  const c1 = E.review(null, 3, T0);
+  assert.equal(c1.n, 1); assert.equal(c1.w, 0); assert.equal(c1.f, T0); assert.equal(c1.last, T0);
+  assert.equal(c1.s, 3.715); assert.equal(c1.due, T0 + 4);
+  const bad = E.review(null, 1, T0);
+  assert.equal(bad.due, T0 + 1); assert.equal(bad.w, 1);
+  const c2 = E.review(c1, 3, c1.due);
+  assert.ok(c2.s > c1.s, 'la stabilité monte après un succès');
+  assert.ok(c2.due > c1.due);
+  assert.equal(c2.f, T0, 'le premier jour est gardé');
+  const c3 = E.review(c2, 1, c2.due);
+  assert.ok(c3.s <= c2.s, 'la stabilité baisse après un échec');
+  assert.equal(c3.due, c2.due + 1); assert.equal(c3.w, 1);
+});
+
+test('FSRS : une carte abîmée (NaN, champ manquant) repart proprement', () => {
+  const c = E.review({ n: 3, s: 4, d: 5 }, 3, T0);
+  assert.ok(Number.isFinite(c.s) && Number.isFinite(c.d) && Number.isFinite(c.due));
+  const c2 = E.review({ n: 3, s: 4, d: NaN, last: T0 - 2 }, 3, T0);
+  assert.ok(Number.isFinite(c2.s) && Number.isFinite(c2.due));
+});
+
+test('niveaux', () => {
+  assert.equal(E.level(null), 0);
+  assert.equal(E.level({ n: 1, s: 1 }), 1);
+  assert.equal(E.level({ n: 1, s: 30 }), 4);
+  assert.equal(E.level({ n: 1, s: 90 }), 5);
+});
+
+test('reprise PLATINI N°10 : ligne illisible ignorée', () => {
+  const ok = E.fromN10Line('soc.n001 4.2 5.1 1201 1205 3 2');
+  assert.equal(ok[0], 'soc.n001'); assert.equal(ok[1].last, E.dayOf('2026-12-01')); assert.equal(ok[1].w, 1);
+  assert.equal(E.fromN10Line('soc.n001 x y zz 1205 3 2'), null);
+  assert.equal(E.fromN10Line('trop court'), null);
+});
+
+/* ---------- Packs ---------- */
+const notion = (id, extra) => Object.assign({
+  id, type: 'notion', matiere: 'sur', chapitre: 'sur1', titre: 'Accessoire',
+  question: 'La caution peut-elle opposer la nullité de la dette ?',
+  reponse: 'Oui, elle peut opposer les exceptions inhérentes',
+  leurres: ["Non, son engagement est autonome de la dette", 'Oui, mais seulement si elle est solidaire', "Non, sauf clause contraire dans l'acte"],
+  explication: 'Art. 2298 C. civ.', mots_cles: ['+', ['exception', 'opposer'], ['inherent']]
+}, extra || {});
+const pack = (items, extra) => Object.assign({
+  format: 'revision-pack-1', id: 'test-sur', titre: 'Sûretés', version: 2,
+  matieres: [{ id: 'sur', nom: 'Droit des sûretés', court: 'Sûretés', chapitres: [{ id: 'sur1', code: 'L1', titre: 'Le cautionnement' }], examen: { date: '2027-05-12', format: 'cas', duree: 180 } }],
+  items
+}, extra || {});
+
+test('checkPack : pack valide', () => {
+  const r = E.checkPack(pack([notion('sur.n001')]));
+  assert.equal(r.ok, true, r.errors.join('\n'));
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.items.length, 1); assert.equal(r.subjects[0].chapters[0].t, 'Le cautionnement');
+  assert.equal(r.pack.version, 2);
+});
+
+test('checkPack : erreurs bloquantes', () => {
+  assert.equal(E.checkPack(null).ok, false);
+  assert.ok(E.checkPack(pack([], { format: 'x' })).errors.some(e => /format/.test(e)));
+  assert.ok(E.checkPack(pack([notion('a'), notion('a')])).errors.some(e => /double/.test(e)));
+  assert.ok(E.checkPack(pack([notion('a', { reponse: '' })])).errors.length);
+  assert.ok(E.checkPack(pack([notion('a', { leurres: ['x'] })])).errors.length);
+  assert.ok(E.checkPack(pack([notion('a', { trou: { phrase: 'Sans trou', reponses: ['x'] } })])).errors.length);
+  assert.ok(E.checkPack(pack([{ id: 'x', type: 'inconnu', matiere: 'sur' }])).errors.length);
+  assert.ok(E.checkPack(pack([notion('a', { leurres: 'pas une liste' })])).errors.some(e => /leurres/.test(e)), 'message clair');
+});
+
+test("checkPack : les nouveaux contrôles sont des avertissements (le contenu intégré ne disparaît jamais)", () => {
+  const items = [
+    notion('a', { mots_cles: ['requalif', 'cdi'] }),
+    notion('b', { mots_cles: 'requalif' }),
+    notion('c', { leurres: ['Non, jamais opposable', 'Oui, elle peut opposer les exceptions inhérentes', 'Non, sauf clause contraire'] }),
+    notion('d', { chapitre: 'inconnu' }),
+    notion('e', { vf: { enonce: 'La caution est tenue.' } }),
+    notion('f', { trou: { phrase: 'La ___ peut opposer les ___.', reponses: ['caution'] } }),
+    { id: 'g', type: 'classement', matiere: 'sur', serie: 'S', categories: ['1', '2', '3', '4', '5', '6', '7'], enonce: 'X', bonne: 0 }
+  ];
+  const r = E.checkPack(pack(items, { matieres: [{ id: 'sur', nom: 'Sûretés', chapitres: [{ id: 'sur1', titre: 'C' }], examen: { date: 'mai', format: 'colle' } }] }));
+  assert.equal(r.ok, true, r.errors.join('\n'));
+  assert.equal(r.items.length, items.length);
+  const w = r.warnings.join('\n');
+  assert.match(w, /a : .*mots_cles/);
+  assert.match(w, /b : .*mots_cles/);
+  assert.match(w, /c : .*identique/);
+  assert.match(w, /c : .*jamais/);
+  assert.match(w, /d : .*chapitre/);
+  assert.match(w, /e : .*vrai/);
+  assert.match(w, /f : .*trou/);
+  assert.match(w, /g : .*catégories/);
+  assert.match(w, /date d'examen/);
+  assert.match(w, /format d'examen/);
+});
+
+test('checkPack : biais de longueur des QCM', () => {
+  const long = notion('a', { reponse: 'Oui, la caution peut opposer au créancier toutes les exceptions inhérentes à la dette principale', leurres: ['Non', 'Oui', 'Parfois'] });
+  assert.ok(E.checkPack(pack([long])).warnings.some(x => /plus longue/.test(x)));
+  const short = notion('b', { reponse: 'Oui', leurres: ['Non, son engagement est autonome de la dette', 'Oui, mais seulement si elle est solidaire', "Non, sauf clause contraire dans l'acte"] });
+  assert.ok(E.checkPack(pack([short])).warnings.some(x => /plus courte/.test(x)));
+});
+
+test('checkPack : matière non déclarée dans le pack', () => {
+  const r = E.checkPack(pack([notion('a', { matiere: 'autre', chapitre: '' })]));
+  assert.equal(r.ok, true);
+  assert.ok(r.warnings.some(x => /matière « autre »/.test(x)));
+});
+
+/* ---------- Programme du jour ---------- */
+const mkItems = (n, s, ch) => [...Array(n)].map((_, i) => ({ id: `${s}.n${i}`, type: 'notion', s: s || 'a', ch: ch || 'c1', k: i }));
+const ctxOf = (items, P, exams) => {
+  const subjects = {}; items.forEach(i => { subjects[i.s] = subjects[i.s] || { id: i.s, chapters: [{ id: 'c1' }] }; });
+  P.exams = exams || {};
+  return { items, subjects, P, today: T0, pace: 30 };
+};
+
+test('programme : les notions nouvelles sont réparties jusqu\'à la date « fond »', () => {
+  const P = E.blankP(), items = mkItems(22, 'a');
+  const ctx = ctxOf(items, P, { a: { date: E.keyOf(T0 + 17) } });
+  const st = E.subjectState(ctx, E.activeSubjects(ctx)[0]);
+  assert.equal(st.unseen.length, 22);
+  assert.equal(st.quota, 2, '22 notions sur 11 jours');
+  assert.equal(st.newLeft, 2);
+});
+
+test('programme : révisions dues, renfort avant l\'examen, pause', () => {
+  const P = E.blankP(), items = mkItems(3, 'a');
+  P.cards['a.n0'] = { n: 2, s: 3, d: 5, last: T0 - 4, due: T0 - 1, w: 0, f: T0 - 10 };
+  P.cards['a.n1'] = { n: 2, s: 1, d: 5, last: T0 - 1, due: T0 + 1, w: 0, f: T0 - 10 }; /* rappel le jour J : 77 % */
+  P.cards['a.n2'] = { n: 2, s: 3, d: 5, last: T0, due: T0 - 1, w: 0, f: T0 - 10 };
+  let ctx = ctxOf(items, P, { a: { date: E.keyOf(T0 + 30) } });
+  let st = E.subjectState(ctx, E.activeSubjects(ctx)[0]);
+  assert.deepEqual(st.due.map(i => i.id), ['a.n0'], 'déjà vue aujourd\'hui : pas due');
+  ctx = ctxOf(items, P, { a: { date: E.keyOf(T0 + 2) } });
+  st = E.subjectState(ctx, E.activeSubjects(ctx)[0]);
+  assert.deepEqual(st.due.map(i => i.id).sort(), ['a.n0', 'a.n1'], 'à J-2, les notions fragiles reviennent');
+  ctx = ctxOf(mkItems(5, 'a'), E.blankP(), { a: { date: E.keyOf(T0 + 30), debut: E.keyOf(T0 + 5) } });
+  const a = E.activeSubjects(ctx)[0];
+  assert.equal(a.paused, true);
+  assert.equal(E.subjectState(ctx, a).newLeft, 0);
+});
+
+test('programme : exercices de production à partir de la date « méthode »', () => {
+  const items = mkItems(5, 'a').concat([{ id: 'a.sq1', type: 'squelette', s: 'a' }, { id: 'a.c1', type: 'conditions', s: 'a' }]);
+  let ctx = ctxOf(items, E.blankP(), { a: { date: E.keyOf(T0 + 5), format: 'cas' } });
+  assert.deepEqual(E.subjectState(ctx, E.activeSubjects(ctx)[0]).prod, { squelette: 1, conditions: 1 });
+  ctx = ctxOf(items, E.blankP(), { a: { date: E.keyOf(T0 + 20), format: 'cas' } });
+  assert.deepEqual(E.subjectState(ctx, E.activeSubjects(ctx)[0]).prod, {});
+  ctx = ctxOf(items, E.blankP(), { a: { date: E.keyOf(T0 + 5), format: 'cas', methode: 'n\'importe quoi' } });
+  assert.deepEqual(E.subjectState(ctx, E.activeSubjects(ctx)[0]).prod, { squelette: 1, conditions: 1 }, 'date illisible : valeur par défaut');
+});
+
+test('programme : objectif et prochaine activité', () => {
+  const P = E.blankP(), items = mkItems(20, 'a');
+  const ctx = ctxOf(items, P, { a: { date: E.keyOf(T0 + 17) } });
+  const goal = E.computeGoal(ctx);
+  assert.equal(goal.q, 2); assert.equal(goal.day, T0);
+  const na = E.nextActivity(ctx, 10);
+  assert.equal(na.next.k, 'learn'); assert.equal(na.next.s, 'a');
+  const done = E.nextActivity(ctxOf([], E.blankP(), {}), 10);
+  assert.equal(done.next.k, 'done');
+});
+
+/* ---------- Statistiques ---------- */
+test('dayStats additionne les appareils, y compris le temps des rounds de mémoire', () => {
+  const P = E.blankP(), k = E.keyOf(T0);
+  P.ddev = { d1: { [k]: { q: 10, ok: 8, s: { a: { q: 10, ok: 8, sec: 300 } }, prod: { 'a:squelette': 1 }, ms: 290 } }, d2: { [k]: { q: 5, ok: 5, s: { a: { q: 5, ok: 5, sec: 100 } }, prod: {}, ms: 95 } } };
+  const d = E.dayStats(P, T0);
+  assert.equal(d.q, 15); assert.equal(d.ok, 13); assert.equal(d.s.a.sec, 400); assert.equal(d.prod['a:squelette'], 1); assert.equal(d.ms, 385); assert.equal(d.qm, 0);
+});
+
+test("rythme : seulement le temps des rounds de mémoire quand il est connu", () => {
+  const P = E.blankP();
+  assert.equal(E.pace(P), 30, 'par défaut');
+  const days = [...Array(4)].map((_, i) => E.keyOf(T0 - 1 - i));
+  days.forEach(k => { P.ddev.d1 = P.ddev.d1 || {}; P.ddev.d1[k] = { q: 40, qm: 40, ok: 30, s: {}, prod: {}, ms: 40 * 25 }; P.tdev.d1 = P.tdev.d1 || {}; P.tdev.d1[k] = 40 * 25 + 3 * 3600; });
+  assert.equal(E.pace(P), 25, "un examen blanc de 3 h ne gonfle plus le rythme");
+  /* Jour de la mise à jour : 50 questions avant (sans détail), 20 après (détaillées, 30 s chacune) */
+  const U = E.blankP(), ku = [...Array(3)].map((_, i) => E.keyOf(T0 - 1 - i));
+  U.ddev.d1 = { [ku[0]]: { q: 70, qm: 20, ok: 50, s: {}, prod: {}, ms: 20 * 30 } }; U.tdev.d1 = { [ku[0]]: 70 * 30 };
+  [ku[1], ku[2]].forEach(k => { U.ddev.d1[k] = { q: 30, qm: 30, ok: 20, s: {}, prod: {}, ms: 30 * 30 }; U.tdev.d1[k] = 30 * 30; });
+  assert.equal(E.pace(U), 30, 'le jour de la mise à jour ne fait pas chuter le rythme');
+  const Q = E.blankP();
+  days.forEach(k => { Q.ddev.d1 = Q.ddev.d1 || {}; Q.ddev.d1[k] = { q: 40, ok: 30, s: {}, prod: {} }; Q.tdev.d1 = Q.tdev.d1 || {}; Q.tdev.d1[k] = 40 * 40; });
+  assert.equal(E.pace(Q), 40, 'anciennes journées sans détail : temps total');
+});
+
+test('stepStats : ignore les valeurs manquantes, sépare la grille d\'examen blanc', () => {
+  const P = { prod: [
+    { s: 'a', type: 'conditions', parts: { liste: 1, exception: undefined } },
+    { s: 'a', type: 'conditions', parts: { liste: 0.5, exception: 0 } },
+    { s: 'a', type: 'plan', parts: { notions: 0.5, grille: 1 } },
+    { s: 'a', type: 'examen', parts: { grille: 0.25 } },
+    { s: 'b', type: 'squelette', parts: { probleme: 1 } }
+  ] };
+  const st = E.stepStats(P, 'a');
+  assert.deepEqual(st.liste, { sum: 1.5, n: 2 });
+  assert.deepEqual(st.exception, { sum: 0, n: 1 });
+  assert.deepEqual(st.grille, { sum: 1, n: 1 });
+  assert.deepEqual(st.blanc, { sum: 0.25, n: 1 });
+  assert.equal(st.probleme, undefined);
+});
+
+/* ---------- Notes ---------- */
+test('needed : note à obtenir', () => {
+  const ex = { compo: [{ l: 'TD', coef: 50, note: 12 }, { l: 'Examen', coef: 50, cible: true }] };
+  assert.deepEqual(E.needed(ex, 10), { need: 8, hyp: false });
+  const ex2 = { compo: [{ l: 'TD', coef: 40, hyp: 11 }, { l: 'Examen', coef: 60, cible: true }] };
+  assert.deepEqual(E.needed(ex2, 10), { need: 9.3, hyp: true });
+  assert.equal(E.needed({ compo: [{ l: 'TD', coef: 40 }, { l: 'Examen', coef: 60, cible: true }] }, 10), null, 'ni note ni hypothèse : pas de calcul');
+  assert.equal(E.needed({}, 10), null);
+});
+
+test('estimate : sans données, puis avec une note réelle', () => {
+  const P = E.blankP(), items = mkItems(4, 'a');
+  const ctx = ctxOf(items, P, { a: { date: E.keyOf(T0 + 10), format: 'cas' } });
+  assert.equal(E.estimate(ctx, 'a').none, true);
+  P.notes.push({ id: 'n1', s: 'a', note: 14, kind: 'reelle', label: 'Partiel' });
+  const es = E.estimate(ctx, 'a');
+  assert.equal(es.c, 14); assert.ok(es.lo <= 14 && es.hi >= 14);
+});
+
+/* ---------- Fusion des progressions ---------- */
+const card = (n, last) => ({ n, s: 3, d: 5, last, due: last + 3, w: 0, f: 1 });
+test('merge : union des cartes, appareils, temps, suppressions', () => {
+  const A = E.blankP(), B = E.blankP(), k = E.keyOf(T0);
+  A.cards = { x: card(3, 10), y: card(1, 5) }; B.cards = { x: card(2, 12), z: card(1, 7) };
+  A.tdev = { d1: { [k]: 100 } }; B.tdev = { d1: { [k]: 80 }, d2: { [k]: 50 } };
+  A.ddev = { d1: { [k]: { q: 3, prod: {} } } }; B.ddev = { d1: { [k]: { q: 5, prod: {} } } };
+  A.notes = [{ id: 'n1', u: 1 }, { id: 'n2', u: 1 }]; B.gone = { n2: 5 };
+  const M = E.merge(A, B);
+  assert.equal(M.cards.x.n, 3); assert.equal(M.cards.y.n, 1); assert.equal(M.cards.z.n, 1);
+  assert.deepEqual(M.tdev, { d1: { [k]: 100 }, d2: { [k]: 50 } });
+  assert.equal(M.ddev.d1[k].q, 5);
+  assert.deepEqual(M.notes.map(n => n.id), ['n1']);
+});
+
+test('merge : idempotente et sans perte dans les deux sens', () => {
+  const A = E.blankP(), B = E.blankP();
+  A.cards = { x: card(3, 10) }; B.cards = { y: card(2, 4) };
+  const AB = E.merge(A, B), BA = E.merge(B, A);
+  assert.deepEqual(Object.keys(AB.cards).sort(), ['x', 'y']);
+  assert.deepEqual(AB.cards, BA.cards);
+  assert.deepEqual(E.merge(AB, AB).cards, AB.cards);
+});
+
+test('merge : une remise à zéro faite sur un appareil gagne sur les anciennes données', () => {
+  const old = E.blankP(); old.cards = { x: card(5, 10) }; old.notes = [{ id: 'n1', u: 1 }]; old.settings = { name: 'PC' };
+  const reset = E.blankP(); reset.epoch = 1000; reset.cards = { y: card(1, 20) }; reset.settings = { name: 'iPhone' };
+  for (const M of [E.merge(reset, old), E.merge(old, reset)]) {
+    assert.deepEqual(Object.keys(M.cards), ['y'], 'la carte effacée ne revient pas');
+    assert.deepEqual(M.notes, []);
+    assert.equal(M.epoch, 1000);
+  }
+  assert.equal(E.merge(old, reset).settings.name, 'PC', 'les réglages de l\'appareil restent');
+  const same = E.blankP(); same.epoch = 1000; same.cards = { z: card(1, 21) };
+  assert.deepEqual(Object.keys(E.merge(reset, same).cards).sort(), ['y', 'z'], 'même époque : fusion normale');
+});
+
+test('checkPack : un fichier mal formé donne un rapport, jamais une exception', () => {
+  for (const bad of [42, 'texte', [], { format: 'revision-pack-1', id: 'x', matieres: {}, items: 'non' }, { format: 'revision-pack-1', id: 'x', matieres: [null, { id: 'm', chapitres: [null, { id: 'c' }] }], items: [null, 7] }]) {
+    const r = E.checkPack(bad);
+    assert.equal(typeof r.ok, 'boolean');
+    assert.ok(Array.isArray(r.items) && Array.isArray(r.subjects) && r.pack);
+  }
+  const r = E.checkPack({ format: 'revision-pack-1', id: 'x', matieres: [{ id: 'm', chapitres: [null, { id: 'c' }] }], items: [] });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.subjects[0].chapters.map(c => c.id), ['c']);
+});
+
+test('checkPack : doublons de question, problème de droit et exception', () => {
+  const sq = { id: 'sq', type: 'squelette', matiere: 'sur', chapitre: 'sur1', faits: 'F', question: 'Q', champs: { probleme: { attendu: 'La caution est tenue', mots_cles: [['tenu']] }, regle: { attendu: 'Art. 2288' } } };
+  const cond = { id: 'co', type: 'conditions', matiere: 'sur', chapitre: 'sur1', question: 'Conditions ?', conditions: [{ libelle: 'Écrit', mots_cles: [['ecrit']] }] };
+  const r = E.checkPack(pack([notion('a'), notion('b'), sq, cond]));
+  assert.equal(r.ok, true, r.errors.join('\n'));
+  const w = r.warnings.join('\n');
+  assert.match(w, /b : même question que a/);
+  assert.match(w, /sq : .*question/);
+  assert.match(w, /sq : étape « regle » sans mots_cles/);
+  assert.match(w, /co : pas d'exception/);
+});

@@ -9,6 +9,8 @@ E.today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) /
 E.dayOf = s => Math.floor(Date.parse(String(s).slice(0, 10) + 'T00:00:00Z') / 864e5);
 E.keyOf = t => new Date(t * 864e5).toISOString().slice(0, 10);
 E.fmtDay = (t, opt) => new Date(t * 864e5).toLocaleDateString('fr-FR', Object.assign({ timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }, opt || {}));
+/* Date facultative « AAAA-MM-JJ » : jour, ou valeur par défaut si absente ou illisible (jamais NaN) */
+E.dayOr = (s, dflt) => { if (!s) return dflt; const d = E.dayOf(s); return Number.isFinite(d) ? d : dflt; };
 
 /* ---------- Correction par mots-clés ---------- */
 const norm = s => String(s == null ? '' : s).toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'").replace(/-/g, ' ').replace(/[^a-z0-9/' ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -18,23 +20,62 @@ E.lev = lev;
 const NUMW = { un: '1', une: '1', deux: '2', trois: '3', quatre: '4', cinq: '5', six: '6', sept: '7', huit: '8', neuf: '9', dix: '10', onze: '11', douze: '12', quinze: '15', vingt: '20', trente: '30', quarante: '40', cinquante: '50', soixante: '60', cent: '100' };
 const words = s => norm(s).replace(/'/g, ' ').replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2').split(' ').filter(Boolean).map(w => NUMW[w] || w);
 E.words = words;
-const wordHit = (w, a) => { if (/^\d+$/.test(a)) return w === a; if (w.indexOf(a) === 0) return true; return a.length >= 6 && w.length >= a.length - 1 && lev(w.slice(0, a.length), a) <= 1; };
+/* Un mot de la réponse contient-il le mot-clé (début de mot) ? Sur les mots-clés de 6 lettres ou plus, une faute est tolérée :
+   lettre changée, oubliée ou en trop (on compare aux débuts de mot de longueur voisine). */
+const wordHit = (w, a) => {
+  if (/^\d+$/.test(a)) return w === a;
+  if (w.indexOf(a) === 0) return true;
+  if (a.length < 6 || w.length < a.length - 1) return false;
+  for (let L = a.length - 1; L <= a.length + 1; L++) if (L <= w.length && lev(w.slice(0, L), a) <= 1) return true;
+  return false;
+};
 const NEG1 = { pas: 1, jamais: 1, non: 1, ni: 1, aucun: 1, aucune: 1, ne: 1, n: 1, sans: 1 }, NEG2 = { ne: 1, n: 1 };
-const negated = (W, i) => !!((NEG1[W[i - 1]] && !(i === 1 && W[0] === 'non')) || NEG2[W[i - 2]]);
+const NEGW = { pas: 1, plus: 1, jamais: 1, rien: 1, aucun: 1, aucune: 1, point: 1, guere: 1, nullement: 1, personne: 1, ni: 1 };
+/* « ne … que » (« n'est tenu que », « ne peut opposer que ») : restriction, pas négation.
+   Il faut un « que » dans les 3 mots après le mot-clé, sans vraie négation (pas, plus, jamais…) entre « ne » et ce « que ». */
+const restrictive = (W, ne, i) => {
+  for (let j = i + 1; j <= i + 3 && j < W.length; j++) {
+    if (W[j] === 'que' || W[j] === 'qu') { for (let k = ne + 1; k < j; k++) if (NEGW[W[k]]) return false; return true; }
+  }
+  return false;
+};
+const negated = (W, i) => {
+  if (NEG1[W[i - 1]] && !(i === 1 && W[0] === 'non')) return NEG2[W[i - 1]] ? !restrictive(W, i - 1, i) : true;
+  if (NEG2[W[i - 2]]) return !restrictive(W, i - 2, i);
+  return false;
+};
 function altHit(W, alt) {
   const A = words(alt); if (!A.length) return false;
   if (A.length === 1) return W.some((w, i) => wordHit(w, A[0]) && !negated(W, i));
   for (let i = 0; i + A.length <= W.length; i++) { let ok = true; for (let j = 0; j < A.length && ok; j++) ok = wordHit(W[i + j], A[j]); if (ok) return true; }
   return false;
 }
-/* spec : [["a","b"],["c"]] (chaque groupe doit être trouvé ; un groupe = des variantes acceptées), ou ["+"|"-", groupes…] (réponse attendue oui/non) */
+/* spec : [["a","b"],["c"]] (chaque groupe doit être trouvé ; un groupe = des variantes acceptées), ou ["+"|"-", groupes…] (réponse attendue oui/non).
+   Tolère les formes mal écrites sans planter : une chaîne seule = un groupe ; une liste à plat ["a","b"] = deux groupes (pas une polarité). */
+const groupOk = gr => typeof gr === 'string' || typeof gr === 'number' || (Array.isArray(gr) && gr.length > 0);
 function splitSpec(spec) {
   if (!spec) return { pol: 0, groups: [] };
-  if (!Array.isArray(spec) && spec.groupes) return { pol: spec.polarite === '+' ? 1 : spec.polarite === '-' ? -1 : 0, groups: spec.groupes };
-  if (typeof spec[0] === 'string') return { pol: spec[0] === '+' ? 1 : -1, groups: spec.slice(1) };
-  return { pol: 0, groups: spec };
+  if (typeof spec === 'string') return { pol: 0, groups: [spec] };
+  if (!Array.isArray(spec)) {
+    if (typeof spec === 'object' && Array.isArray(spec.groupes)) return { pol: spec.polarite === '+' ? 1 : spec.polarite === '-' ? -1 : 0, groups: spec.groupes.filter(groupOk) };
+    return { pol: 0, groups: [] };
+  }
+  if (spec[0] === '+' || spec[0] === '-') return { pol: spec[0] === '+' ? 1 : -1, groups: spec.slice(1).filter(groupOk) };
+  return { pol: 0, groups: spec.filter(groupOk) };
 }
 E.specGroups = spec => splitSpec(spec).groups;
+E.specPol = spec => { const p = splitSpec(spec).pol; return p > 0 ? '+' : p < 0 ? '-' : null; };
+/* Forme d'une spec de mots-clés : '' si elle est conforme au format, sinon la raison (pour les avertissements d'import) */
+E.specIssue = function (spec) {
+  if (spec == null) return '';
+  if (typeof spec === 'string') return 'mots_cles est une chaîne : attendu une liste de groupes, ex. [["requalif"], ["cdi"]]';
+  if (!Array.isArray(spec)) return spec && typeof spec === 'object' && Array.isArray(spec.groupes) ? '' : 'mots_cles illisible : attendu une liste de groupes';
+  const body = (spec[0] === '+' || spec[0] === '-') ? spec.slice(1) : spec;
+  if (body.some(gr => typeof gr === 'string')) return 'mots_cles contient des mots hors groupe : chaque mot compte comme un groupe obligatoire ; pour des variantes, écrire [["a", "b"]], pour une réponse oui/non commencer par "+" ou "-"';
+  if (body.some(gr => !Array.isArray(gr) || !gr.length || gr.some(a => typeof a !== 'string' || !a.trim()))) return 'mots_cles contient un groupe vide ou illisible';
+  if (!body.length && !(spec[0] === '+' || spec[0] === '-')) return 'mots_cles est vide';
+  return '';
+};
 E.kwGrade = function (input, spec) {
   const W = words(input), sp = splitSpec(spec);
   if (!W.length || !sp.groups.length && !sp.pol) return { g: 1, hits: sp.groups.map(() => false), polOk: null, ratio: 0 };
@@ -43,7 +84,9 @@ E.kwGrade = function (input, spec) {
   if (sp.pol && said && said !== sp.pol) return { g: 1, hits, polOk: false, ratio: 0 };
   let tot = sp.groups.length, h = hits.filter(Boolean).length;
   if (sp.pol && said === sp.pol) { tot++; h++; }
-  const ratio = tot ? h / tot : 0;
+  /* Seulement une polarité attendue, et ni « oui » ni « non » dans la réponse : impossible de trancher */
+  if (!tot) return { g: 2, hits, polOk: null, ratio: 0 };
+  const ratio = h / tot;
   return { g: h === tot ? 3 : (h * 2 >= tot ? 2 : 1), hits, polOk: sp.pol ? (said === sp.pol ? true : null) : null, ratio };
 };
 /* Réponse « mot exact » : tolère accents, casse et une faute de frappe sur les mots longs */
@@ -69,7 +112,8 @@ E.RET = 0.9;
 E.review = function (c, g, day, ret) {
   ret = ret || E.RET;
   const o = Object.assign({ n: 0, w: 0 }, c || {});
-  if (!o.n || !(o.s > 0)) { o.s = W[g - 1]; o.d = D0(g); o.f = o.f != null ? o.f : day; }
+  /* Carte neuve, ou abîmée (stabilité, difficulté ou date illisibles) : elle repart comme au premier passage au lieu de propager NaN */
+  if (!o.n || !(o.s > 0) || !Number.isFinite(o.s) || !Number.isFinite(o.d) || !Number.isFinite(o.last)) { o.s = W[g - 1]; o.d = D0(g); o.f = Number.isFinite(o.f) ? o.f : day; o.n = o.n || 0; o.w = o.w || 0; }
   else {
     const r = E.R(day - o.last, o.s);
     o.d = nextD(o.d, g);
@@ -96,7 +140,9 @@ E.fromLeitner = function (c) {
 E.fromN10Line = function (line) {
   const p = line.trim().split(/\s+/); if (p.length < 7) return null;
   const md = x => E.dayOf('2026-' + x.slice(0, 2) + '-' + x.slice(2, 4));
-  return [p[0], { s: +p[1], d: +p[2], last: md(p[3]), due: md(p[4]), n: +p[5], w: Math.max(0, +p[5] - +p[6]), f: md(p[3]), g: 3 }];
+  const c = { s: +p[1], d: +p[2], last: md(p[3]), due: md(p[4]), n: +p[5], w: Math.max(0, +p[5] - +p[6]), f: md(p[3]), g: 3 };
+  if (!['s', 'd', 'last', 'due', 'n', 'w'].every(k => Number.isFinite(c[k]))) return null;
+  return [p[0], c];
 };
 
 /* ---------- Packs : format d'échange (voir FORMAT_PACK.md) ---------- */
@@ -105,6 +151,9 @@ E.TYPES = TYPES;
 E.MEMORY = { notion: 1, classement: 1 };
 E.PROD = { conditions: 1, squelette: 1, plan: 1 };
 const str = v => (v == null ? '' : String(v));
+/* Champ liste : absent = liste vide ; autre chose qu'une liste = erreur claire (au lieu de « x.map is not a function ») */
+const list = (v, what, id) => { if (v == null || v === '' || v === false) return []; if (Array.isArray(v)) return v; throw new Error(`${id} : « ${what} » doit être une liste`); };
+const obj = (v, what, id) => { if (v && typeof v === 'object') return v; throw new Error(`${id} : un élément de « ${what} » est illisible`); };
 /* Convertit un item du format de pack (clés françaises) vers le format interne */
 E.normItem = function (x, packId) {
   if (!x || typeof x !== 'object') throw new Error('item vide');
@@ -115,19 +164,19 @@ E.normItem = function (x, packId) {
   const o = { id, type: t, s, ch: str(x.chapitre != null ? x.chapitre : x.ch), pack: packId || x.pack || '', src: str(x.source || x.src) };
   if (t === 'notion') {
     o.t = str(x.titre || x.t); o.q = str(x.question || x.q); o.a = str(x.reponse || x.a);
-    o.l = (x.leurres || x.l || []).map(str).filter(Boolean); o.e = str(x.explication || x.e);
+    o.l = list(x.leurres || x.l, 'leurres', `notion ${id}`).map(str).filter(Boolean); o.e = str(x.explication || x.e);
     const vf = x.vf; if (vf && typeof vf === 'object') { o.vf = str(vf.enonce); o.vfv = !!vf.vrai; } else if (x.vf) { o.vf = str(x.vf); o.vfv = !!x.vfv; }
-    const tr = x.trou; if (tr && typeof tr === 'object') { o.tr = str(tr.phrase); o.trA = (tr.reponses || []).map(str); } else if (x.tr) { o.tr = str(x.tr); o.trA = (x.trA || []).map(str); }
+    const tr = x.trou; if (tr && typeof tr === 'object') { o.tr = str(tr.phrase); o.trA = list(tr.reponses, 'trou.reponses', `notion ${id}`).map(str); } else if (x.tr) { o.tr = str(x.tr); o.trA = list(x.trA, 'trA', `notion ${id}`).map(str); }
     o.kw = x.mots_cles || x.kw || null;
     if (!o.q || !o.a) throw new Error(`notion ${id} : question ou réponse manquante`);
     if (o.l.length < 2) throw new Error(`notion ${id} : il faut au moins 2 leurres`);
     if (o.tr && !/_{3,}/.test(o.tr)) throw new Error(`notion ${id} : la phrase à trou doit contenir « ___ »`);
   } else if (t === 'classement') {
-    o.set = str(x.serie || x.set); o.cons = str(x.consigne || x.cons); o.cats = (x.categories || x.cats || []).map(str); o.x = str(x.enonce || x.x); o.c = +(x.bonne != null ? x.bonne : x.c); o.e = str(x.explication || x.e);
+    o.set = str(x.serie || x.set); o.cons = str(x.consigne || x.cons); o.cats = list(x.categories || x.cats, 'categories', `classement ${id}`).map(str); o.x = str(x.enonce || x.x); o.c = +(x.bonne != null ? x.bonne : x.c); o.e = str(x.explication || x.e);
     if (o.cats.length < 2 || !(o.c >= 0 && o.c < o.cats.length) || !o.x) throw new Error(`classement ${id} : catégories, énoncé ou bonne réponse invalides`);
   } else if (t === 'conditions') {
-    o.q = str(x.question || x.q); o.conds = (x.conditions || x.conds || []).map(c => ({ t: str(c.libelle || c.t), kw: c.mots_cles || c.kw }));
-    const ex = x.exception || x.exc; o.exc = ex ? { t: str(ex.libelle || ex.t), kw: ex.mots_cles || ex.kw } : null; o.e = str(x.explication || x.e);
+    o.q = str(x.question || x.q); o.conds = list(x.conditions || x.conds, 'conditions', `conditions ${id}`).map(c => { obj(c, 'conditions', `conditions ${id}`); return { t: str(c.libelle || c.t), kw: c.mots_cles || c.kw }; });
+    const ex = x.exception || x.exc; o.exc = ex ? { t: str(obj(ex, 'exception', `conditions ${id}`).libelle || ex.t), kw: ex.mots_cles || ex.kw } : null; o.e = str(x.explication || x.e);
     if (!o.q || o.conds.length < 1 || o.conds.some(c => !c.t || !c.kw)) throw new Error(`conditions ${id} : question ou conditions incomplètes`);
   } else if (t === 'squelette') {
     o.faits = str(x.faits); o.q = str(x.question || x.q); o.min = +(x.minutes || x.min || 5); o.e = str(x.explication || x.e);
@@ -137,60 +186,121 @@ E.normItem = function (x, packId) {
   } else if (t === 'plan') {
     o.sujet = str(x.sujet); o.min = +(x.minutes || x.min || 12); o.e = str(x.explication || x.e);
     const r = x.reference || x.ref || {}; o.ref = { pb: str(r.problematique || r.pb), I: str(r.I), IA: str(r.IA), IB: str(r.IB), II: str(r.II), IIA: str(r.IIA), IIB: str(r.IIB) };
-    o.notions = (x.notions || []).map(n => ({ t: str(n.libelle || n.t), kw: n.mots_cles || n.kw }));
-    o.pieges = (x.pieges || []).map(str);
+    o.notions = list(x.notions, 'notions', `plan ${id}`).map(n => { obj(n, 'notions', `plan ${id}`); return { t: str(n.libelle || n.t), kw: n.mots_cles || n.kw }; });
+    o.pieges = list(x.pieges, 'pieges', `plan ${id}`).map(str);
     if (!o.sujet || !o.ref.pb || !o.ref.I || !o.ref.II) throw new Error(`plan ${id} : sujet ou plan de référence incomplet`);
   } else if (t === 'examen') {
     o.titre = str(x.titre); o.format = str(x.format || 'cas'); o.duree = +(x.duree || 180); o.sujet = str(x.sujet);
-    o.etapes = (x.etapes || []).map(e => ({ t: str(e.libelle || e.t), min: +(e.minutes || e.min || 0) }));
-    o.grille = (x.grille || []).map(str); o.corrige = str(x.corrige || ''); o.consignes = str(x.consignes || '');
+    o.etapes = list(x.etapes, 'etapes', `examen ${id}`).map(e => { obj(e, 'etapes', `examen ${id}`); return { t: str(e.libelle || e.t), min: +(e.minutes || e.min || 0) }; });
+    o.grille = list(x.grille, 'grille', `examen ${id}`).map(str); o.corrige = str(x.corrige || ''); o.consignes = str(x.consignes || '');
     if (!o.sujet || !o.titre) throw new Error(`examen ${id} : titre ou sujet manquant`);
   }
   return o;
 };
 E.normSubject = function (m, packId) {
+  if (!m || typeof m !== 'object') throw new Error('matière illisible');
   const id = str(m.id).trim(); if (!id) throw new Error('matière sans id');
   return {
     id, nom: str(m.nom || id), court: str(m.court || m.nom || id), pack: packId,
-    chapters: (m.chapitres || m.chapters || []).map((c, i) => ({ id: str(c.id || (id + i)), code: str(c.code || ''), t: str(c.titre || c.t || ''), noyau: str(c.noyau || ''), pieges: str(c.pieges || ''), tableau: str(c.tableau || '') })),
+    chapters: list(m.chapitres || m.chapters, 'chapitres', `matière ${id}`).filter(c => c && typeof c === 'object').map((c, i) => ({ id: str(c.id || (id + i)), code: str(c.code || ''), t: str(c.titre || c.t || ''), noyau: str(c.noyau || ''), pieges: str(c.pieges || ''), tableau: str(c.tableau || '') })),
     examen: m.examen || null, ordre: m.ordre != null ? +m.ordre : 99
   };
 };
-/* Vérifie un pack et renvoie un rapport ; ne modifie rien */
+E.FORMATS = ['cas', 'dissertation', 'commentaire', 'qcm', 'oral'];
+/* Mots absolus : s'ils ne figurent que dans les leurres, ils trahissent la bonne réponse (règle 3 de FORMAT_PACK.md) */
+const ABSOLUTE = ['toujours', 'jamais', 'seulement', 'uniquement', 'exclusivement', 'systematiquement', 'automatiquement', 'necessairement', 'obligatoirement', 'en aucun cas', 'dans tous les cas', 'quel que soit', 'quelle que soit'];
+const absWords = s => { const w = ' ' + words(s).join(' ') + ' '; return ABSOLUTE.filter(a => w.indexOf(' ' + a + ' ') >= 0); };
+/* Contrôles de qualité d'un item : uniquement des avertissements (un pack déjà importé ou intégré ne perd jamais de question) */
+function itemWarnings(o, x, declared) {
+  const W = [], id = o.id, kwIssue = (spec, where) => { const p = E.specIssue(spec); if (p) W.push(`${id} : ${where ? where + ' : ' : ''}${p}.`); };
+  const sj = declared[o.s];
+  if (sj && o.ch && !sj.has(o.ch)) W.push(`${id} : chapitre « ${o.ch} » absent de la matière « ${o.s} » (il sera créé sans titre).`);
+  if (o.type === 'notion') {
+    const lens = [o.a].concat(o.l).map(s => s.length), mx = Math.max.apply(null, lens), mnL = Math.min.apply(null, o.l.map(s => s.length));
+    if (o.a.length === mx && o.a.length > 1.4 * mnL) W.push(`${id} : la bonne réponse du QCM est nettement la plus longue.`);
+    else if (o.a.length * 1.4 < mnL) W.push(`${id} : la bonne réponse du QCM est nettement la plus courte.`);
+    if (o.l.length < 3) W.push(`${id} : ${o.l.length} leurres (3 attendus).`);
+    const na = norm(o.a), nl = o.l.map(norm);
+    if (nl.includes(na)) W.push(`${id} : un leurre est identique à la bonne réponse.`);
+    if (new Set(nl).size < nl.length) W.push(`${id} : deux leurres identiques.`);
+    const inA = absWords(o.a), inL = [...new Set([].concat.apply([], o.l.map(absWords)))].filter(a => !inA.includes(a));
+    if (inL.length) W.push(`${id} : mot absolu « ${inL.join(' », « ')} » seulement dans les leurres (indice pour deviner).`);
+    if (x.vf && typeof x.vf === 'object' && typeof x.vf.vrai !== 'boolean') W.push(`${id} : vrai/faux sans réponse claire (« vrai » doit valoir true ou false).`);
+    if (o.tr) {
+      if ((o.tr.match(/_{3,}/g) || []).length > 1) W.push(`${id} : la phrase à trou contient plusieurs trous ; un seul est demandé.`);
+      if (!(o.trA || []).filter(a => a.trim()).length) W.push(`${id} : phrase à trou sans réponse (elle ne sera pas posée).`);
+    }
+    kwIssue(o.kw);
+  } else if (o.type === 'classement') {
+    if (o.cats.length > 6) W.push(`${id} : ${o.cats.length} catégories ; au-delà de 6, pas de touche clavier.`);
+  } else if (o.type === 'conditions') {
+    o.conds.forEach((c, i) => kwIssue(c.kw, `condition ${i + 1}`));
+    if (o.exc) { if (!o.exc.kw) W.push(`${id} : exception sans mots_cles (jamais trouvée).`); else kwIssue(o.exc.kw, 'exception'); }
+    else W.push(`${id} : pas d'exception (règle 2 : toujours la règle et son exception ou sa limite).`);
+  } else if (o.type === 'squelette') {
+    o.fields.forEach(f => { if (!f.kw) W.push(`${id} : étape « ${f.k} » sans mots_cles (notée 50 % dès qu'elle est remplie).`); else kwIssue(f.kw, `étape « ${f.k} »`); });
+    const pb = o.fields.find(f => f.k === 'probleme');
+    if (pb && pb.a && !E.isQuestion(pb.a)) W.push(`${id} : le problème de droit attendu n'est pas formulé comme une question.`);
+  } else if (o.type === 'plan') {
+    o.notions.forEach((n, i) => { if (!n.kw) W.push(`${id} : notion attendue n° ${i + 1} sans mots_cles (jamais trouvée).`); else kwIssue(n.kw, `notion attendue n° ${i + 1}`); });
+    if (!E.isQuestion(o.ref.pb)) W.push(`${id} : la problématique de référence n'est pas formulée comme une question.`);
+  } else if (o.type === 'examen') {
+    if (!E.FORMATS.includes(o.format)) W.push(`${id} : format d'examen inconnu « ${o.format} ».`);
+    const tot = o.etapes.reduce((a, e) => a + (e.min || 0), 0);
+    if (tot > o.duree) W.push(`${id} : les étapes durent ${tot} min pour une épreuve de ${o.duree} min.`);
+  }
+  return W;
+}
+function examWarnings(sj) {
+  const W = [], ex = sj.examen; if (!ex) return W;
+  if (typeof ex !== 'object') return [`matière « ${sj.id} » : examen illisible.`];
+  [['date', "date d'examen"], ['debut', 'date de reprise (debut)'], ['fond', 'date « fond »'], ['methode', 'date « méthode »']].forEach(([k, l]) => {
+    if (ex[k] && E.dayOr(ex[k], null) == null) W.push(`matière « ${sj.id} » : ${l} illisible « ${ex[k]} » (format AAAA-MM-JJ).`);
+  });
+  if (ex.format && !E.FORMATS.includes(ex.format)) W.push(`matière « ${sj.id} » : format d'examen inconnu « ${ex.format} » (${E.FORMATS.join(', ')}).`);
+  return W;
+}
+/* Vérifie un pack et renvoie un rapport ; ne modifie rien.
+   Erreurs : l'item est écarté (ou le pack refusé à l'import). Avertissements : l'item est gardé, mais il mérite une correction. */
 E.checkPack = function (pk) {
   const errors = [], warnings = [];
-  if (!pk || typeof pk !== 'object') return { ok: false, errors: ['Fichier illisible : ce n\'est pas un pack.'], warnings };
+  if (!pk || typeof pk !== 'object' || Array.isArray(pk)) return { ok: false, errors: ['Fichier illisible : ce n\'est pas un pack.'], warnings, subjects: [], items: [], pack: { id: '', titre: '', version: 1, auteur: '' } };
   if (pk.format !== 'revision-pack-1') errors.push('Champ « format » attendu : "revision-pack-1".');
   if (!pk.id) errors.push('Champ « id » du pack manquant.');
-  const subjects = [], items = [], ids = new Set();
-  (pk.matieres || []).forEach(m => { try { subjects.push(E.normSubject(m, pk.id)); } catch (e) { errors.push(e.message); } });
-  (pk.items || []).forEach((x, i) => {
-    try { const o = E.normItem(x, pk.id); if (ids.has(o.id)) errors.push(`id en double : ${o.id}`); ids.add(o.id); items.push(o); }
+  const subjects = [], items = [], ids = new Set(), raw = [];
+  if (pk.matieres != null && !Array.isArray(pk.matieres)) errors.push('Champ « matieres » : une liste est attendue.');
+  if (pk.items != null && !Array.isArray(pk.items)) errors.push('Champ « items » : une liste est attendue.');
+  (Array.isArray(pk.matieres) ? pk.matieres : []).forEach(m => { try { subjects.push(E.normSubject(m, pk.id)); } catch (e) { errors.push(e.message); } });
+  (Array.isArray(pk.items) ? pk.items : []).forEach((x, i) => {
+    try { const o = E.normItem(x, pk.id); if (ids.has(o.id)) errors.push(`id en double : ${o.id}`); ids.add(o.id); items.push(o); raw.push(x); }
     catch (e) { errors.push(`item n° ${i + 1} : ${e.message}`); }
   });
-  items.forEach(o => {
-    if (o.type === 'notion') {
-      const lens = [o.a].concat(o.l).map(s => s.length), mx = Math.max.apply(null, lens);
-      if (o.a.length === mx && o.a.length > 1.4 * Math.min.apply(null, o.l.map(s => s.length))) warnings.push(`${o.id} : la bonne réponse du QCM est nettement la plus longue.`);
-    }
+  const declared = {}; subjects.forEach(sj => { declared[sj.id] = new Set(sj.chapters.map(c => c.id)); warnings.push.apply(warnings, examWarnings(sj)); });
+  const undeclared = {}, seenQ = {};
+  items.forEach((o, i) => {
+    if (!declared[o.s]) undeclared[o.s] = (undeclared[o.s] || 0) + 1;
+    warnings.push.apply(warnings, itemWarnings(o, raw[i], declared));
+    if (o.type === 'notion') { const k = o.s + '|' + norm(o.q); if (seenQ[k]) warnings.push(`${o.id} : même question que ${seenQ[k]}.`); else seenQ[k] = o.id; }
   });
+  Object.keys(undeclared).forEach(s => warnings.push(`matière « ${s} » non déclarée dans le pack (${undeclared[s]} élément${undeclared[s] > 1 ? 's' : ''}) : normal si elle existe déjà dans l'appli.`));
   return { ok: !errors.length, errors, warnings, subjects, items, pack: { id: str(pk.id), titre: str(pk.titre || pk.id), version: +(pk.version || 1), auteur: str(pk.auteur || '') } };
 };
 
 /* ---------- Programme du jour ---------- */
 /* ctx : { items: [item], subjects: {id: subject}, P (progression), today, pace (s/question) } */
-E.examDay = ex => (ex && ex.date ? E.dayOf(ex.date) : null);
+E.examDay = ex => (ex ? E.dayOr(ex.date, null) : null);
 E.activeSubjects = function (ctx) {
   const P = ctx.P, t = ctx.today;
   return Object.keys(ctx.subjects).filter(s => !(P.archived && P.archived[s] > 0)).map(s => {
     const ex = (P.exams && P.exams[s]) || null, xd = E.examDay(ex);
-    const debut = ex && ex.debut ? E.dayOf(ex.debut) : null;
+    const debut = ex ? E.dayOr(ex.debut, null) : null;
     return { s, ex, xd, paused: debut != null && t < debut, debut, past: xd != null && xd < t };
   });
 };
 const PROD_QUOTA = { cas: { squelette: 3, conditions: 4 }, dissertation: { plan: 2, conditions: 4 }, commentaire: { conditions: 3 }, qcm: {}, oral: { conditions: 3 } };
 E.PROD_QUOTA = PROD_QUOTA;
 const PROD_SEC = { squelette: 330, conditions: 120, plan: 780 };
+E.PROD_SEC = PROD_SEC;
 E.subjectState = function (ctx, a) {
   const P = ctx.P, t = ctx.today, its = ctx.items.filter(i => i.s === a.s);
   const mem = its.filter(i => E.MEMORY[i.type]);
@@ -206,14 +316,14 @@ E.subjectState = function (ctx, a) {
   due.sort((x, y) => E.recallAt(card(x.id), t) - E.recallAt(card(y.id), t));
   let quota = 0;
   if (unseen.length && !a.paused && !a.past) {
-    const fond = a.ex && a.ex.fond ? E.dayOf(a.ex.fond) : (xd != null ? xd - 7 : t + 13);
+    const fond = E.dayOr(a.ex && a.ex.fond, xd != null ? xd - 7 : t + 13);
     const last = t <= fond ? fond : (xd != null ? Math.max(t, xd - 2) : t);
     const left = Math.max(1, last - t + 1);
     quota = Math.ceil((unseen.length + learnedToday) / left);
   }
   const newLeft = Math.max(0, Math.min(unseen.length, quota - learnedToday));
   const prod = {};
-  const meth = a.ex && a.ex.methode ? E.dayOf(a.ex.methode) : (xd != null ? xd - 9 : null);
+  const meth = E.dayOr(a.ex && a.ex.methode, xd != null ? xd - 9 : null);
   if (!a.paused && !a.past && xd != null && meth != null && t >= meth && t < xd) {
     const q = PROD_QUOTA[(a.ex && a.ex.format) || 'cas'] || {};
     Object.keys(q).forEach(k => { const n = its.filter(i => i.type === k).length; if (n) prod[k] = Math.min(q[k], n); });
@@ -224,9 +334,9 @@ E.subjectState = function (ctx, a) {
 E.capQ = (a, pace) => (a.ex && +a.ex.minutes > 0 ? Math.max(5, Math.floor(+a.ex.minutes * 60 / (pace || 30))) : Infinity);
 /* Statistiques d'un jour, additionnées sur tous les appareils (P.ddev[appareil][jour]) */
 E.dayStats = (P, t) => {
-  const k = E.keyOf(t), o = { q: 0, ok: 0, s: {}, prod: {} };
+  const k = E.keyOf(t), o = { q: 0, ok: 0, s: {}, prod: {}, ms: 0, qm: 0 };
   const add = d => {
-    if (!d) return; o.q += d.q || 0; o.ok += d.ok || 0;
+    if (!d) return; o.q += d.q || 0; o.ok += d.ok || 0; o.ms += d.ms || 0; o.qm += d.qm || 0;
     Object.keys(d.s || {}).forEach(s => { const x = o.s[s] || (o.s[s] = { q: 0, ok: 0, sec: 0 }), y = d.s[s]; x.q += y.q || 0; x.ok += y.ok || 0; x.sec += y.sec || 0; });
     Object.keys(d.prod || {}).forEach(p => { o.prod[p] = (o.prod[p] || 0) + d.prod[p]; });
   };
@@ -235,6 +345,22 @@ E.dayStats = (P, t) => {
   return o;
 };
 E.dayKeys = P => { const s = new Set(Object.keys(P.days || {})); Object.values(P.ddev || {}).forEach(dv => Object.keys(dv).forEach(k => s.add(k))); return [...s]; };
+/* Rythme réel, en secondes par question de mémoire. Depuis la v1.6, chaque appareil compte à part le temps passé dans les rounds
+   de mémoire (d.ms) et les questions répondues pendant ce temps (d.qm) : leur rapport est exact. Le temps total du jour comprend aussi
+   les exercices de production et les examens blancs, qui gonflaient le rythme : il ne sert plus que pour les journées sans ce détail
+   (anciennes, ou le jour de la mise à jour), et seulement tant qu'il n'y a pas assez de journées détaillées. */
+E.pace = function (P) {
+  const tb = E.timeByDay(P); let q = 0, sec = 0, qm = 0, secm = 0;
+  E.dayKeys(P).forEach(k => {
+    const d = E.dayStats(P, E.dayOf(k));
+    if (d.ms > 0 && d.qm >= 10) { qm += d.qm; secm += d.ms; }
+    else if (d.q >= 10 && tb[k]) { q += d.q; sec += tb[k]; }
+  });
+  const clamp = x => Math.min(75, Math.max(15, x));
+  if (qm >= 60) return clamp(secm / qm);
+  if (q + qm >= 60) return clamp((sec + secm) / (q + qm));
+  return 30;
+};
 /* Objectif du jour, figé à la première ouverture (P.goal) */
 E.computeGoal = function (ctx) {
   const t = ctx.today, pace = ctx.pace || 30, per = {};
@@ -317,9 +443,15 @@ E.prodScore = function (P, s, n) {
   if (!L.length) return null;
   return { m: L.reduce((a, x) => a + x.score, 0) / L.length, n: L.length };
 };
+/* Réussite par étape du raisonnement. Une étape absente (ex. pas d'exception attendue) n'est pas comptée ;
+   la grille cochée après un examen blanc est rangée à part (« blanc ») pour ne pas se mêler à la grille des plans. */
 E.stepStats = function (P, s) {
   const acc = {};
-  (P.prod || []).filter(x => !s || x.s === s).forEach(x => Object.keys(x.parts || {}).forEach(k => { const a = acc[k] || (acc[k] = { sum: 0, n: 0 }); a.sum += x.parts[k]; a.n++; }));
+  (P.prod || []).filter(x => !s || x.s === s).forEach(x => Object.keys(x.parts || {}).forEach(k => {
+    const v = x.parts[k]; if (typeof v !== 'number' || !Number.isFinite(v)) return;
+    const key = x.type === 'examen' && k === 'grille' ? 'blanc' : k;
+    const a = acc[key] || (acc[key] = { sum: 0, n: 0 }); a.sum += v; a.n++;
+  }));
   return acc;
 };
 /* Fourchette de note : transparente, recalée sur les vraies notes et les examens blancs notés */
@@ -344,16 +476,26 @@ E.estimate = function (ctx, s) {
 E.needed = function (ex, target) {
   if (!ex || !ex.compo || !ex.compo.length) return null;
   const tgt = ex.compo.find(c => c.cible); if (!tgt) return null;
-  let tot = 0, acc = 0, hyp = false;
-  ex.compo.forEach(c => { tot += +c.coef; if (c === tgt) return; let n = c.note; if (n == null || n === '') { n = c.hyp; hyp = true; } acc += +c.coef * +n; });
+  let tot = 0, acc = 0, hyp = false, ok = true;
+  ex.compo.forEach(c => { tot += +c.coef; if (c === tgt) return; let n = c.note; if (n == null || n === '') { n = c.hyp; hyp = true; } if (n == null || n === '' || !Number.isFinite(+n)) ok = false; acc += +c.coef * +n; });
   const need = (target * tot - acc) / +tgt.coef;
+  /* Une note inconnue sans hypothèse, ou des coefficients illisibles : pas de calcul plutôt qu'un « NaN » */
+  if (!ok || !Number.isFinite(need)) return null;
   return { need: Math.round(need * 10) / 10, hyp };
 };
 
 /* ---------- Fusion de deux progressions (export d'un autre appareil) ---------- */
-E.blankP = () => ({ v: 2, estH: {}, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, settings: {}, mig: {}, upd: 0 });
+E.blankP = () => ({ v: 2, epoch: 0, estH: {}, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, settings: {}, mig: {}, upd: 0 });
+/* La fusion est une union (rien ne se perd) ; seule exception, la remise à zéro : P.epoch en garde la date,
+   et tout ce qui vient d'avant la remise à zéro la plus récente est écarté, quel que soit l'appareil d'où ça vient.
+   Les réglages et les marques de reprise de chaque appareil sont gardés. */
 E.merge = function (A, B) {
-  const o = Object.assign(E.blankP(), A), n = x => x || 0;
+  const n = x => x || 0, ea = n(A && A.epoch), eb = n(B && B.epoch);
+  A = A || {}; B = B || {};
+  if (eb > ea) A = { v: 2, epoch: eb, settings: A.settings || {}, mig: A.mig || {}, upd: A.upd };
+  else if (ea > eb) B = { v: 2, epoch: ea, settings: B.settings || {}, mig: B.mig || {}, upd: B.upd };
+  const o = Object.assign(E.blankP(), A);
+  o.epoch = Math.max(ea, eb);
   o.cards = Object.assign({}, B.cards || {});
   Object.keys(A.cards || {}).forEach(id => { const a = A.cards[id], b = o.cards[id]; if (!b || n(a.n) > n(b.n) || (n(a.n) === n(b.n) && n(a.last) >= n(b.last))) o.cards[id] = a; });
   o.days = Object.assign({}, B.days || {});
