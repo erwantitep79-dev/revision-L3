@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.8 (7 déc. 2026)';
+const VERSION = '1.9 (7 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -15,6 +15,7 @@ const PLAN_GRID = ['Ma problématique est une vraie question, à laquelle mon pl
 const BLANK_GRID = { cas: ["J'ai posé un problème de droit par question, sous forme de question.", "J'ai cité chaque règle avec toutes ses conditions et son texte.", "J'ai donné l'exception ou l'argument adverse.", "J'ai appliqué la règle aux faits, fait par fait.", "J'ai conclu nettement chaque question.", "J'ai vérifié la forme sociale et la date des faits."], dissertation: ["Mon accroche mène au sujet.", "J'ai défini les termes et délimité le sujet.", "Ma problématique est une question à laquelle mon plan répond.", "Mon plan est en deux parties qui avancent une idée chacune.", "Chaque sous-partie contient une règle précise et sa limite.", "J'ai cité les textes et les arrêts exacts."], commentaire: ["Ma fiche d'arrêt est exacte (qui parle, qui gagne).", "Mon problème de droit est abstrait.", "Mon plan est tiré de l'arrêt, pas du cours.", "J'ai donné la valeur et la portée."], qcm: [], oral: [] };
 /* ---------- Atelier dissertation et corrections de Claude (V1.8) ---------- */
 const AFMT = { sprint: { l: 'Sprint', d: 'Problématique et titres du I et du II', m: 10 }, plan: { l: 'Plan détaillé', d: 'Problématique, plan et contenu de chaque partie', m: 60 }, intro: { l: 'Introduction et plan', d: 'Introduction rédigée, puis le plan détaillé', m: 90 }, copie: { l: 'Copie entière', d: 'Trois heures, comme le jour de la colle', m: 180 } };
+const ATELIER_URL = 'https://claude.ai/artifact/A4bBcU5btXWakwYceZPyKM';
 const CW = { sprint: 0.3, plan: 0.6, intro: 0.9, copie: 1.5, cas: 1.5, partiel: 0.6 };
 const CFMTL = { sprint: 'sprint', plan: 'plan détaillé', intro: 'introduction et plan', copie: 'copie entière', cas: 'cas pratique', partiel: 'cas pratique partiel' };
 const PRIO = { pb: 'Problématique', titres: 'Titres qui ne répondent pas au sujet', plan: 'Plan descriptif ou déséquilibré', exc: 'Règle sans son exception', prof: 'Position de la prof absente', intro: 'Introduction incomplète', refs: 'Références absentes ou inexactes', redac: 'Rédaction : chapeaux, transitions, style', temps: 'Gestion du temps', qual: 'Qualification des faits', cond: 'Conditions de la règle incomplètes', appli: 'Application aux faits', concl: 'Conclusion de chaque question' };
@@ -278,7 +279,8 @@ function todayView() {
   h += `<h2>Autres séances</h2><div class="grid2">
     ${Object.keys(C.seed.tensions || {}).filter(x => C.subjects[x] && !isArch(x)).map(x => `<button class="item" data-act="tensions" data-s="${esc(x)}"><b>Tensions · ${esc(court(x))}</b><span class="small mut">${x === 'cs' ? 'Pôles, sujets, ce que pense la prof.' : 'Les sept tensions et leurs règles.'}</span></button>`).join('')}
     ${(() => { const ds0 = E.activeSubjects(ctx).filter(a => !a.paused && !a.past && a.ex && a.ex.format === 'dissertation').map(a => a.s)[0]; if (!ds0) return ''; const A = P.atelier && P.atelier.s === ds0 ? P.atelier : null; return `<button class="item" data-act="atelier" data-s="${esc(ds0)}"><b>Atelier dissertation</b><span class="small mut">${A && A.stage === 'write' ? 'Copie en cours : « ' + esc(A.suj) + ' »' : A && A.stage === 'sent' ? 'Correction de Claude à coller' : 'Sujet tiré, chrono, correction par Claude.'}</span></button>`; })()}
-    <button class="item" data-act="corrpaste"><b>Coller une correction de Claude</b><span class="small mut">La note compte dans ton estimation.</span></button>
+    <a class="item" href="${ATELIER_URL}" target="_blank" rel="noopener"><b>Atelier dans Claude</b><span class="small mut">Claude corrige ta copie dans la page, la note s'enregistre.</span></a>
+    <button class="item" data-act="corrpaste"><b>Coller une correction de Claude</b><span class="small mut">Ou les notes copiées depuis l'atelier : elles comptent dans ton estimation.</span></button>
     <button class="item" data-act="weak"><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Tes notions les moins sûres.'}</span></button>
     ${(() => { const gs = errorsBySubject(); return gs.length ? gs.map(g => `<button class="item" data-act="errors" data-s="${esc(g.s)}"><b>Mes erreurs · ${esc(court(g.s))}</b><span class="small mut">${pl(g.its.length, 'notion ratée', 'notions ratées')} à leur dernière question.</span></button>`).join('') : `<button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Aucune pour le moment : ce bouton lance tes notions les moins sûres.</span></button>`; })()}</div>`;
   if (!standalone()) h += `<p class="tiny soft" style="margin-top:16px">${/iPhone|iPad/.test(navigator.userAgent) ? 'Astuce : dans Safari, Partager puis « Sur l\'écran d\'accueil » pour l\'avoir comme une appli, même sans réseau.' : 'Astuce : installe l\'appli (icône dans la barre d\'adresse) pour l\'ouvrir sans réseau.'}</p>`;
@@ -332,18 +334,18 @@ function tensionsView() {
   return h;
 }
 function parseCorr(txt) {
-  const out = [], re = /RV-CORR\s+([a-z]+)\s+([a-z]+)\s+(\d{1,2}(?:[.,]\d{1,2})?)(?:\s*\/\s*20)?[ \t]*([a-z]+(?:[ \t]*,[ \t]*[a-z]+)*)?[ \t]*(?:[«"“][ \t]*([^»"”\n]+?)[ \t]*[»"”])?/gi;
+  const out = [], re = /RV-CORR\s+([a-z]+)\s+([a-z]+)\s+(\d{1,2}(?:[.,]\d{1,2})?)(?:\s*\/\s*20)?[ \t]*([a-z]+(?:[ \t]*,[ \t]*[a-z]+)*)?[ \t]*(?:[«"“][ \t]*([^»"”\n]+?)[ \t]*[»"”])?(?:[ \t]*@(\d{4}-\d{2}-\d{2}))?(?:[ \t]*#([a-z0-9]{4,40}))?/gi;
   let m; while ((m = re.exec(String(txt || '')))) {
     const s = m[1].toLowerCase(), fmt = m[2].toLowerCase(), note = parseFloat(m[3].replace(',', '.'));
     if (!C.subjects[s] || !CW[fmt] || !(note >= 0 && note <= 20)) { out.push({ err: true, raw: m[0].trim() }); continue; }
-    out.push({ s, fmt, note, prio: [...new Set((m[4] || '').toLowerCase().split(/\s*,\s*/).filter(k => PRIO[k]))].slice(0, 3), suj: (m[5] || '').trim() });
+    out.push({ s, fmt, note, prio: [...new Set((m[4] || '').toLowerCase().split(/\s*,\s*/).filter(k => PRIO[k]))].slice(0, 3), suj: (m[5] || '').trim(), day: m[6] || null, ref: m[7] || null });
   }
   return out;
 }
 function saveCorr(c, link) {
-  const k = KEY(), dup = P.notes.find(n => n.kind === 'claude' && n.s === c.s && n.fmt === c.fmt && +n.note === c.note && (n.suj || '') === c.suj && n.day === k);
+  const k = c.day || KEY(), dup = P.notes.find(n => n.kind === 'claude' && ((c.ref && n.ref === c.ref) || (n.s === c.s && n.fmt === c.fmt && +n.note === c.note && (n.suj || '') === c.suj && n.day === k)));
   if (dup) return { dup: true, n: dup };
-  const n = { id: uid('n'), s: c.s, kind: 'claude', fmt: c.fmt, w: CW[c.fmt], note: c.note, prio: c.prio, suj: c.suj, label: 'Claude · ' + CFMTL[c.fmt] + (c.suj ? ' · « ' + c.suj + ' »' : ''), day: k, at: Date.now(), link: link || null, u: Date.now() };
+  const n = { id: uid('n'), s: c.s, kind: 'claude', fmt: c.fmt, w: CW[c.fmt], note: c.note, prio: c.prio, suj: c.suj, label: 'Claude · ' + CFMTL[c.fmt] + (c.suj ? ' · « ' + c.suj + ' »' : ''), day: k, ref: c.ref || null, at: Date.now(), link: link || null, u: Date.now() };
   P.notes.push(n); saveP(); syncSoon();
   try { snapEst(); } catch (e) {}
   return { n };
@@ -453,7 +455,7 @@ function atelierView() {
     h += `<h2>Tes corrections</h2><div class="card">${ns.slice(0, 8).map(n => `<div class="row sb small" style="padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap;align-items:flex-start;gap:10px"><span>${esc(n.day ? n.day.slice(8, 10) + '/' + n.day.slice(5, 7) : '')} · ${esc(CFMTL[n.fmt] || '')}${n.suj ? ' · « ' + esc(n.suj) + ' »' : ''}${(n.prio || []).length ? `<br><span class="tiny soft">${n.prio.map(k => esc(PRIO[k])).join(' · ')}</span>` : ''}</span><b>${fr(n.note)}/20</b></div>`).join('')}
       ${tk.length ? `<p class="small" style="margin:10px 0 0">Ce que je relève le plus : ${tk.slice(0, 3).map(k => `<b>${esc(PRIO[k])}</b> (${tally[k]})`).join(', ')}.</p>` : ''}</div>`;
   }
-  h += `<button class="btn quiet" data-act="corrpaste">Coller une correction faite ailleurs</button>`;
+  h += `<button class="btn quiet" data-act="corrpaste">Coller une correction faite ailleurs</button><p class="small" style="margin-top:10px">Pour une correction sans copier-coller : <a href="${ATELIER_URL}" target="_blank" rel="noopener">l'atelier dans Claude</a> corrige ta copie dans la page et garde tes notes.</p>`;
   return h;
 }
 function subjectView() {
@@ -572,10 +574,27 @@ function packPrompt(sid) {
 }
 
 /* ---------- Progrès ---------- */
+function appSnap() {
+  const t = T(), ctx = ctxNow(), tb = E.timeByDay(P), sub = {};
+  ['cs', 'soc'].filter(s => C.subjects[s]).forEach(s => {
+    const ex = P.exams[s] || {}, xd = E.examDay(ex), dd = xd != null ? Math.max(t, xd) : t, m = E.mastery(ctx, s, null, dd), es = E.estimate(ctx, s), cal = es && es.ev ? es.ev.find(x => x.k === 'calcul') : null;
+    const st = E.stepStats(P, s), weak = Object.keys(st).filter(k => st[k].n >= 3).map(k => [k, st[k].sum / st[k].n]).sort((a, b) => a[1] - b[1])[0];
+    const g = errorsBySubject().find(x => x.s === s);
+    sub[s] = { M: Math.round(m.r * 1000) / 1000, seen: m.seen, tot: m.tot, acq: m.acq, err: g ? g.its.length : 0, weak: weak ? (FIELDN[weak[0]] || weak[0]) : '',
+      ch: subj(s).chapters.map(c => { const mm = E.mastery(ctx, s, c.id, dd); return mm.tot ? [c.code || '', c.t, Math.round(mm.r * 100) / 100] : null; }).filter(Boolean),
+      brute: cal ? Math.round(cal.v * 10) / 10 : null, wcalc: cal ? Math.round(cal.w * 100) / 100 : null,
+      notes: (P.notes || []).filter(n => n.s === s && n.kind !== 'claude' && n.note != null && n.note !== '').map(n => ({ label: n.label, v: +n.note, w: n.w != null ? +n.w : (n.kind === 'blanc' ? 1.5 : (n.memeFormat === false ? 0.5 : 1)) })),
+      compo: ex.compo || null };
+  });
+  const sec7 = [...Array(7)].reduce((a, _, i) => a + (tb[E.keyOf(t - i)] || 0), 0), q7 = [...Array(7)].reduce((a, _, i) => a + (E.dayStats(P, t - i).q || 0), 0);
+  const j = JSON.stringify({ v: 1, at: Date.now(), sec7, q7, sub }), u8 = new TextEncoder().encode(j);
+  let bin = ''; u8.forEach(b => { bin += String.fromCharCode(b); });
+  return 'RV-APP1 ' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 function progressView() {
   const t = T(), ctx = ctxNow(), tb = E.timeByDay(P);
   const week = [...Array(7)].reduce((a, _, i) => a + (tb[E.keyOf(t - i)] || 0), 0), tot = Object.values(tb).reduce((a, x) => a + x, 0);
-  let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
+  let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression et colle le code dans l'atelier (vue Progrès).</p><div class="grid2"><a class="btn" href="${ATELIER_URL}" target="_blank" rel="noopener">Ouvrir l'atelier</a><button class="btn ghost" data-act="appsnap">Envoyer ma progression à l'atelier</button></div><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller les notes de l'atelier</button></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
   const days = [...Array(14)].map((_, i) => t - 13 + i), mx = Math.max(1800, ...days.map(d => tb[E.keyOf(d)] || 0));
   h += `<div class="chart" aria-label="Temps travaillé sur 14 jours">${days.map(d => `<i class="${d === t ? 't' : ''}" style="height:${Math.round((tb[E.keyOf(d)] || 0) / mx * 100)}%" title="${E.fmtDay(d)} : ${fmtMin(tb[E.keyOf(d)] || 0)}"></i>`).join('')}</div><div class="chartl">${days.map(d => `<span>${new Date(d * 864e5).getUTCDate()}</span>`).join('')}</div>
     ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (10 min au moins par jour) · record de série en round : ${Object.keys(P.rec.best).map(k => k + ' q. → ' + P.rec.best[k]).join(', ') || '—'} · rounds parfaits : ${P.rec.perfect || 0}</p></div>`;
@@ -1399,10 +1418,11 @@ APP.addEventListener('click', async ev => {
       const c = ok.find(x => A && x.s === A.s) || ok[0]; if (A && !c.suj) c.suj = A.suj;
       const res = saveCorr(c, A ? A.id : null); if (A) { A.stage = 'done'; A.noteId = res.n.id; } saveP(); render(); return toast(corrToast(res)); }
     case 'corrpaste': SHEET = { k: 'corrpaste' }; return render();
+    case 'appsnap': return copyText(appSnap(), 'Code copié : colle-le dans l\'atelier, vue Progrès.');
     case 'corrsave': { const r = parseCorr((document.getElementById('cpaste') || {}).value), ok = r.filter(x => !x.err), er = document.getElementById('cperr');
       if (!r.length) { if (er) er.textContent = 'Aucune ligne RV-CORR trouvée : copie bien la fin de la correction de Claude.'; return; }
       if (!ok.length) { if (er) er.textContent = 'Ligne illisible : ' + r[0].raw; return; }
-      const res = ok.map(c => saveCorr(c, null)); SHEET = null; render(); return toast(res.length > 1 ? res.filter(x => !x.dup).length + ' corrections enregistrées.' : corrToast(res[0])); }
+      const res = ok.map(c => saveCorr(c, null)), nn = res.filter(x => !x.dup).length; SHEET = null; render(); return toast(res.length === 1 ? corrToast(res[0]) : !nn ? 'Ces notes étaient déjà enregistrées.' : nn === 1 ? '1 nouvelle note enregistrée.' : nn + ' nouvelles notes enregistrées.'); }
     case 'quit': SHEET = { k: 'quit', at: SHEET && SHEET.at || Date.now() }; return paintRun();
     case 'pause': SHEET = { k: 'pause', at: Date.now() }; return paintRun();
     case 'prev': if (!R || !R.hist.length) return; SHEET = { k: 'prev', i: R.hist.length - 1, at: Date.now() }; return paintRun();

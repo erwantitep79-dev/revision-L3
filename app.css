@@ -146,3 +146,6 @@ kbd{font-family:inherit;font-size:12px;border:1px solid var(--line2);border-radi
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}
 .chips button[aria-pressed="true"]{border-color:var(--acc);background:var(--acc2);color:var(--acc)}
+/* V1.9 : liens vers l'atelier dans Claude */
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+a.item{text-decoration:none;color:inherit}
