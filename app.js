@@ -157,10 +157,15 @@ function applySeeds() {
   if (P.settings.budget == null) P.settings.budget = 120;
   if (P.settings.bloc == null) P.settings.bloc = 120;
   P.mig = P.mig || {}; if (!P.mig.bloc120) { P.mig.bloc120 = 1; if (+P.settings.bloc === 90) P.settings.bloc = 120; }
-  /* 7 déc. 2026 : PLATINI avait changé de matière à 75 min dans le bloc de contrats spéciaux. On remet ce bloc (le temps déjà fait est gardé) et on garde l'autre pour y revenir. */
-  if (!P.mig.blocCs7 && P.bloc && P.bloc.day === KEY() && P.bloc.s !== 'cs' && itemsOf('cs').length) {
-    P.mig.blocCs7 = 1; const m = (+P.settings.bloc || 0) * 60, done = secOn('cs');
-    if (m && done < m) { const cur = Object.assign({}, P.bloc); delete cur.back; P.bloc = { day: KEY(), s: 'cs', t0: 0, n: cur.prev === 'cs' ? Math.max(1, cur.n - 1) : 1, back: secOn(cur.s) - cur.t0 >= 300 ? cur : undefined }; }
+  /* 7 déc. 2026 : le bloc de contrats spéciaux de PLATINI (1 h 09) était perdu après un changement de matière. On le remet avec le temps de contrats spéciaux du jour, et on garde l'autre bloc pour y revenir. */
+  if (!P.mig.blocCs7b && P.bloc && P.bloc.day === KEY() && itemsOf('cs').length) {
+    P.mig.blocCs7b = 1; const mp = blocMap(), m = (+P.settings.bloc || 0) * 60, done = secOn('cs');
+    if (P.bloc.back) { mp[P.bloc.back.s] = { t0: P.bloc.back.t0, n: P.bloc.back.n }; delete P.bloc.back; }
+    const elCs = P.bloc.s === 'cs' ? done - P.bloc.t0 : mp.cs ? done - mp.cs.t0 : 0;
+    if (m && done < m && done >= 300 && elCs < done) {
+      if (P.bloc.s !== 'cs') { mp[P.bloc.s] = { t0: P.bloc.t0, n: P.bloc.n }; P.bloc = { day: KEY(), s: 'cs', t0: 0, n: 1, prev: P.bloc.s }; delete mp.cs; }
+      else P.bloc.t0 = 0;
+    }
   }
   saveNow();
 }
@@ -810,6 +815,12 @@ function blocSubjects() {
   return E.activeSubjects(baseCtx()).filter(a => !a.paused && !a.past && !(a.ex && +a.ex.minutes > 0) && itemsOf(a.s).length)
     .sort((a, b) => (a.xd == null ? 9e9 : a.xd) - (b.xd == null ? 9e9 : b.xd)).map(a => a.s);
 }
+/* Chaque matière garde son bloc non fini jusqu'à la fin de la journée : changer de matière ne le fait jamais repartir de zéro (P.blocMap = { day, m: { matière: { t0, n } } }) */
+function blocMap() { const k = KEY(); if (!P.blocMap || P.blocMap.day !== k) P.blocMap = { day: k, m: {} }; return P.blocMap.m; }
+function openBloc(s, prevS, n, m) {
+  const r = blocMap()[s];
+  return r && secOn(s) - r.t0 < m * 60 ? { day: KEY(), s, t0: r.t0, n: r.n, prev: prevS } : { day: KEY(), s, t0: secOn(s), n, prev: prevS };
+}
 function currentBloc(peek) {
   const m = blocMin(); if (!m) return null;
   const subs = blocSubjects(); if (subs.length < 2) return null;
@@ -819,28 +830,35 @@ function currentBloc(peek) {
     const prevFirst = P.blocFirst && P.blocFirst.day !== k ? P.blocFirst.s : null;
     const s0 = subs.find(x => x !== prevFirst) || subs[0];
     b = { day: k, s: s0, t0: secOn(s0), n: 1 };
-    if (peek) return { s: b.s, el: 0, m, n: 1, next: subs[(subs.indexOf(s0) + 1) % subs.length] };
+    if (peek) return { s: b.s, el: 0, m, n: 1, back: null, next: subs[(subs.indexOf(s0) + 1) % subs.length] };
     P.bloc = b; if (!P.blocFirst || P.blocFirst.day !== k) P.blocFirst = { day: k, s: s0 }; saveP();
   }
   if (secOn(b.s) - b.t0 >= m * 60 && !peek) {
     const s1 = subs[(subs.indexOf(b.s) + 1) % subs.length];
-    b = P.bloc = { day: k, s: s1, t0: secOn(s1), n: b.n + 1, prev: b.s }; saveP();
+    delete blocMap()[b.s];
+    b = P.bloc = openBloc(s1, b.s, b.n + 1, m); saveP();
   }
-  const back = b.back && subs.includes(b.back.s) && b.back.s !== b.s && secOn(b.back.s) - b.back.t0 < m * 60 ? { s: b.back.s, el: Math.max(0, secOn(b.back.s) - b.back.t0), n: b.back.n } : null;
+  const mp = P.blocMap && P.blocMap.day === k ? P.blocMap.m : {};
+  let back = null;
+  subs.forEach(x => { if (x === b.s || !mp[x]) return; const el = secOn(x) - mp[x].t0; if (el >= 300 && el < m * 60 && (!back || el > back.el)) back = { s: x, el, n: mp[x].n }; });
   return { s: b.s, el: Math.max(0, secOn(b.s) - b.t0), m, n: b.n, prev: b.prev || null, back, next: subs[(subs.indexOf(b.s) + 1) % subs.length] };
+}
+function blocTo(s, cb) {
+  const mp = blocMap(); mp[cb.s] = { t0: P.bloc.t0, n: P.bloc.n };
+  const b = openBloc(s, cb.s, cb.el < 300 ? cb.n : cb.n + 1, cb.m);
+  if (!(mp[s] && b.t0 === mp[s].t0) && cb.el < 300) b.prev = cb.prev;
+  P.bloc = b; saveP();
 }
 function blocSwitch() {
   const cb = currentBloc(); if (!cb) return;
-  const old = Object.assign({}, P.bloc); delete old.back;
-  P.bloc = { day: KEY(), s: cb.next, t0: secOn(cb.next), n: cb.el < 300 ? cb.n : cb.n + 1, prev: cb.el < 300 ? cb.prev : cb.s, back: cb.el >= 300 && cb.el < cb.m * 60 ? old : undefined }; saveP();
+  blocTo(cb.next, cb);
   toast('Bloc suivant : ' + court(cb.next) + '.');
 }
-/* Revenir au bloc quitté sans l'avoir fini : son temps est gardé ; le bloc qu'on quitte reste disponible s'il a plus de 5 min */
+/* Revenir au bloc quitté sans l'avoir fini : son temps est gardé */
 function blocBack() {
   const cb = currentBloc(); if (!cb || !cb.back) return;
-  const old = Object.assign({}, P.bloc), prevB = P.bloc.back; delete old.back;
-  P.bloc = { day: KEY(), s: prevB.s, t0: prevB.t0, n: prevB.n, prev: prevB.prev, back: cb.el >= 300 && cb.el < cb.m * 60 ? old : undefined }; saveP();
-  toast('Retour au bloc : ' + court(prevB.s) + '.');
+  blocTo(cb.back.s, cb);
+  toast('Retour au bloc : ' + court(cb.back.s) + '.');
 }
 const ctxBloc = () => { const cb = currentBloc(); return cb ? Object.assign(ctxNow(), { only: cb.s }) : ctxNow(); };
 function practicePick(s, ch, n, excl, filt) {
