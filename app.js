@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '2.0 (7 déc. 2026)';
+const VERSION = '2.1 (7 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -591,10 +591,39 @@ function appSnap() {
   let bin = ''; u8.forEach(b => { bin += String.fromCharCode(b); });
   return 'RV-APP1 ' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+
+/* ---------- Mon semestre 5 : estimation de la moyenne (L3 droit privé, livret 2026-2027) ---------- */
+const SEMN = { ue3: "UE3 (droit du travail et procédure civile, épreuve unique de 2 h)", ue4: 'UE4 (assurances et communication, épreuve unique de 2 h)', ang: 'Anglais, épreuve écrite de 2 h', angtd: 'Anglais, TD', pix: 'Numérique / PIX' };
+const semGet = k => { const n = (P.notes || []).find(x => x.id === 'sem-' + k); return n && n.note !== '' && n.note != null ? +n.note : null; };
+function semSet(k, v) { P.notes = (P.notes || []).filter(x => x.id !== 'sem-' + k); if (v != null) P.notes.push({ id: 'sem-' + k, s: 'sem', label: SEMN[k] || k, note: v, kind: 'sem', date: KEY(), u: Date.now() }); else { P.gone = P.gone || {}; P.gone['sem-' + k] = Date.now(); } saveP(); syncSoon(); }
+function semEst(s) { const es = E.estimate(ctxNow(), s); return es && !es.none ? { lo: es.lo, hi: es.hi, hyp: false } : { lo: 8, hi: 12, hyp: true }; }
+function semRows() {
+  const ex = k => P.exams[k] || {}, mid = (a, b) => ({ lo: Math.round((a.lo + b.lo) / 2 * 2) / 2, hi: Math.round((a.hi + b.hi) / 2 * 2) / 2, hyp: a.hyp || b.hyp });
+  const known = (key, est) => { const v = semGet(key); return v != null ? { lo: v, hi: v, real: true, key } : Object.assign({ key }, est); };
+  const rows = [];
+  ['cs', 'soc'].forEach((s, i) => { const e = semEst(s), a = E.ueAvg(ex(s), e.lo), b = E.ueAvg(ex(s), e.hi); rows.push({ ue: 'UE' + (i + 1), nom: subj(s).nom, coef: 2, lo: a ? a.avg : e.lo, hi: b ? b.avg : e.hi, hyp: e.hyp || (a && a.hyp) || (b && b.hyp), note: 'Colle 50 %, pré-colle 30 %, TD 20 %' }); });
+  rows.push(Object.assign({ ue: 'UE3', nom: 'Droit du travail et procédure civile', coef: 2, note: 'Une épreuve unique de 2 h sur les deux matières' }, known('ue3', mid(semEst('trav'), semEst('pc')))));
+  rows.push(Object.assign({ ue: 'UE4', nom: 'Droit des assurances et communication', coef: 2, note: 'Une épreuve unique de 2 h sur les deux matières' }, known('ue4', semEst('as'))));
+  const d = semEst('dlf'), parts = [[40, d.lo, d.hi, 'Droits et libertés fondamentaux'], ...[['ang', 20], ['angtd', 20], ['pix', 20]].map(([k, w]) => { const v = semGet(k); return [w, v != null ? v : 10, v != null ? v : 10, SEMN[k], v == null, k]; })];
+  const lo = parts.reduce((a, x) => a + x[0] * x[1], 0) / 100, hi = parts.reduce((a, x) => a + x[0] * x[2], 0) / 100;
+  rows.push({ ue: 'UE5', nom: 'Culture juridique', coef: 2, lo: Math.round(lo * 10) / 10, hi: Math.round(hi * 10) / 10, hyp: d.hyp || parts.some(x => x[4]), note: 'DLF 40 %, anglais 20 % + TD 20 %, numérique 20 %', parts });
+  return rows;
+}
+function semCard() {
+  const rows = semRows(), R1 = x => Math.round(x * 10) / 10, lo = R1(rows.reduce((a, r) => a + r.lo, 0) / rows.length), hi = R1(rows.reduce((a, r) => a + r.hi, 0) / rows.length);
+  const fixed = rows.filter(r => r.real), rest = rows.filter(r => !r.real), need = rest.length ? R1((10 * rows.length - fixed.reduce((a, r) => a + r.lo, 0)) / rest.length) : null;
+  let h = `<div class="card"><h3 style="margin-top:0">Mon semestre 5 · estimation</h3><p class="small mut" style="margin:0 0 6px">L3 droit privé, 5 UE de même poids (coefficient 2 chacune).</p><div class="est">${fr(lo)} à ${fr(hi)}</div><p class="small" style="margin:2px 0 10px">${hi < 10 ? 'Semestre sous 10 dans tes deux estimations.' : lo >= 10 ? 'Semestre au-dessus de 10 dans tes deux estimations.' : 'Le 10 se joue dans la fourchette.'}${need != null ? ` Pour 10 de moyenne, il te faut <b>${fr(need)}</b> en moyenne sur les ${rest.length} UE à venir.` : ''}</p>`;
+  rows.forEach(r => {
+    h += `<div class="row sb" style="border-top:1px solid var(--line);padding:8px 0"><div style="min-width:0;flex:1"><b>${esc(r.ue)} · ${esc(r.nom)}</b><div class="small mut">${esc(r.note)}${r.hyp ? ' · avec une hypothèse à 10 là où il manque une note' : ''}</div></div><div style="text-align:right"><b>${r.lo === r.hi ? fr(r.lo) : fr(r.lo) + ' à ' + fr(r.hi)}</b>${r.real ? '<div class="small mut">note réelle</div>' : ''}</div></div>`;
+    if (r.key) h += `<div style="padding:0 0 6px"><button class="btn quiet" data-act="semedit" data-k="${r.key}">${r.real ? 'Changer la note réelle' : 'J\'ai la note : la saisir'}</button></div>`;
+    if (r.parts) h += r.parts.filter(x => x[5]).map(x => `<div class="row sb small" style="padding:2px 0"><span class="mut">${esc(x[3])} (${x[0]} %)</span><button class="btn quiet" data-act="semedit" data-k="${x[5]}">${semGet(x[5]) != null ? fr(semGet(x[5])) + ' · changer' : 'saisir la note'}</button></div>`).join('');
+  });
+  return h + `<p class="small mut" style="margin:10px 0 0">Le livret ne donne pas les règles de compensation entre UE : vérifie-les auprès de la scolarité avant de compter sur une compensation. Colle, pré-colle et TD viennent de l'écran de chaque matière. Droit de la communication n'a pas encore de fiche dans l'appli : l'estimation de l'UE4 suit celle des assurances.</p></div>`;
+}
 function progressView() {
   const t = T(), ctx = ctxNow(), tb = E.timeByDay(P);
   const week = [...Array(7)].reduce((a, _, i) => a + (tb[E.keyOf(t - i)] || 0), 0), tot = Object.values(tb).reduce((a, x) => a + x, 0);
-  let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression et colle le code dans l'atelier (vue Progrès).</p><div class="grid2"><button class="btn" data-act="atsync">Ouvrir l'atelier avec ma progression</button><button class="btn ghost" data-act="atpull">Récupérer les notes de l'atelier</button></div><p class="small mut" style="margin:8px 0 0">Un geste dans chaque sens : le premier bouton copie ta progression et ouvre l'atelier (colle-la dans le champ de la vue Progrès, elle s'importe seule). Après une correction, copie les notes dans l'atelier, puis appuie sur le second bouton ici.</p><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller des notes à la main</button></div><div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
+  let h = `<div class="top"><h1>Progrès</h1></div><div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression et colle le code dans l'atelier (vue Progrès).</p><div class="grid2"><button class="btn" data-act="atsync">Ouvrir l'atelier avec ma progression</button><button class="btn ghost" data-act="atpull">Récupérer les notes de l'atelier</button></div><p class="small mut" style="margin:8px 0 0">Un geste dans chaque sens : le premier bouton copie ta progression et ouvre l'atelier (colle-la dans le champ de la vue Progrès, elle s'importe seule). Après une correction, copie les notes dans l'atelier, puis appuie sur le second bouton ici.</p><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller des notes à la main</button></div>${semCard()}<div class="card"><div class="kpis"><div class="kpi"><b>${fmtMin(tb[KEY()] || 0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${fmtMin(week)}</b><span>7 derniers jours</span></div><div class="kpi"><b>${fmtMin(tot)}</b><span>au total</span></div></div>`;
   const days = [...Array(14)].map((_, i) => t - 13 + i), mx = Math.max(1800, ...days.map(d => tb[E.keyOf(d)] || 0));
   h += `<div class="chart" aria-label="Temps travaillé sur 14 jours">${days.map(d => `<i class="${d === t ? 't' : ''}" style="height:${Math.round((tb[E.keyOf(d)] || 0) / mx * 100)}%" title="${E.fmtDay(d)} : ${fmtMin(tb[E.keyOf(d)] || 0)}"></i>`).join('')}</div><div class="chartl">${days.map(d => `<span>${new Date(d * 864e5).getUTCDate()}</span>`).join('')}</div>
     ${weekCmp(t)}<p class="small mut" style="margin:10px 0 0">Série : ${pl(streak(), 'jour')} (10 min au moins par jour) · record de série en round : ${Object.keys(P.rec.best).map(k => k + ' q. → ' + P.rec.best[k]).join(', ') || '—'} · rounds parfaits : ${P.rec.perfect || 0}</p></div>`;
@@ -662,6 +691,9 @@ function sheetHtml() {
       <div class="row" style="margin-top:14px"><button class="btn" data-act="exsave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'corrpaste') {
     b = `<h3>Coller une correction de Claude</h3><p class="small mut">Colle toute la réponse de Claude, ou seulement sa dernière ligne (RV-CORR …). La note entre dans ta note estimée ; une copie entière ou un cas pratique entier compte comme un examen blanc.</p><textarea id="cpaste" class="field" rows="6" placeholder="RV-CORR cs plan 11 pb,titres « Le prix dans la vente »"></textarea><p id="cperr" class="small" style="color:var(--ko);margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn" data-act="corrsave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
+  } else if (SHEET.k === 'semnote') {
+    const v = semGet(SHEET.key);
+    b = `<h3>${esc(SEMN[SHEET.key] || SHEET.key)}</h3><label class="lab" for="sn">Note réelle sur 20</label><input id="sn" class="field" inputmode="decimal" value="${v != null ? esc(String(v).replace('.', ',')) : ''}"><p id="snerr" class="small" style="color:var(--ko);margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn" data-act="semsave">Enregistrer</button>${v != null ? '<button class="btn ghost" data-act="semdel">Retirer</button>' : ''}<button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'noteadd') {
     b = `<h3>Ajouter une note · ${esc(subj(SHEET.s).nom)}</h3><label class="lab" for="nl">Intitulé</label><input id="nl" class="field" placeholder="Ex. : Examen blanc du 9 décembre"><div class="grid2"><div><label class="lab" for="nn">Note sur 20</label><input id="nn" class="field" inputmode="decimal"></div><div><label class="lab" for="nk">Type</label><select id="nk" class="field"><option value="reelle">Note réelle (même épreuve)</option><option value="reelle2">Note réelle (autre exercice)</option><option value="blanc">Examen blanc noté</option></select></div></div><div class="row" style="margin-top:14px"><button class="btn" data-act="notesave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'blankask') {
@@ -1418,6 +1450,9 @@ APP.addEventListener('click', async ev => {
       const c = ok.find(x => A && x.s === A.s) || ok[0]; if (A && !c.suj) c.suj = A.suj;
       const res = saveCorr(c, A ? A.id : null); if (A) { A.stage = 'done'; A.noteId = res.n.id; } saveP(); render(); return toast(corrToast(res)); }
     case 'corrpaste': SHEET = { k: 'corrpaste' }; return render();
+    case 'semedit': SHEET = { k: 'semnote', key: t.dataset.k }; return render();
+    case 'semsave': { const v = parseFloat(String((document.getElementById('sn') || {}).value).replace(',', '.')); if (!(v >= 0 && v <= 20)) { const er = document.getElementById('snerr'); if (er) er.textContent = 'Une note entre 0 et 20.'; return; } semSet(SHEET.key, v); SHEET = null; render(); return toast('Note enregistrée : elle remplace l\'estimation.'); }
+    case 'semdel': semSet(SHEET.key, null); SHEET = null; render(); return toast('Note retirée.');
     case 'atsync': { try { window.open(ATELIER_URL, '_blank', 'noopener'); } catch (e) {} return copyText(appSnap(), 'Progression copiée : dans l\'atelier, colle-la dans le champ de la vue Progrès.'); }
     case 'atpull': { let txt = ''; try { txt = await navigator.clipboard.readText(); } catch (e) { SHEET = { k: 'corrpaste' }; render(); return toast('Lecture du presse-papiers refusée : colle les notes ici.'); }
       const r = parseCorr(txt), ok = r.filter(x => !x.err);
