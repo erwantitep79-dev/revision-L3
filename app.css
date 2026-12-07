@@ -127,3 +127,14 @@ kbd{font-family:inherit;font-size:12px;border:1px solid var(--line2);border-radi
 
 .rhead .l3{display:flex;gap:6px;margin-top:6px}.rhead .l3 .btn{padding:4px 10px;min-height:0;font-size:13px}.prevbox{pointer-events:none}
 .run.one .rbody{min-height:calc(100dvh - 230px);display:flex;flex-direction:column;justify-content:flex-end}
+
+/* V1.6 : blocs par matière, page Tensions */
+.bloc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;background:var(--acc2)}
+.tcard summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+.tcard summary::-webkit-details-marker{display:none}
+.tcard[open] summary{margin-bottom:6px}
+.tens{border-top:1px solid var(--line);padding:8px 0}
+.tens:first-of-type{border-top:0}
+.poles{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-top:4px}
+.poles .vs{font-size:.75em;opacity:.6;text-transform:uppercase;letter-spacing:.05em}
+@media (max-width:520px){.poles{grid-template-columns:1fr}.poles .vs{text-align:center}}

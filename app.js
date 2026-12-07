@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '1.5 (4 déc. 2026)';
+const VERSION = '1.6 (7 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -143,6 +143,7 @@ function applySeeds() {
   if (P.days && Object.keys(P.days).length) { const dv = P.ddev[DEV] || (P.ddev[DEV] = {}); Object.keys(P.days).forEach(k => { if (!dv[k] || (dv[k].q || 0) < (P.days[k].q || 0)) dv[k] = P.days[k]; }); P.days = {}; }
   if (!P.settings.name) P.settings.name = 'PLATINI';
   if (P.settings.budget == null) P.settings.budget = 120;
+  if (P.settings.bloc == null) P.settings.bloc = 90;
   saveNow();
 }
 
@@ -209,6 +210,7 @@ function render() {
       case 'subjects': h = subjectsView(); break;
       case 'subject': h = subjectView(); break;
       case 'chapter': h = chapterView(); break;
+      case 'tensions': h = tensionsView(); break;
       case 'blanks': h = blanksView(); break;
       case 'add': h = addView(); break;
       case 'progress': h = progressView(); break;
@@ -229,7 +231,7 @@ function nextLabel(nx) {
   return 'Objectif atteint · round bonus';
 }
 function todayView() {
-  const t = T(), ctx = ctxNow(), g = goal(), ds = E.dayStats(P, t), sec = todaySec(), na = E.nextActivity(ctx, size());
+  const t = T(), ctx = ctxNow(), g = goal(), ds = E.dayStats(P, t), sec = todaySec(), cb = currentBloc(), na = E.nextActivity(cb ? Object.assign(ctxNow(), { only: cb.s }) : ctx, size());
   const acts = E.activeSubjects(ctx);
   let h = `<div class="top"><div><h1>${esc(name())}</h1><div class="sub">${cap(E.fmtDay(t, { weekday: 'long', month: 'long' }))}</div></div><span class="chip">${pl(streak(), 'jour')} de suite</span></div>`;
   const ups = acts.filter(a => a.xd != null && a.xd >= t && !a.paused).sort((a, b) => a.xd - b.xd);
@@ -246,6 +248,7 @@ function todayView() {
     <div class="row sb small" style="margin-top:10px"><span>Questions de mémoire</span><b>${qDone} / ${g.q}</b></div>${bar(g.q ? qDone / g.q * 100 : 100, qDone >= g.q ? 'ok' : '')}
     ${Object.keys(g.prod).map(k => `<div class="row sb small" style="margin-top:8px"><span>${PRODN[k]}</span><b>${prodDone(k)} / ${g.prod[k]}</b></div>${bar(prodDone(k) / g.prod[k] * 100, prodDone(k) >= g.prod[k] ? 'ok' : '')}`).join('')}
     <p class="small mut" style="margin:10px 0 12px">${remSec > 30 ? `Reste environ ${fmtMin(remSec)} au rythme actuel.` : 'Objectif du jour atteint. Le round bonus vise ton chapitre le plus fragile.'}${P.settings.budget && remSec > 0 && sec + remSec > P.settings.budget * 60 ? ` <b>Au-dessus de ton temps visé (${P.settings.budget} min).</b>` : ''}</p>
+    ${cb ? `<div class="bloc"><div class="row sb small"><span><b>Bloc ${cb.n} · ${esc(court(cb.s))}</b></span><span>${fmtMin(cb.el)} / ${fmtMin(cb.m * 60)}</span></div>${bar(Math.min(100, cb.el / (cb.m * 60) * 100), cb.el >= cb.m * 60 ? 'ok' : '')}<div class="row sb" style="margin-top:6px"><span class="tiny soft">Ensuite : ${esc(court(cb.next))}${cb.prev ? ' · pause de 10 min entre deux blocs' : ''}</span><button class="btn quiet" data-act="blocswitch">Changer de matière</button></div></div>` : ''}
     ${lateTxt}<button class="btn big wide" data-act="next" id="primary">${esc(nextLabel(na.next))}</button>
     <button class="btn ghost wide" style="margin-top:8px" data-act="quick">Mode 5 minutes</button>
     <div class="row sb" style="margin-top:10px"><div class="seg" role="group" aria-label="Taille des rounds">${SIZES.map(z => `<button data-act="size" data-z="${z}" class="${z === size() ? 'on' : ''}" aria-pressed="${z === size()}">${z}</button>`).join('')}</div><span class="small mut">questions par round</span></div></div>`;
@@ -264,6 +267,7 @@ function todayView() {
   const wk = E.weakest(ctx);
   { const st0 = E.stepStats(P), arr = Object.keys(st0).filter(k => st0[k].n >= 3).map(k => ({ k, m: st0[k].sum / st0[k].n })).sort((a, b) => a.m - b.m); if (arr.length) h += `<p class="small" style="margin:14px 0 0">Étape de méthode la plus fragile : <b>${esc(FIELDN[arr[0].k] || arr[0].k)}</b> (${pct(arr[0].m)} % de réussite). Détail dans Progrès.</p>`; }
   h += `<h2>Autres séances</h2><div class="grid2">
+    ${Object.keys(C.seed.tensions || {}).filter(x => C.subjects[x] && !isArch(x)).map(x => `<button class="item" data-act="tensions" data-s="${esc(x)}"><b>Tensions · ${esc(court(x))}</b><span class="small mut">${x === 'cs' ? 'Pôles, sujets, ce que pense la prof.' : 'Les sept tensions et leurs règles.'}</span></button>`).join('')}
     <button class="item" data-act="weak"><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Tes notions les moins sûres.'}</span></button>
     ${(() => { const gs = errorsBySubject(); return gs.length ? gs.map(g => `<button class="item" data-act="errors" data-s="${esc(g.s)}"><b>Mes erreurs · ${esc(court(g.s))}</b><span class="small mut">${pl(g.its.length, 'notion ratée', 'notions ratées')} à leur dernière question.</span></button>`).join('') : `<button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Aucune pour le moment : ce bouton lance tes notions les moins sûres.</span></button>`; })()}</div>`;
   if (!standalone()) h += `<p class="tiny soft" style="margin-top:16px">${/iPhone|iPad/.test(navigator.userAgent) ? 'Astuce : dans Safari, Partager puis « Sur l\'écran d\'accueil » pour l\'avoir comme une appli, même sans réseau.' : 'Astuce : installe l\'appli (icône dans la barre d\'adresse) pour l\'ouvrir sans réseau.'}</p>`;
@@ -292,6 +296,30 @@ function subjectsView() {
   if (arch.length) h += `<h2>Archivées</h2><div class="list">${arch.map(sj => `<div class="item" style="cursor:default"><div class="h"><b>${esc(sj.nom)}</b><button class="btn ghost" data-act="unarchive" data-s="${esc(sj.id)}">Restaurer</button></div><span class="small mut">Progression gardée.</span></div>`).join('')}</div>`;
   return h;
 }
+const isTension = i => /\.(tens|suj|prof)\d/.test(i.id);
+function startTensions(s, ch) {
+  const picks = practicePick(s, ch, size(), null, isTension);
+  if (!picks.length) return startPractice(s, ch);
+  newRun({ kind: 'practice', s, ch, label: 'Tensions · ' + (ch ? chLabel(s, ch).split(' · ')[0] : court(s)), q: picks.map(it => entryP(it)) }); go();
+}
+function tensionsView() {
+  const s = SUBJ, T0 = (C.seed.tensions || {})[s];
+  let h = `<button class="btn quiet" data-act="subject" data-s="${esc(s)}">← ${esc(subj(s).nom)}</button><div class="top"><h1>Tensions</h1></div>`;
+  if (!T0) return h + `<p class="small mut">Pas de tensions enregistrées pour cette matière.</p>`;
+  const its = itemsOf(s, isTension), seen = its.filter(i => P.cards[i.id] && P.cards[i.id].n).length;
+  h += `<div class="card"><p class="small mut" style="margin:0 0 10px">${esc(T0.titre)} · ${seen} / ${its.length} cartes vues.</p><button class="btn big wide" data-act="tensround" data-s="${esc(s)}">S'entraîner sur les tensions</button></div>`;
+  h += `<h2>${s === 'cs' ? 'Les sept tensions transversales' : 'Les sept tensions et les règles où elles jouent'}</h2>`;
+  T0.globales.forEach(g => { h += `<details class="card tcard"><summary><b>${esc(g.n)}</b></summary><p class="small" style="margin:8px 0 0">${esc(g.ou)}</p></details>`; });
+  h += `<h2>Par leçon</h2>`;
+  T0.lecons.forEach(L => {
+    if (L.tens) h += `<details class="card tcard"><summary><b>${esc(L.code)} · ${esc(L.t)}</b> <span class="small mut">${pl(L.tens.length, 'tension')}</span></summary>${L.tens.map(t => `<div class="tens"><b class="small">${esc(t.n)}</b><div class="poles small"><span>${esc(t.a)}</span><span class="vs">contre</span><span>${esc(t.b)}</span></div><p class="tiny soft" style="margin:4px 0 0">${esc(t.m)}</p></div>`).join('')}<button class="btn ghost" style="margin-top:8px" data-act="tensround" data-s="${esc(s)}" data-ch="${esc(L.ch)}">S'entraîner sur ${esc(L.code)}</button></details>`;
+    else h += `<div class="card"><b class="small">${esc(L.code)} · ${esc(L.t)}</b><p class="small" style="margin:6px 0 0">${esc(L.txt)}</p></div>`;
+  });
+  if (T0.prof) h += `<h2>Ce que pense la prof</h2><div class="card"><ul class="small" style="margin:0;padding-left:18px">${T0.prof.map(x => `<li style="margin:4px 0">${esc(x)}</li>`).join('')}</ul></div>`;
+  if (T0.sujets) h += `<h2>Sujets : trouve la tension, puis ouvre</h2>${T0.sujets.map(x => `<details class="card tcard"><summary><b class="small">${esc(x.s)}</b></summary><p class="small" style="margin:8px 0 0"><b>Tension :</b> ${esc(x.t)}</p><p class="small" style="margin:4px 0 0"><b>Problématique :</b> ${esc(x.pb)}</p><p class="tiny soft" style="margin:4px 0 0">${esc(x.src)} · ${x.chs.map(c => esc(chLabel(s, c).split(' · ')[0])).join(', ')}</p></details>`).join('')}`;
+  h += `<p class="tiny soft" style="margin-top:14px">« Avant / après 2016 » est une grille de lecture, jamais un plan : la méthodologie de la faculté proscrit le plan chronologique.</p>`;
+  return h;
+}
 function subjectView() {
   const s = SUBJ, sj = subj(s), t = T(), ctx = ctxNow(), ex = P.exams[s], xd = E.examDay(ex);
   const m = E.mastery(ctx, s, null, xd != null ? Math.max(t, xd) : t);
@@ -305,7 +333,7 @@ function subjectView() {
   } else h += `<p class="small mut" style="margin:6px 0 0">Pas de date d'examen : ajoute-la pour que le programme du jour en tienne compte.</p>`;
   h += `</div>`;
   h += `<div class="card"><div class="row sb small"><span>Notions vues</span><b>${m.seen} / ${m.tot}</b></div>${bar(m.tot ? m.seen / m.tot * 100 : 0)}<div class="row sb small" style="margin-top:8px"><span>Maîtrise prévue ${xd != null ? 'le jour de l\'examen' : 'aujourd\'hui'}</span><b>${pct(m.r)} %</b></div>${bar(m.r * 100, 'ok')}
-    <div class="grid2" style="margin-top:12px"><button class="btn" data-act="subjround">Réviser la matière</button><button class="btn ghost" data-act="subjwrite">Écrire des réponses</button></div></div>`;
+    <div class="grid2" style="margin-top:12px"><button class="btn" data-act="subjround">Réviser la matière</button><button class="btn ghost" data-act="subjwrite">Écrire des réponses</button></div>${(C.seed.tensions || {})[s] ? `<button class="btn ghost wide" style="margin-top:8px" data-act="tensions" data-s="${esc(s)}">Tensions de la matière</button>` : ''}</div>`;
   const types = ['squelette', 'conditions', 'plan'].filter(k => itemsOf(s, i => i.type === k).length);
   const nB = itemsOf(s, i => i.type === 'examen').length;
   if (types.length || nB) {
@@ -450,7 +478,9 @@ function settingsView() {
   h += `<div class="card"><label class="lab" for="sname">Ton nom</label><input id="sname" class="field" value="${esc(name())}" data-set="name">
     <label class="lab" for="sbud">Temps visé par jour dans l'appli <span class="soft">(minutes, facultatif)</span></label><input id="sbud" class="field" inputmode="numeric" value="${esc(P.settings.budget || '')}" placeholder="Ex. : 120" data-set="budget">
     <p class="tiny soft" style="margin-top:6px">Sert à te prévenir quand l'objectif du jour le dépasse.</p>
-    <label class="lab" for="sone">Mode une main (iPhone)</label><select id="sone" class="field" data-set="onehand"><option value="">Non</option><option value="1" ${P.settings.onehand ? 'selected' : ''}>Oui : la question se place en bas, près du pouce</option></select></div>`;
+    <label class="lab" for="sone">Mode une main (iPhone)</label><select id="sone" class="field" data-set="onehand"><option value="">Non</option><option value="1" ${P.settings.onehand ? 'selected' : ''}>Oui : la question se place en bas, près du pouce</option></select>
+    <label class="lab" for="sbloc">Blocs par matière (majeures)</label><select id="sbloc" class="field" data-set="bloc">${[['90', '1 h 30 par matière, puis l\'autre'], ['120', '2 h par matière, puis l\'autre'], ['0', 'Désactivés : l\'appli alterne round par round']].map(([v, l]) => `<option value="${v}" ${String(+P.settings.bloc || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <p class="tiny soft" style="margin:4px 0 0">Pendant un bloc, « Continuer » ne propose que la matière du bloc ; le temps compté est le temps travaillé sur cette matière.</p></div>`;
   h += `<div class="card"><h3>Synchroniser l'iPhone et le PC</h3>${GH() ? `<p class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</p>${syncMsg ? `<p class="err">${esc(syncMsg)}</p>` : ''}<div class="row"><button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn quiet" data-act="syncoff">Désactiver sur cet appareil</button></div>` : `<p class="small mut">Ta progression passe par un fichier secret de ton compte GitHub (un « gist ») qui ne contient que tes chiffres de révision. Elle se met à jour seule à l'ouverture, à la fin de chaque séance et au retour du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois sur chaque appareil : crée un jeton limité aux gists (choisis une durée longue, par exemple 90 jours), puis colle-le ici.</p><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" style="margin-top:8px" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" style="margin-top:8px" data-act="syncon">3. Activer la synchro</button>`}</div>`;
   h += `<div class="card"><h3>Sauvegardes de l'appareil</h3><p class="small mut">Une copie par jour, gardée 7 jours sur cet appareil. « Récupérer » fusionne la copie avec ta progression : elle rajoute ce qui manque, elle n'efface rien. Si tu supprimes l'appli de l'iPhone, ces copies partent avec elle : la synchro et l'export restent les vraies protections.</p><button class="btn ghost" data-act="bklist">Voir les sauvegardes</button><div id="bklist" style="margin-top:8px"></div></div><div class="card"><h3>Sauvegarder et passer d'un appareil à l'autre</h3><p class="small mut">Sauvegarde manuelle, et solution de secours si la synchro n'est pas activée : exporte ici, importe sur l'autre appareil. Les deux progressions sont fusionnées : rien ne se perd.</p>
     <div class="row"><button class="btn ghost" data-act="pexport">Exporter (fichier)</button><button class="btn ghost" data-act="pcopy">Copier le code</button></div>
@@ -512,7 +542,7 @@ function fmtFor(it, forced) {
   const o = ['rappel']; if (has.kw) o.push('ecrit', 'ecrit', 'ecrit'); if (has.tr) o.push('trou'); return pick(o);
 }
 const entry = (it, forced) => { const e = { it, f: fmtFor(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
-function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [] }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
+function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [], blocN: (P.bloc && P.bloc.day === KEY()) ? P.bloc.n : 0 }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
 function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); startTick(); paintRun(); }
 function nextEntry() {
   const k = R.re.findIndex(x => x.at <= R.pos);
@@ -540,9 +570,40 @@ function startProd(s, type, n, ch) {
    Une seule matière. Ordre : erreurs, notions fragiles à la date d'examen, notions pas encore vues (dans l'ordre du cours), puis le reste.
    Les questions des derniers rounds passent en dernier ; une notion déjà vue aujourd'hui revient dans un autre format. */
 let RECENT = [], LASTPRAC = null; const BONUSW = new Set();
-function practicePick(s, ch, n, excl) {
+/* ---------- Blocs : une seule majeure pendant 1 h 30 ou 2 h, puis l'autre ---------- */
+const blocMin = () => +P.settings.bloc || 0;
+const secOn = s => ((E.dayStats(P, T()).s || {})[s] || {}).sec || 0;
+function blocSubjects() {
+  return E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past && !(a.ex && +a.ex.minutes > 0) && itemsOf(a.s).length)
+    .sort((a, b) => (a.xd == null ? 9e9 : a.xd) - (b.xd == null ? 9e9 : b.xd)).map(a => a.s);
+}
+function currentBloc(peek) {
+  const m = blocMin(); if (!m) return null;
+  const subs = blocSubjects(); if (subs.length < 2) return null;
+  const k = KEY();
+  let b = P.bloc && P.bloc.day === k && subs.includes(P.bloc.s) ? P.bloc : null;
+  if (!b) {
+    const prevFirst = P.blocFirst && P.blocFirst.day !== k ? P.blocFirst.s : null;
+    const s0 = subs.find(x => x !== prevFirst) || subs[0];
+    b = { day: k, s: s0, t0: secOn(s0), n: 1 };
+    if (peek) return { s: b.s, el: 0, m, n: 1, next: subs[(subs.indexOf(s0) + 1) % subs.length] };
+    P.bloc = b; if (!P.blocFirst || P.blocFirst.day !== k) P.blocFirst = { day: k, s: s0 }; saveP();
+  }
+  if (secOn(b.s) - b.t0 >= m * 60 && !peek) {
+    const s1 = subs[(subs.indexOf(b.s) + 1) % subs.length];
+    b = P.bloc = { day: k, s: s1, t0: secOn(s1), n: b.n + 1, prev: b.s }; saveP();
+  }
+  return { s: b.s, el: Math.max(0, secOn(b.s) - b.t0), m, n: b.n, prev: b.prev || null, next: subs[(subs.indexOf(b.s) + 1) % subs.length] };
+}
+function blocSwitch() {
+  const cb = currentBloc(); if (!cb) return;
+  P.bloc = { day: KEY(), s: cb.next, t0: secOn(cb.next), n: cb.n + 1, prev: cb.s }; saveP();
+  toast('Bloc suivant : ' + court(cb.next) + '.');
+}
+const ctxBloc = () => { const cb = currentBloc(); return cb ? Object.assign(ctxNow(), { only: cb.s }) : ctxNow(); };
+function practicePick(s, ch, n, excl, filt) {
   const t = T(), d = E.examDay(P.exams[s]), xd = d != null && d >= t ? d : t + 7;
-  const its = itemsOf(s, i => E.MEMORY[i.type] && (!ch || i.ch === ch) && !(excl && excl.has(i.id)));
+  const its = itemsOf(s, i => E.MEMORY[i.type] && (!ch || i.ch === ch) && !(excl && excl.has(i.id)) && (!filt || filt(i)));
   const rec = new Set(RECENT), fo = {}; E.freshOf(ctxNow(), s).forEach((i, k) => { fo[i.id] = k; });
   const key = i => {
     const c = P.cards[i.id], r = rec.has(i.id) ? 1 : 0;
@@ -560,7 +621,7 @@ function entryP(it) {
 }
 function practiceSubject() {
   const has = x => itemsOf(x, i => E.MEMORY[i.type]).length > 0;
-  let pool = E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past && has(a.s)).sort((a, b) => (a.xd == null ? 9e9 : a.xd) - (b.xd == null ? 9e9 : b.xd)).map(a => a.s);
+  let pool = E.activeSubjects(ctxBloc()).filter(a => !a.paused && !a.past && has(a.s)).sort((a, b) => (a.xd == null ? 9e9 : a.xd) - (b.xd == null ? 9e9 : b.xd)).map(a => a.s);
   if (!pool.length) pool = subjectsSorted().filter(sj => !isArch(sj.id) && has(sj.id)).map(sj => sj.id);
   if (!pool.length) return null;
   return pool.length > 1 && pool[0] === LASTPRAC ? pool[1] : pool[0];
@@ -609,7 +670,7 @@ function startErrors(s) {
 }
 /* Mode 5 minutes : une série de questions d'une seule matière ; pas de plan ni de squelette (trop longs pour 5 minutes) */
 function startQuick() {
-  const ctx = ctxNow(), na = E.nextActivity(ctx, size()), nx = na.next;
+  const ctx = ctxBloc(), na = E.nextActivity(ctx, size()), nx = na.next;
   if (nx.k === 'review') startReview(nx.ids, 'Réviser · ' + court(nx.s));
   else if (nx.k === 'learn') startLearn(nx.s, nx.n);
   else if (nx.k === 'prod' && nx.type === 'conditions') startProd(nx.s, 'conditions', 2);
@@ -628,13 +689,13 @@ function startQuick() {
 }
 function startWeak() { const w = E.weakest(ctxNow()); if (!w) return startPractice(); startMix(w.s, w.ch, size(), 'Point faible · ' + chLabel(w.s, w.ch)); }
 function startNext() {
-  const na = E.nextActivity(ctxNow(), size()), nx = na.next;
+  const cx = ctxBloc(), na = E.nextActivity(cx, size()), nx = na.next;
   if (nx.k === 'review') return startReview(nx.ids, 'Réviser · ' + court(nx.s));
   if (nx.k === 'learn') return startLearn(nx.s, nx.n);
   if (nx.k === 'prod') return startProd(nx.s, nx.type, nx.n);
-  const w = E.weakest(ctxNow()), wkey = w ? T() + ':' + w.s + ':' + w.ch : '';
+  const w = E.weakest(cx), wkey = w ? T() + ':' + w.s + ':' + w.ch : '';
   if (w && !BONUSW.has(wkey)) { BONUSW.add(wkey); return startMix(w.s, w.ch, size(), 'Bonus · point faible · ' + chLabel(w.s, w.ch)); }
-  const t = T(), acts = E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.past).sort((a, b) => (a.xd == null ? 1e9 : a.xd) - (b.xd == null ? 1e9 : b.xd));
+  const t = T(), acts = E.activeSubjects(cx).filter(a => !a.paused && !a.past).sort((a, b) => (a.xd == null ? 1e9 : a.xd) - (b.xd == null ? 1e9 : b.xd));
   for (const a of acts) {
     const its = C.items.filter(i => E.MEMORY[i.type] && i.s === a.s && P.cards[i.id] && P.cards[i.id].n && P.cards[i.id].last < t).sort((x, y) => E.recallAt(P.cards[x.id], t) - E.recallAt(P.cards[y.id], t)).slice(0, size());
     if (its.length) return startReview(its.map(i => i.id), 'Bonus · renforcer · ' + court(a.s));
@@ -699,7 +760,7 @@ function endRun(quit, timeout) {
   if (!quit && R.n >= R.N && R.N >= 10 && memKinds[R.kind] && !R.test) { const z = String(R.N); P.rec.best[z] = Math.max(P.rec.best[z] || 0, R.best); if (R.ok === R.N) P.rec.perfect = (P.rec.perfect || 0) + 1; }
   if (R.test) { const k = 'test:' + R.s + ':' + R.ch; P.rec.best[k] = Math.max(P.rec.best[k] || 0, R.ok); }
   if (R.kind === 'learn') P.lastLearn = { day: t, s: R.s };
-  LASTEND = { label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s };
+  LASTEND = { blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s };
   snapEst(); saveNow(); R = null; VIEW = quit ? 'today' : 'end'; if (quit) TAB = 'today'; render(); syncSoon();
 }
 function endView() {
@@ -714,7 +775,8 @@ function endView() {
   if (L.test) h += `<p class="small" style="margin:10px 0 0">${L.ok >= 16 ? 'Réussi : 16 bonnes réponses au moins.' : 'Il en fallait 16 : recommence plus tard.'}</p>`;
   h += `</div>`;
   if (errs.length) h += `<h2>À revoir</h2><div class="card flat"><ul style="padding-left:18px;margin:0">${errs.map(i => `<li class="small">${esc(i.t || i.q || i.x || i.titre || i.id)}</li>`).join('')}</ul><p class="tiny soft" style="margin:6px 0 0">Elles reviennent demain.</p></div>`;
-  h += `<button class="btn big wide" data-act="next" id="primary" style="margin-top:8px">${esc(nextLabel(E.nextActivity(ctxNow(), size()).next))}</button>${L.s && subj(L.s) ? `<button class="btn ghost wide" style="margin-top:8px" data-act="more" data-s="${esc(L.s)}">Encore ${size()} questions · ${esc(court(L.s))}</button>` : ''}<button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
+  { const cb = currentBloc(); if (cb && L.blocN && cb.n > L.blocN) h += `<div class="card" style="margin-top:10px"><b>Bloc terminé : ${fmtMin(cb.m * 60)} de ${esc(court(cb.prev || ''))}</b><p class="small mut" style="margin:6px 0 0">Fais une pause d'une dizaine de minutes, puis passe à ${esc(court(cb.s))}.</p></div>`; }
+  h += `<button class="btn big wide" data-act="next" id="primary" style="margin-top:8px">${esc(nextLabel(E.nextActivity(ctxBloc(), size()).next))}</button>${L.s && subj(L.s) ? `<button class="btn ghost wide" style="margin-top:8px" data-act="more" data-s="${esc(L.s)}">Encore ${size()} questions · ${esc(court(L.s))}</button>` : ''}<button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
   return h;
 }
 
@@ -1172,6 +1234,9 @@ APP.addEventListener('click', async ev => {
     case 'closesheet-bg': if (ev.target === t) { unSheet(); return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render(); } return;
     /* séance */
     case 'quick': return startQuick();
+    case 'blocswitch': blocSwitch(); return render();
+    case 'tensions': SUBJ = t.dataset.s; VIEW = 'tensions'; TAB = 'subjects'; window.scrollTo(0, 0); return render();
+    case 'tensround': return startTensions(t.dataset.s, t.dataset.ch || null);
     case 'quit': SHEET = { k: 'quit', at: SHEET && SHEET.at || Date.now() }; return paintRun();
     case 'pause': SHEET = { k: 'pause', at: Date.now() }; return paintRun();
     case 'prev': if (!R || !R.hist.length) return; SHEET = { k: 'prev', i: R.hist.length - 1, at: Date.now() }; return paintRun();

@@ -180,9 +180,10 @@ E.checkPack = function (pk) {
 /* ---------- Programme du jour ---------- */
 /* ctx : { items: [item], subjects: {id: subject}, P (progression), today, pace (s/question) } */
 E.examDay = ex => (ex && ex.date ? E.dayOf(ex.date) : null);
+/* ctx.only : pendant un bloc, une seule matière est proposée */
 E.activeSubjects = function (ctx) {
   const P = ctx.P, t = ctx.today;
-  return Object.keys(ctx.subjects).filter(s => !(P.archived && P.archived[s] > 0)).map(s => {
+  return Object.keys(ctx.subjects).filter(s => !(P.archived && P.archived[s] > 0) && (!ctx.only || s === ctx.only)).map(s => {
     const ex = (P.exams && P.exams[s]) || null, xd = E.examDay(ex);
     const debut = ex && ex.debut ? E.dayOf(ex.debut) : null;
     return { s, ex, xd, paused: debut != null && t < debut, debut, past: xd != null && xd < t };
