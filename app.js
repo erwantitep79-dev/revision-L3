@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '2.4 (9 déc. 2026)';
+const VERSION = '2.5 (9 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -14,13 +14,13 @@ const PLANF = [['pb', 'Problématique'], ['I', 'I.'], ['IA', 'A.'], ['IB', 'B.']
 const PLAN_GRID = ['Ma problématique est une vraie question, à laquelle mon plan répond.', 'Mes titres répondent au sujet : ce ne sont pas des thèmes de cours.', 'Le I et le II avancent une idée chacun (pas « règle / exception » plaqué).', "Chaque partie contient une règle et sa limite ou son exception.", 'Mes titres sont courts, sans verbe conjugué, et parallèles.', 'Je n\'ai rien mis hors sujet (vérifie la délimitation).'];
 const BLANK_GRID = { cas: ["J'ai posé un problème de droit par question, sous forme de question.", "J'ai cité chaque règle avec toutes ses conditions et son texte.", "J'ai donné l'exception ou l'argument adverse.", "J'ai appliqué la règle aux faits, fait par fait.", "J'ai conclu nettement chaque question.", "J'ai vérifié la forme sociale et la date des faits."], dissertation: ["Mon accroche mène au sujet.", "J'ai défini les termes et délimité le sujet.", "Ma problématique est une question à laquelle mon plan répond.", "Mon plan est en deux parties qui avancent une idée chacune.", "Chaque sous-partie contient une règle précise et sa limite.", "J'ai cité les textes et les arrêts exacts."], commentaire: ["Ma fiche d'arrêt est exacte (qui parle, qui gagne).", "Mon problème de droit est abstrait.", "Mon plan est tiré de l'arrêt, pas du cours.", "J'ai donné la valeur et la portée."], qcm: [], oral: [] };
 /* ---------- Atelier dissertation et corrections de Claude (V1.8) ---------- */
-const AFMT = { sprint: { l: 'Sprint', d: 'Problématique et titres du I et du II', m: 10 }, plan: { l: 'Plan détaillé', d: 'Problématique, plan et contenu de chaque partie', m: 60 }, intro: { l: 'Introduction et plan', d: 'Introduction rédigée, puis le plan détaillé', m: 90 }, copie: { l: 'Copie entière', d: 'Trois heures, comme le jour de la colle', m: 180 } };
+const AFMT = { analyse: { l: 'Analyse du sujet', d: 'Définition, mot-clé, spécificité, délimitation, problématique', m: 10 }, sprint: { l: 'Sprint', d: 'Problématique et titres du I et du II', m: 10 }, plan: { l: 'Plan détaillé', d: 'Problématique, plan et contenu de chaque partie', m: 60 }, intro: { l: 'Introduction et plan', d: 'Introduction rédigée, puis le plan détaillé', m: 90 }, copie: { l: 'Copie entière', d: 'Trois heures, comme le jour de la colle', m: 180 } };
 const ATELIER_URL = 'https://claude.ai/artifact/A4bBcU5btXWakwYceZPyKM';
-const CW = { sprint: 0.3, plan: 0.6, intro: 0.9, copie: 1.5, cas: 1.5, partiel: 0.6 };
-const CFMTL = { sprint: 'sprint', plan: 'plan détaillé', intro: 'introduction et plan', copie: 'copie entière', cas: 'cas pratique', partiel: 'cas pratique partiel' };
-const PRIO = { pb: 'Problématique', titres: 'Titres qui ne répondent pas au sujet', plan: 'Plan descriptif ou déséquilibré', exc: 'Règle sans son exception', prof: 'Position de la prof absente', intro: 'Introduction incomplète', refs: 'Références absentes ou inexactes', redac: 'Rédaction : chapeaux, transitions, style', temps: 'Gestion du temps', qual: 'Qualification des faits', cond: 'Conditions de la règle incomplètes', appli: 'Application aux faits', concl: 'Conclusion de chaque question' };
-const PRIO_D = ['pb', 'titres', 'plan', 'exc', 'prof', 'intro', 'refs', 'redac', 'temps'], PRIO_K = ['qual', 'cond', 'exc', 'appli', 'concl', 'refs', 'redac', 'temps'];
-const AFLDN = { pb: 'la problématique', intro: "l'introduction", copie: 'la copie', I: 'le titre du I', II: 'le titre du II', IA: 'I. A', IB: 'I. B', IIA: 'II. A', IIB: 'II. B' };
+const CW = { analyse: 0.2, sprint: 0.3, plan: 0.6, intro: 0.9, copie: 1.5, cas: 1.5, partiel: 0.6 };
+const CFMTL = { analyse: 'analyse du sujet', sprint: 'sprint', plan: 'plan détaillé', intro: 'introduction et plan', copie: 'copie entière', cas: 'cas pratique', partiel: 'cas pratique partiel' };
+const PRIO = { pb: 'Problématique', titres: 'Titres qui ne répondent pas au sujet', plan: 'Plan descriptif ou déséquilibré', exc: 'Règle sans son exception', prof: 'Position de la prof absente', intro: 'Introduction incomplète', refs: 'Références absentes ou inexactes', redac: 'Rédaction : chapeaux, transitions, style', temps: 'Gestion du temps', def: 'Définition du terme du sujet', mot: 'Mot-clé du sujet (ce qu’il demande)', spec: 'Spécificité (voisins du sujet)', delim: 'Délimitation justifiée', qual: 'Qualification des faits', cond: 'Conditions de la règle incomplètes', appli: 'Application aux faits', concl: 'Conclusion de chaque question' };
+const PRIO_D = ['def', 'mot', 'spec', 'delim', 'pb', 'titres', 'plan', 'exc', 'prof', 'intro', 'refs', 'redac', 'temps'], PRIO_K = ['qual', 'cond', 'exc', 'appli', 'concl', 'refs', 'redac', 'temps'];
+const AFLDN = { def: 'la définition', mot: 'le mot-clé', spec: 'la spécificité', delim: 'la délimitation', pb: 'la problématique', intro: "l'introduction", copie: 'la copie', I: 'le titre du I', II: 'le titre du II', IA: 'I. A', IB: 'I. B', IIA: 'II. A', IIB: 'II. B' };
 const codeLine = (s, fmt, suj) => `\n\nTermine ta correction par cette ligne, pour mon appli de révision, sans rien changer à sa forme :\nRV-CORR ${s} ${fmt} <note sur 20> <priorités>${suj ? ' « ' + suj + ' »' : ''}\nPriorités : jusqu'à trois codes séparés par des virgules, sans espace, parmi ${(fmt === 'cas' || fmt === 'partiel' ? PRIO_K : PRIO_D).join(', ')}.`;
 const getLS = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const setLS = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
@@ -397,8 +397,10 @@ function atStart(s, suj, bank) {
   P.atelier = { id: uid('a'), s, fmt: atF(), suj: bank ? bank.s : suj, chs: bank ? bank.chs : [], bank: !!bank, v: {}, grid: [], acc: 0, t0: Date.now(), run: true, tick: 0, paper: false, stage: 'write', at: Date.now(), u: Date.now() };
   saveP(); startTick(); window.scrollTo(0, 0); render();
 }
+const atMixOn = () => P.settings.atmix !== false;
 function atDraw(s) {
   let p = bankOf(s).filter(x => !ATL.size || x.chs.some(c => ATL.has(c)));
+  if (s === 'cs' && atMixOn()) { const GF = p.filter(x => x.g === 'F'), GS = p.filter(x => x.g === 'S'); if (GF.length || GS.length) p = GF.length && (!GS.length || Math.random() < 0.7) ? GF : GS; }
   const rec = new Set((P.atRecent || []).slice(-12)), q = p.filter(x => !rec.has(x.s)); if (q.length) p = q;
   if (!p.length) return toast('Aucun sujet pour ces leçons : enlève un filtre.');
   const x = p[Math.floor(Math.random() * p.length)];
@@ -407,7 +409,8 @@ function atDraw(s) {
 }
 function atPrompt(A) {
   const v = k => (A.v[k] || '').trim(), F = AFMT[A.fmt], gN = A.grid.filter(Boolean).length, miss = PLAN_GRID.filter((g, i) => !A.grid[i]);
-  let m = `Correction de dissertation · ${subj(A.s).nom}\nFormat : ${F.l} · temps ${Math.round((A.sec != null ? A.sec * 1000 : atEl(A)) / 60000)} min pour un objectif de ${F.m} min\nSujet : « ${A.suj} »\nAutocontrôle : ${gN}/${PLAN_GRID.length}${miss.length ? ' (non coché : ' + miss.join(' ; ') + ')' : ''}\n\n`;
+  let m = `Correction de dissertation · ${subj(A.s).nom}\nFormat : ${F.l} · temps ${Math.round((A.sec != null ? A.sec * 1000 : atEl(A)) / 60000)} min pour un objectif de ${F.m} min\nSujet : « ${A.suj} »\n${A.fmt === 'analyse' ? '' : `Autocontrôle : ${gN}/${PLAN_GRID.length}${miss.length ? ' (non coché : ' + miss.join(' ; ') + ')' : ''}\n`}\n`;
+  if (A.fmt === 'analyse') return m + 'DÉFINITION (le terme du sujet)\n' + v('def') + '\n\nMOT-CLÉ (ce que le sujet demande)\n' + v('mot') + '\n\nSPÉCIFICITÉ (ce qui distingue ce sujet de ses voisins)\n' + v('spec') + '\n\nDÉLIMITATION (ce que j’écarte, et pourquoi)\n' + v('delim') + '\n\nPROBLÉMATIQUE\n' + v('pb') + '\n\nCorrige avec la méthodologie de la faculté et le cours de la prof : note indicative sur 20, trois priorités au maximum, puis la version corrigée de chaque ligne (définition, mot-clé, spécificité, délimitation, problématique).' + codeLine(A.s, A.fmt, A.suj);
   if (A.fmt === 'copie') m += A.paper ? 'Copie manuscrite : je joins les photos à ce message.' : v('copie');
   else {
     if (A.fmt === 'intro') m += 'INTRODUCTION\n' + v('intro') + '\n\n';
@@ -423,15 +426,15 @@ async function atSend() {
   const A = P.atelier; if (!A) return;
   APP.querySelectorAll('[data-afld]').forEach(x => { A.v[x.dataset.afld] = x.value; });
   APP.querySelectorAll('[data-agrid]').forEach(x => { A.grid[+x.dataset.agrid] = x.checked; });
-  const req = A.fmt === 'copie' ? (A.paper ? [] : ['copie']) : A.fmt === 'sprint' ? ['pb', 'I', 'II'] : ['pb', 'I', 'IA', 'IB', 'II', 'IIA', 'IIB'].concat(A.fmt === 'intro' ? ['intro'] : []);
+  const req = A.fmt === 'analyse' ? ['def', 'mot', 'spec', 'delim', 'pb'] : A.fmt === 'copie' ? (A.paper ? [] : ['copie']) : A.fmt === 'sprint' ? ['pb', 'I', 'II'] : ['pb', 'I', 'IA', 'IB', 'II', 'IIA', 'IIB'].concat(A.fmt === 'intro' ? ['intro'] : []);
   const miss = req.filter(k => !(A.v[k] || '').trim()), er = document.getElementById('aterr');
   if (miss.length) { if (er) er.textContent = 'Il manque encore : ' + miss.map(k => AFLDN[k]).join(', ') + '.'; return; }
   if (A.run) { A.acc += Date.now() - A.t0; A.run = false; }
   const sec = Math.round(A.acc / 1000), extra = Math.max(0, Math.min(sec, AFMT[A.fmt].m * 90) - (A.tick || 0));
   if (extra) addSec(extra, A.s);
   const score = A.grid.filter(Boolean).length / PLAN_GRID.length;
-  P.prod.push({ id: uid('p'), item: 'atelier', type: 'plan', s: A.s, at: Date.now(), day: KEY(), sec, score: Math.round(score * 100) / 100, parts: { grille: score }, txt: Object.assign({ sujet: A.suj, format: A.fmt }, A.v), u: Date.now() });
-  const d = day(); d.prod = d.prod || {}; d.prod[A.s + ':plan'] = (d.prod[A.s + ':plan'] || 0) + 1;
+  if (A.fmt !== 'analyse') P.prod.push({ id: uid('p'), item: 'atelier', type: 'plan', s: A.s, at: Date.now(), day: KEY(), sec, score: Math.round(score * 100) / 100, parts: { grille: score }, txt: Object.assign({ sujet: A.suj, format: A.fmt }, A.v), u: Date.now() });
+  if (A.fmt !== 'analyse') { const d = day(); d.prod = d.prod || {}; d.prod[A.s + ':plan'] = (d.prod[A.s + ':plan'] || 0) + 1; }
   Object.assign(A, { stage: 'sent', sentAt: Date.now(), sec, u: Date.now() });
   saveP(); syncSoon();
   const txt = atPrompt(A);
@@ -451,6 +454,8 @@ function atelierView() {
     if (A.fmt === 'copie') {
       h += `<div class="row" style="gap:8px;margin:4px 0 8px"><button class="btn ${A.paper ? 'ghost' : ''}" data-act="atpaper" data-v="0">Je tape ma copie</button><button class="btn ${A.paper ? '' : 'ghost'}" data-act="atpaper" data-v="1">J'écris sur papier</button></div>`;
       h += A.paper ? `<p class="small">Écris sur ta copie, chrono lancé. À la fin : « Envoyer à Claude », colle le texte dans une conversation du projet L3 avec les photos de ta copie, puis reviens coller la correction ici.</p>` : ta('copie', 'Ta copie', 18, false, 'Introduction, puis I, A, B, II, A, B, avec chapeaux et transitions');
+    } else if (A.fmt === 'analyse') {
+      h += ti('def', 'Définition : le terme du sujet') + ti('mot', 'Mot-clé : ce que le sujet demande') + ti('spec', 'Spécificité : ce qui distingue ce sujet des voisins') + ti('delim', 'Délimitation : ce que tu écartes, et pourquoi') + ta('pb', 'Problématique', 3, false, 'Une seule question, qui appelle une démonstration');
     } else {
       if (A.fmt === 'intro') h += ta('intro', 'Introduction : accroche, définitions, délimitation, contexte, intérêt, problématique, annonce du I et du II', 10);
       h += ta('pb', 'Problématique', 3, false, 'Une seule question, qui appelle une démonstration');
@@ -459,7 +464,7 @@ function atelierView() {
         if (A.fmt !== 'sprint') ['A', 'B'].forEach(S0 => { h += ti(P0 + S0, S0 + '. Titre', true) + ta(P0 + S0 + 'c', 'Contenu : idées, articles, arrêts datés, auteurs', 3, true); });
       });
     }
-    h += `<h3 style="margin-top:14px">Avant d'envoyer, vérifie</h3>${PLAN_GRID.map((g, i) => `<label class="chk"><input type="checkbox" data-agrid="${i}" ${A.grid[i] ? 'checked' : ''}><span class="small">${esc(g)}</span></label>`).join('')}
+    h += `${A.fmt === 'analyse' ? '' : `<h3 style="margin-top:14px">Avant d'envoyer, vérifie</h3>${PLAN_GRID.map((g, i) => `<label class="chk"><input type="checkbox" data-agrid="${i}" ${A.grid[i] ? 'checked' : ''}><span class="small">${esc(g)}</span></label>`).join('')}`}
       <button class="btn big wide" style="margin-top:12px" data-act="atsend">Envoyer à Claude</button><p id="aterr" class="small" style="color:var(--ko);margin:6px 0 0"></p>
       <p class="tiny soft">Le bouton copie ta copie et arrête le chrono. Ton brouillon reste sur cet appareil, même si tu fermes l'appli.</p>`;
     return h;
@@ -481,6 +486,7 @@ function atelierView() {
   if (B.length) {
     const chs = subj(s).chapters.filter(c => B.some(x => x.chs.includes(c.id)));
     h += `<h3>Leçons à tirer <span class="small mut">(aucune choisie = toutes)</span></h3><div class="chips">${chs.map(c => `<button data-act="atles" data-ch="${esc(c.id)}" aria-pressed="${ATL.has(c.id)}">${esc(c.code || c.t)}</button>`).join('')}</div>
+      ${s === 'cs' ? `<h3>Tirage <span class="small mut">(colle : 70 % « La fonction de… », 30 % sanctions)</span></h3><div class="chips"><button data-act="atmix" data-v="1" aria-pressed="${atMixOn()}">Tirage colle 70/30</button><button data-act="atmix" data-v="0" aria-pressed="${!atMixOn()}">Toute la banque</button></div>` : ''}
       <button class="btn big wide" style="margin-top:12px" data-act="atdraw">Tirer un sujet et lancer le chrono</button>`;
   }
   h += `<label class="lab" for="atown" style="margin-top:12px">Ou ton propre sujet (TD, annales)</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="atown" class="field" placeholder="La vente, contrat consensuel ?"><button class="btn ghost" data-act="atown">Lancer</button></div></div>`;
@@ -1525,6 +1531,7 @@ APP.addEventListener('click', async ev => {
     case 'tensround': return startTensions(t.dataset.s, t.dataset.ch || null);
     case 'atelier': SUBJ = t.dataset.s || SUBJ || 'cs'; VIEW = 'atelier'; TAB = 'subjects'; window.scrollTo(0, 0); render(); return startTick();
     case 'atfmt': P.settings.atfmt = t.dataset.f; saveP(); return render();
+    case 'atmix': P.settings.atmix = t.dataset.v === '1'; saveP(); return render();
     case 'atles': { const c = t.dataset.ch; ATL.has(c) ? ATL.delete(c) : ATL.add(c); return render(); }
     case 'atdraw': return atDraw(SUBJ || 'cs');
     case 'atown': { const v = ((document.getElementById('atown') || {}).value || '').trim(); if (!v) return toast("Tape d'abord ton sujet."); return atStart(SUBJ || 'cs', v, null); }
@@ -1642,7 +1649,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && VIEW !== 'run' && VIEW !== 'blank') { reloaded = true; if (P) saveNow(); location.reload(); } });
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
-window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN };
+window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN, atDraw, atPrompt, parseCorr };
 boot();
 async function dailyBackup() { try { const b = (await IDB.get('kv', 'backups')) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, 'backups'); } } catch (e) {} }
 setTimeout(dailyBackup, 6000);
