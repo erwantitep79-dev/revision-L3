@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '2.3 (7 déc. 2026)';
+const VERSION = '2.4 (9 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -91,7 +91,7 @@ function winChip(n) { return `<span class="chip win ${n ? '' : 'out'}" title="Wi
 function streak() { const tb = E.timeByDay(P); let t = T(), n = 0; const ok = d => (tb[E.keyOf(d)] || 0) >= 600; if (!ok(t)) t--; while (ok(t)) { n++; t--; } return n; }
 /* Vitesse estimée : 50 % plus rapide que la mesure brute (demande du 7 déc. 2026) */
 const PACE_FACTOR = 1.5;
-function pace() { let q = 0, sec = 0; const tb = E.timeByDay(P); E.dayKeys(P).forEach(k => { const d = E.dayStats(P, E.dayOf(k)); if (d.q >= 10 && tb[k]) { q += d.q; sec += tb[k]; } }); return (q >= 60 ? Math.min(75, Math.max(15, sec / q)) : 30) / PACE_FACTOR; }
+function pace() { let q = 0, sec = 0; const tb = {}; Object.keys(P.tdev || {}).filter(dv => dv !== 'atelier').forEach(dv => Object.keys(P.tdev[dv]).forEach(k => { tb[k] = (tb[k] || 0) + P.tdev[dv][k]; })); E.dayKeys(P).forEach(k => { const d = E.dayStats(P, E.dayOf(k)); if (d.q >= 10 && tb[k]) { q += d.q; sec += tb[k]; } }); return (q >= 60 ? Math.min(75, Math.max(15, sec / q)) : 30) / PACE_FACTOR; }
 const baseCtx = () => ({ items: C.items, subjects: C.subjects, P, today: T(), pace: pace() });
 const ctxNow = () => { const c = baseCtx(), m = blocMin(); if (m) { c.blocSubs = blocSubjects(); c.blocQ = Math.ceil(m * 60 / c.pace * 1.1); } return c; };
 function goal() { const t = T(); if (!P.goal || P.goal.day !== t || P.goal.v !== 4) { P.goal = E.computeGoal(ctxNow()); saveP(); } return P.goal; }
@@ -367,6 +367,13 @@ function parseCorr(txt) {
   }
   return out;
 }
+/* Temps travaillé dans l'atelier (lignes RV-TEMPS <jour> <secondes>) : total du jour, rangé comme un appareil « atelier ». Recoller ne compte pas deux fois. */
+function applyTemps(txt) {
+  const re = /RV-TEMPS\s+(\d{4}-\d{2}-\d{2})\s+(\d{1,6})/g, td = P.tdev.atelier || (P.tdev.atelier = {}); let m, n = 0, add = 0;
+  while ((m = re.exec(String(txt || '')))) { n++; const v = Math.min(+m[2], 57600), o = td[m[1]] || 0; if (v > o) { add += v - o; td[m[1]] = v; } }
+  if (!n) return null; if (add) { saveP(); syncSoon(); } return { n, add };
+}
+const tmTxt = t => !t ? '' : t.add ? fmtMin(t.add) + ' de travail de l\'atelier ajoutées' : 'temps de l\'atelier déjà à jour';
 function saveCorr(c, link) {
   const k = c.day || KEY(), dup = P.notes.find(n => n.kind === 'claude' && ((c.ref && n.ref === c.ref) || (n.s === c.s && n.fmt === c.fmt && +n.note === c.note && (n.suj || '') === c.suj && n.day === k)));
   if (dup) return { dup: true, n: dup };
@@ -1525,23 +1532,26 @@ APP.addEventListener('click', async ev => {
     case 'atsend': return atSend();
     case 'atcopy': if (P.atelier) await copyText(atPrompt(P.atelier), 'Copié : colle-le dans une conversation du projet L3.'); return;
     case 'atnew': if (P.atelier) P.atelier.stage = 'done'; saveP(); return render();
-    case 'atcorr': { const A = P.atelier, r = parseCorr((document.getElementById('atcorr') || {}).value), ok = r.filter(x => !x.err), er = document.getElementById('aterr');
+    case 'atcorr': { const A = P.atelier, txt0 = (document.getElementById('atcorr') || {}).value, tm = applyTemps(txt0), r = parseCorr(txt0), ok = r.filter(x => !x.err), er = document.getElementById('aterr');
+      if (!r.length && tm) { render(); return toast(tmTxt(tm)); }
       if (!r.length) { if (er) er.textContent = 'Aucune ligne RV-CORR trouvée : copie bien la fin de la correction de Claude.'; return; }
       if (!ok.length) { if (er) er.textContent = 'Ligne illisible : ' + r[0].raw; return; }
       const c = ok.find(x => A && x.s === A.s) || ok[0]; if (A && !c.suj) c.suj = A.suj;
-      const res = saveCorr(c, A ? A.id : null); if (A) { A.stage = 'done'; A.noteId = res.n.id; } saveP(); render(); return toast(corrToast(res)); }
+      const res = saveCorr(c, A ? A.id : null); if (A) { A.stage = 'done'; A.noteId = res.n.id; } saveP(); render(); return toast(corrToast(res) + (tm ? ' · ' + tmTxt(tm) : ''), tm ? 4000 : undefined); }
     case 'corrpaste': SHEET = { k: 'corrpaste' }; return render();
     case 'atsync': { try { window.open(ATELIER_URL, '_blank', 'noopener'); } catch (e) {} return copyText(appSnap(), 'Progression copiée : dans l\'atelier, colle-la dans le champ de la vue Progrès.'); }
     case 'atpull': { let txt = ''; try { txt = await navigator.clipboard.readText(); } catch (e) { SHEET = { k: 'corrpaste' }; render(); return toast('Lecture du presse-papiers refusée : colle les notes ici.'); }
-      const r = parseCorr(txt), ok = r.filter(x => !x.err);
-      if (!ok.length) return toast('Rien à récupérer : dans l\'atelier, appuie sur « Copier mes notes pour l\'appli » d\'abord.', 4000);
+      const tm = applyTemps(txt), r = parseCorr(txt), ok = r.filter(x => !x.err);
+      if (!ok.length && tm) { render(); return toast(tmTxt(tm)); }
+      if (!ok.length) return toast('Rien à récupérer : dans l\'atelier, appuie sur « Envoyer à l\'appli » d\'abord.', 4000);
       const res = ok.map(c => saveCorr(c, null)), nn = res.filter(x => !x.dup).length; render();
-      return toast(!nn ? 'Ces notes étaient déjà enregistrées.' : nn === 1 ? '1 nouvelle note enregistrée.' : nn + ' nouvelles notes enregistrées.'); }
+      return toast((!nn ? 'Ces notes étaient déjà enregistrées.' : nn === 1 ? '1 nouvelle note enregistrée.' : nn + ' nouvelles notes enregistrées.') + (tm ? ' ' + tmTxt(tm) + '.' : ''), tm ? 4000 : undefined); }
     case 'appsnap': return copyText(appSnap(), 'Code copié : colle-le dans l\'atelier, vue Progrès.');
-    case 'corrsave': { const r = parseCorr((document.getElementById('cpaste') || {}).value), ok = r.filter(x => !x.err), er = document.getElementById('cperr');
+    case 'corrsave': { const txt0 = (document.getElementById('cpaste') || {}).value, tm = applyTemps(txt0), r = parseCorr(txt0), ok = r.filter(x => !x.err), er = document.getElementById('cperr');
+      if (!r.length && tm) { SHEET = null; render(); return toast(tmTxt(tm)); }
       if (!r.length) { if (er) er.textContent = 'Aucune ligne RV-CORR trouvée : copie bien la fin de la correction de Claude.'; return; }
       if (!ok.length) { if (er) er.textContent = 'Ligne illisible : ' + r[0].raw; return; }
-      const res = ok.map(c => saveCorr(c, null)), nn = res.filter(x => !x.dup).length; SHEET = null; render(); return toast(res.length === 1 ? corrToast(res[0]) : !nn ? 'Ces notes étaient déjà enregistrées.' : nn === 1 ? '1 nouvelle note enregistrée.' : nn + ' nouvelles notes enregistrées.'); }
+      const res = ok.map(c => saveCorr(c, null)), nn = res.filter(x => !x.dup).length; SHEET = null; render(); return toast((res.length === 1 ? corrToast(res[0]) : !nn ? 'Ces notes étaient déjà enregistrées.' : nn === 1 ? '1 nouvelle note enregistrée.' : nn + ' nouvelles notes enregistrées.') + (tm ? ' · ' + tmTxt(tm) : ''), tm ? 4000 : undefined); }
     case 'quit': SHEET = { k: 'quit', at: SHEET && SHEET.at || Date.now() }; return paintRun();
     case 'pause': SHEET = { k: 'pause', at: Date.now() }; return paintRun();
     case 'prev': if (!R || !R.hist.length) return; SHEET = { k: 'prev', i: R.hist.length - 1, at: Date.now() }; return paintRun();
