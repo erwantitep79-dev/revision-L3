@@ -383,7 +383,7 @@ E.merge = function (A, B) {
   [B.tdev || {}, A.tdev || {}].forEach(src => Object.keys(src).forEach(dv => { const d = o.tdev[dv] || (o.tdev[dv] = {}); Object.keys(src[dv]).forEach(k => { d[k] = Math.max(n(d[k]), n(src[dv][k])); }); }));
   const uni = (a, b, key) => { const m = {}; (b || []).concat(a || []).forEach(x => { const k = key(x); if (!m[k] || n(x.u) >= n(m[k].u)) m[k] = x; }); return Object.values(m); };
   o.ddev = {};
-  const dsz = d => (d ? (d.q || 0) + Object.values(d.prod || {}).reduce((a, x) => a + x, 0) : -1);
+  const dsz = d => (d ? (d.q || 0) + Object.values(d.prod || {}).reduce((a, x) => a + x, 0) + (d.at || 0) : -1); // d.at : secondes de l'atelier, qui ne font que croître
   [B.ddev || {}, A.ddev || {}].forEach(src => Object.keys(src).forEach(dv => { const d = o.ddev[dv] || (o.ddev[dv] = {}); Object.keys(src[dv]).forEach(k => { if (dsz(src[dv][k]) >= dsz(d[k])) d[k] = src[dv][k]; }); }));
   o.gone = Object.assign({}, B.gone || {}); Object.keys(A.gone || {}).forEach(k => { o.gone[k] = Math.max(n(o.gone[k]), n(A.gone[k])); });
   const alive = x => !o.gone[x.id];

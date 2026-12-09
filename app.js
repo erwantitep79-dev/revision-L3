@@ -369,11 +369,15 @@ function parseCorr(txt) {
 }
 /* Temps travaillé dans l'atelier (lignes RV-TEMPS <jour> <secondes>) : total du jour, rangé comme un appareil « atelier ». Recoller ne compte pas deux fois. */
 function applyTemps(txt) {
-  const re = /RV-TEMPS\s+(\d{4}-\d{2}-\d{2})\s+(\d{1,6})/g, td = P.tdev.atelier || (P.tdev.atelier = {}); let m, n = 0, add = 0;
-  while ((m = re.exec(String(txt || '')))) { n++; const v = Math.min(+m[2], 57600), o = td[m[1]] || 0; if (v > o) { add += v - o; td[m[1]] = v; } }
-  if (!n) return null; if (add) { saveP(); syncSoon(); } return { n, add };
+  const re = /RV-TEMPS[ \t]+(\d{4}-\d{2}-\d{2})[ \t]+(\d{1,6})((?:[ \t]+[a-z]+=\d{1,6})*)/g, td = P.tdev.atelier || (P.tdev.atelier = {}), dd = P.ddev.atelier || (P.ddev.atelier = {}); let m, n = 0, add = 0, ch = false;
+  while ((m = re.exec(String(txt || '')))) {
+    n++; const k = m[1], v = Math.min(+m[2], 57600), o = td[k] || 0; if (v > o) { add += v - o; td[k] = v; ch = true; }
+    // par matière : rangé comme un appareil « atelier », compté dans les blocs et le temps de chaque matière
+    (m[3] || '').trim().split(/\s+/).filter(Boolean).forEach(x => { const [s, sv] = x.split('='); if (!C.subjects[s]) return; const e = dd[k] || (dd[k] = { q: 0, ok: 0, s: {}, prod: {}, at: 0 }), w = Math.min(+sv, 57600), y = e.s[s] || (e.s[s] = { q: 0, ok: 0, sec: 0 }); if (w > y.sec) { y.sec = w; e.at = Object.values(e.s).reduce((a, z) => a + (z.sec || 0), 0); ch = true; } });
+  }
+  if (!n) return null; if (ch) { saveP(); syncSoon(); } return { n, add, ch };
 }
-const tmTxt = t => !t ? '' : t.add ? fmtMin(t.add) + ' de travail de l\'atelier ajoutées' : 'temps de l\'atelier déjà à jour';
+const tmTxt = t => !t ? '' : t.add ? fmtMin(t.add) + ' de travail de l\'atelier ajoutées' : t.ch ? 'temps de l\'atelier rangé par matière' : 'temps de l\'atelier déjà à jour';
 function saveCorr(c, link) {
   const k = c.day || KEY(), dup = P.notes.find(n => n.kind === 'claude' && ((c.ref && n.ref === c.ref) || (n.s === c.s && n.fmt === c.fmt && +n.note === c.note && (n.suj || '') === c.suj && n.day === k)));
   if (dup) return { dup: true, n: dup };
