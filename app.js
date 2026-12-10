@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '2.6 (9 déc. 2026)';
+const VERSION = '2.7 (10 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -14,7 +14,7 @@ const PLANF = [['pb', 'Problématique'], ['I', 'I.'], ['IA', 'A.'], ['IB', 'B.']
 const PLAN_GRID = ['Ma problématique est une vraie question, à laquelle mon plan répond.', 'Mes titres répondent au sujet : ce ne sont pas des thèmes de cours.', 'Le I et le II avancent une idée chacun (pas « règle / exception » plaqué).', "Chaque partie contient une règle et sa limite ou son exception.", 'Mes titres sont courts, sans verbe conjugué, et parallèles.', 'Je n\'ai rien mis hors sujet (vérifie la délimitation).'];
 const BLANK_GRID = { cas: ["J'ai posé un problème de droit par question, sous forme de question.", "J'ai cité chaque règle avec toutes ses conditions et son texte.", "J'ai donné l'exception ou l'argument adverse.", "J'ai appliqué la règle aux faits, fait par fait.", "J'ai conclu nettement chaque question.", "J'ai vérifié la forme sociale et la date des faits."], dissertation: ["Mon accroche mène au sujet.", "J'ai défini les termes et délimité le sujet.", "Ma problématique est une question à laquelle mon plan répond.", "Mon plan est en deux parties qui avancent une idée chacune.", "Chaque sous-partie contient une règle précise et sa limite.", "J'ai cité les textes et les arrêts exacts."], commentaire: ["Ma fiche d'arrêt est exacte (qui parle, qui gagne).", "Mon problème de droit est abstrait.", "Mon plan est tiré de l'arrêt, pas du cours.", "J'ai donné la valeur et la portée."], qcm: [], oral: [] };
 /* ---------- Atelier dissertation et corrections de Claude (V1.8) ---------- */
-const AFMT = { analyse: { l: 'Analyse du sujet', d: 'Définition, mot-clé, spécificité, délimitation, problématique', m: 10 }, sprint: { l: 'Sprint', d: 'Problématique et titres du I et du II', m: 10 }, plan: { l: 'Plan détaillé', d: 'Problématique, plan et contenu de chaque partie', m: 60 }, intro: { l: 'Introduction et plan', d: 'Introduction rédigée, puis le plan détaillé', m: 90 }, copie: { l: 'Copie entière', d: 'Trois heures, comme le jour de la colle', m: 180 } };
+const AFMT = { analyse: { l: 'Analyse du sujet', d: 'Définition, mot-clé, spécificité, délimitation, problématique', m: 10 }, sprint: { l: 'Problématique + I et II', d: 'Le I : ce que la règle assure ; le II : ce qu’elle ne doit pas couvrir (le modèle de ta pré-colle)', m: 12 }, plan: { l: 'Plan détaillé', d: 'Problématique, plan et contenu de chaque partie', m: 60 }, intro: { l: 'Introduction et plan', d: 'Introduction rédigée, puis le plan détaillé', m: 90 }, copie: { l: 'Copie entière', d: 'Trois heures, comme le jour de la colle', m: 180 } };
 const ATELIER_URL = 'https://claude.ai/artifact/A4bBcU5btXWakwYceZPyKM';
 const CW = { analyse: 0.2, sprint: 0.3, plan: 0.6, intro: 0.9, copie: 1.5, cas: 1.5, partiel: 0.6 };
 const CFMTL = { analyse: 'analyse du sujet', sprint: 'sprint', plan: 'plan détaillé', intro: 'introduction et plan', copie: 'copie entière', cas: 'cas pratique', partiel: 'cas pratique partiel' };
@@ -398,9 +398,11 @@ function atStart(s, suj, bank) {
   saveP(); startTick(); window.scrollTo(0, 0); render();
 }
 const atMixOn = () => P.settings.atmix !== false;
+// tirage colle (10 déc. 2026) : 70 % délivrance et garanties (leçons 7 à 10, périphérie de la contenance), 30 % le reste ; sujets de TD déjà faits (g = 'V') exclus
+const AT_DG = ['cs6', 'cs7', 'cs8', 'cs9'], atIsDG = x => (x.chs || []).some(c => AT_DG.includes(c));
 function atDraw(s) {
   let p = bankOf(s).filter(x => !ATL.size || x.chs.some(c => ATL.has(c)));
-  if (s === 'cs' && atMixOn()) { const GF = p.filter(x => x.g === 'F'), GS = p.filter(x => x.g === 'S'); if (GF.length || GS.length) p = GF.length && (!GS.length || Math.random() < 0.7) ? GF : GS; }
+  if (s === 'cs' && atMixOn()) { const q0 = p.filter(x => x.g !== 'V'), A0 = q0.filter(atIsDG), B0 = q0.filter(x => !atIsDG(x)); if (A0.length || B0.length) p = A0.length && (!B0.length || Math.random() < 0.7) ? A0 : B0; }
   const rec = new Set((P.atRecent || []).slice(-12)), q = p.filter(x => !rec.has(x.s)); if (q.length) p = q;
   if (!p.length) return toast('Aucun sujet pour ces leçons : enlève un filtre.');
   const x = p[Math.floor(Math.random() * p.length)];
@@ -420,7 +422,9 @@ function atPrompt(A) {
       if (A.fmt !== 'sprint') ['A', 'B'].forEach(S0 => { m += '   ' + S0 + '. ' + v(P0 + S0) + '\n' + (v(P0 + S0 + 'c') ? '      ' + v(P0 + S0 + 'c').replace(/\n/g, '\n      ') + '\n' : ''); });
     });
   }
-  return m + '\nCorrige avec la méthodologie de la faculté et le cours de la prof : note indicative sur 20, trois priorités au maximum, puis la version corrigée de mon plan.' + codeLine(A.s, A.fmt, A.suj);
+  const bk = A.s === 'cs' ? bankOf('cs').find(x => x.s === A.suj) : null;
+  const note = A.s !== 'cs' ? '' : '\n\nNOTE POUR LE CORRECTEUR' + (A.fmt === 'sprint' ? ' — exercice court : problématique et titres du I et du II seulement (le modèle de ma pré-colle : le I affirme ce que la règle assure, le II ce qu’elle ne doit pas couvrir) ; ne sanctionne pas l’absence de sous-parties.' : '.') + ' Plans de référence et attentes de la prof : docs du projet L3 « sujets_garanties_contenance » et « criteres_correction_prof_TD ».' + (bk && bk.cb ? ' Bonus contenance (leçon 10, annoncé par la prof) : ' + bk.cb : '');
+  return m + note + '\nCorrige avec la méthodologie de la faculté et le cours de la prof : note indicative sur 20, trois priorités au maximum, puis la version corrigée de mon plan.' + codeLine(A.s, A.fmt, A.suj);
 }
 async function atSend() {
   const A = P.atelier; if (!A) return;
@@ -486,7 +490,7 @@ function atelierView() {
   if (B.length) {
     const chs = subj(s).chapters.filter(c => B.some(x => x.chs.includes(c.id)));
     h += `<h3>Leçons à tirer <span class="small mut">(aucune choisie = toutes)</span></h3><div class="chips">${chs.map(c => `<button data-act="atles" data-ch="${esc(c.id)}" aria-pressed="${ATL.has(c.id)}">${esc(c.code || c.t)}</button>`).join('')}</div>
-      ${s === 'cs' ? `<h3>Tirage <span class="small mut">(colle : 70 % « La fonction de… », 30 % sanctions)</span></h3><div class="chips"><button data-act="atmix" data-v="1" aria-pressed="${atMixOn()}">Tirage colle 70/30</button><button data-act="atmix" data-v="0" aria-pressed="${!atMixOn()}">Toute la banque</button></div>` : ''}
+      ${s === 'cs' ? `<h3>Tirage <span class="small mut">(colle : 70 % délivrance et garanties, leçons 7 à 10 ; 30 % le reste)</span></h3><div class="chips"><button data-act="atmix" data-v="1" aria-pressed="${atMixOn()}">Tirage colle 70/30</button><button data-act="atmix" data-v="0" aria-pressed="${!atMixOn()}">Toute la banque</button></div>` : ''}
       <button class="btn big wide" style="margin-top:12px" data-act="atdraw">Tirer un sujet et lancer le chrono</button>`;
   }
   h += `<label class="lab" for="atown" style="margin-top:12px">Ou ton propre sujet (TD, annales)</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="atown" class="field" placeholder="La vente, contrat consensuel ?"><button class="btn ghost" data-act="atown">Lancer</button></div></div>`;
@@ -1649,7 +1653,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && VIEW !== 'run' && VIEW !== 'blank') { reloaded = true; if (P) saveNow(); location.reload(); } });
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
-window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN, atDraw, atPrompt, parseCorr };
+window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN, atDraw, atPrompt, parseCorr, subj };
 boot();
 async function dailyBackup() { try { const b = (await IDB.get('kv', 'backups')) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, 'backups'); } } catch (e) {} }
 setTimeout(dailyBackup, 6000);
