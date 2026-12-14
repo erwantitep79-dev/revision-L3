@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '2.8 (10 déc. 2026)';
+const VERSION = '2.9 (14 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -518,7 +518,7 @@ function subjectView() {
   } else h += `<p class="small mut" style="margin:6px 0 0">Pas de date d'examen : ajoute-la pour que le programme du jour en tienne compte.</p>`;
   h += `</div>`;
   h += `<div class="card"><div class="row sb small"><span>Notions vues</span><b>${m.seen} / ${m.tot}</b></div>${bar(m.tot ? m.seen / m.tot * 100 : 0)}<div class="row sb small" style="margin-top:8px"><span>Maîtrise prévue ${xd != null ? 'le jour de l\'examen' : 'aujourd\'hui'}</span><b>${pct(m.r)} %</b></div>${bar(m.r * 100, 'ok')}
-    <div class="grid2" style="margin-top:12px"><button class="btn" data-act="subjround">Réviser la matière</button><button class="btn ghost" data-act="subjwrite">Écrire des réponses</button></div>${(C.seed.tensions || {})[s] ? `<button class="btn ghost wide" style="margin-top:8px" data-act="tensions" data-s="${esc(s)}">Tensions de la matière</button>` : ''}${(P.exams[s] || {}).format === 'dissertation' ? `<button class="btn ghost wide" style="margin-top:8px" data-act="atelier" data-s="${esc(s)}">Atelier dissertation</button>` : ''}</div>`;
+    <div class="grid2" style="margin-top:12px"><button class="btn" data-act="subjround">Réviser la matière</button>${qcmOnly(s) ? '<button class="btn ghost" disabled title="Examen en QCM">QCM uniquement</button>' : '<button class="btn ghost" data-act="subjwrite">Écrire des réponses</button>'}</div>${(C.seed.tensions || {})[s] ? `<button class="btn ghost wide" style="margin-top:8px" data-act="tensions" data-s="${esc(s)}">Tensions de la matière</button>` : ''}${(P.exams[s] || {}).format === 'dissertation' ? `<button class="btn ghost wide" style="margin-top:8px" data-act="atelier" data-s="${esc(s)}">Atelier dissertation</button>` : ''}</div>`;
   const types = ['squelette', 'conditions', 'plan'].filter(k => itemsOf(s, i => i.type === k).length);
   const nB = itemsOf(s, i => i.type === 'examen').length;
   if (types.length || nB) {
@@ -543,7 +543,7 @@ function chapterView() {
   const its = itemsOf(s, i => i.ch === c.id), mem = its.filter(i => E.MEMORY[i.type]), kw = mem.filter(i => i.kw && E.specGroups(i.kw).length);
   const pr = ['squelette', 'conditions', 'plan'].map(k => [k, its.filter(i => i.type === k)]).filter(x => x[1].length);
   let h = `<button class="btn quiet" data-act="subject" data-s="${esc(s)}">← ${esc(subj(s).nom)}</button><div class="top"><h1 style="font-size:21px">${esc((c.code ? c.code + ' · ' : '') + c.t)}</h1></div>`;
-  h += `<div class="grid2" style="margin-bottom:14px"><button class="btn" data-act="chround" ${mem.length ? '' : 'disabled'}>Réviser le chapitre</button><button class="btn ghost" data-act="chwrite" ${kw.length ? '' : 'disabled'}>Écrire (${kw.length})</button><button class="btn ghost" data-act="chtest" ${mem.length >= 8 ? '' : 'disabled'}>Test chrono · 20 questions en 10 min</button>${pr.map(([k, l]) => `<button class="btn ghost" data-act="chprod" data-k="${k}">${PRODN[k]} (${l.length})</button>`).join('')}</div>`;
+  h += `<div class="grid2" style="margin-bottom:14px"><button class="btn" data-act="chround" ${mem.length ? '' : 'disabled'}>Réviser le chapitre</button>${qcmOnly(s) ? '' : `<button class="btn ghost" data-act="chwrite" ${kw.length ? '' : 'disabled'}>Écrire (${kw.length})</button>`}<button class="btn ghost" data-act="chtest" ${mem.length >= 8 ? '' : 'disabled'}>Test chrono · 20 questions en 10 min</button>${pr.map(([k, l]) => `<button class="btn ghost" data-act="chprod" data-k="${k}">${PRODN[k]} (${l.length})</button>`).join('')}</div>`;
   if (c.noyau) h += `<div class="card"><h3>Le noyau</h3><div class="core">${c.noyau}</div></div>`;
   if (c.tableau) h += `<div class="card"><h3>Tableau</h3><div class="core">${c.tableau}</div></div>`;
   if (c.pieges) h += `<div class="card"><h3>Pièges</h3><div class="core">${c.pieges}</div></div>`;
@@ -789,9 +789,12 @@ function sheetHtml() {
 }
 
 /* ---------- Rounds ---------- */
+/* Matière dont l'examen est un QCM (DLF) : uniquement des QCM, à la demande de PLATINI (14 déc. 2026) */
+const qcmOnly = s => ((P.exams[s] || {}).format === 'qcm');
 function fmtFor(it, forced) {
   if (it.type === 'classement') return 'classe';
   if (E.PROD[it.type]) return it.type;
+  if (it.type === 'notion' && qcmOnly(it.s)) return 'qcm';
   if (forced) return forced === 'ecrit' && !(it.kw && E.specGroups(it.kw).length) ? 'rappel' : forced;
   const c = P.cards[it.id], L = E.level(c), has = { vf: !!it.vf, tr: !!it.tr, kw: !!(it.kw && E.specGroups(it.kw).length) };
   if (L === 0) return 'qcm';
@@ -803,6 +806,7 @@ const LASTF = {};
 /* Une notion déjà posée aujourd'hui revient dans un autre format (cela rend un bloc de 2 h possible sans bonus) */
 function fmtVar(it, forced) {
   let f = fmtFor(it, forced); const c = P.cards[it.id];
+  if (f === 'qcm' && it.type === 'notion' && qcmOnly(it.s)) { LASTF[it.id] = f; return f; }
   if (!forced && c && c.last === T() && LASTF[it.id] && E.MEMORY[it.type] && it.type !== 'classement' && !E.PROD[it.type]) {
     for (let k = 0; k < 8 && f === LASTF[it.id]; k++) f = fmtFor(it, forced);
     if (f === LASTF[it.id]) f = ['rappel', 'qcm'].find(x => x !== LASTF[it.id]) || f;
@@ -937,12 +941,13 @@ function startMix(s, ch, n, label) {
   newRun({ kind: 'mix', s, ch, label, q }); go();
 }
 function startWrite(s, ch) {
+  if (qcmOnly(s)) { toast('Dans cette matière, l\'examen est un QCM : uniquement des QCM.'); return startPractice(s, ch); }
   const its = shuffle(itemsOf(s, i => E.MEMORY[i.type] && i.type === 'notion' && (!ch || i.ch === ch) && i.kw && E.specGroups(i.kw).length)).sort((a, b) => !!(P.cards[b.id] && P.cards[b.id].n) - !!(P.cards[a.id] && P.cards[a.id].n)).slice(0, 10);
   newRun({ kind: 'write', s, ch, label: 'Écrire · ' + (ch ? chLabel(s, ch) : court(s)), q: its.map(it => entry(it, 'ecrit')) }); go();
 }
 function startTest(s, ch) {
   const its = shuffle(itemsOf(s, i => E.MEMORY[i.type] && i.ch === ch)).slice(0, 20);
-  newRun({ kind: 'test', test: true, s, ch, limit: 600, label: 'Test chrono · ' + chLabel(s, ch), q: its.map(it => ({ it, f: it.type === 'classement' ? 'classe' : (it.vf && Math.random() < 0.3 ? 'vf' : 'qcm'), st: {} })) }); go();
+  newRun({ kind: 'test', test: true, s, ch, limit: 600, label: 'Test chrono · ' + chLabel(s, ch), q: its.map(it => ({ it, f: it.type === 'classement' ? 'classe' : (it.vf && !qcmOnly(s) && Math.random() < 0.3 ? 'vf' : 'qcm'), st: {} })) }); go();
 }
 function startClasse(s, set) { const its = shuffle(itemsOf(s, i => i.type === 'classement' && i.set === set)).slice(0, 10); newRun({ kind: 'classe', s, label: set, q: its.map(it => entry(it)) }); go(); }
 /* Erreurs à reprendre, rangées par matière (examen le plus proche d'abord) */
