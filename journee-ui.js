@@ -73,8 +73,8 @@ RVJUI.view = function () {
     let time = '';
     if (left) { if (run >= 110) { h += `<div class="jpause tiny soft">${fmtH(clock)} · pause de 10 minutes, debout, sans écran</div>`; clock = new Date(clock.getTime() + 6e5); run = 0; } const a0 = new Date(clock); clock = new Date(clock.getTime() + q.min * 6e4); run += q.min; time = `${fmtH(a0)}–${fmtH(clock)}`; }
     if (!q.ess && !essDone && i > 0) { essDone = true; h += `<div class="jess tiny">Minimum vital au-dessus · journée complète en dessous</div>`; }
-    h += `<div class="jseq ${st}"><span class="jst" aria-label="${q.fin ? 'fait' : q.skip ? 'passé' : 'à faire'}">${q.fin ? '✓' : q.skip ? '–' : i + 1}</span><div class="jb"><div class="row sb" style="flex-wrap:nowrap;gap:8px"><b class="small">${esc(q.titre)}</b><span class="tiny soft" style="white-space:nowrap">${time || q.min + ' min'}</span></div><div class="tiny mut">${esc(q.obj)}</div>${q.done || q.fin ? A.bar(Math.min(100, q.done / q.n * 100), q.fin ? 'ok' : '') : ''}<div class="tiny soft">${Math.min(q.done, q.n)} / ${q.n} ${J.FAM[q.k] ? 'exercices' : q.k.indexOf('prod:') === 0 ? 'exercices' : 'questions'}</div></div>
-      <div class="col" style="gap:4px">${left ? `<button class="btn" data-act="jr-go" data-q="${q.id}">Go →</button><button class="btn quiet tiny" data-act="jr-skip" data-q="${q.id}">Passer</button>` : q.skip ? `<button class="btn quiet tiny" data-act="jr-skip" data-q="${q.id}">Reprendre</button>` : q.done < q.n * 2 && J.FAM[q.k] ? `<button class="btn quiet tiny" data-act="jr-go" data-q="${q.id}">Encore</button>` : ''}</div></div>`;
+    h += `<div class="jseq ${st}"><span class="jst" aria-label="${q.fin ? 'fait' : q.skip ? 'passé' : 'à faire'}">${q.fin ? '✓' : q.skip ? '–' : i + 1}</span><div class="jb"><div class="row sb" style="flex-wrap:nowrap;gap:8px"><b class="small">${esc(q.titre)}</b><span class="tiny soft" style="white-space:nowrap">${time || q.min + ' min'}</span></div><div class="tiny mut">${esc(q.obj)}</div>${q.done || q.fin ? A.bar(Math.min(100, q.done / q.n * 100), q.fin ? 'ok' : '') : ''}<div class="tiny soft">${Math.min(q.done, q.n)} / ${q.n} ${J.FAM[q.k] ? 'exercices' : q.k.indexOf('prod:') === 0 ? 'exercices' : 'questions'}${q.done > q.n ? ` + ${q.done - q.n} en plus` : ''}</div></div>
+      <div class="col" style="gap:4px">${left ? `<button class="btn" data-act="jr-go" data-q="${q.id}">Go →</button><button class="btn quiet tiny" data-act="jr-skip" data-q="${q.id}">Passer</button>` : q.skip ? `<button class="btn quiet tiny" data-act="jr-skip" data-q="${q.id}">Reprendre</button>` : J.FAM[q.k] ? `<button class="btn quiet tiny" data-act="jr-go" data-q="${q.id}">Encore</button>` : ''}</div></div>`;
   });
   h += `</div></div>`;
   h += profileHtml(true);
@@ -125,6 +125,7 @@ RVJUI.endButton = L => (L && L.jseq ? `<button class="btn ghost wide" style="mar
 /* ---------- Exercices de méthode : une question à la fois ---------- */
 function newEx(q, focus) {
   const D = D0(), c = mat(D.s);
+  if (D.tpl === 'plpb') c.only = J.FAM.PB.gens.concat(J.FAM.PL.gens);
   let gen = null;
   if (q.k === 'R' && D.reprise.length) gen = D.reprise.shift().gen;
   if (!gen) {
@@ -141,7 +142,7 @@ const ctxHtml = ex => (ex.ctx || []).filter(r => r[1]).map(r => `<div class="jct
 RVJUI.exView = function () {
   const D = D0(), C0 = D && D.cur; if (!C0) { A.setView('journee'); return RVJUI.view(); }
   const q = D.seqs.find(x => x.id === C0.q), ex = C0.ex, v = C0.v, stg = C0.stage;
-  let h = `<div class="row sb"><button class="btn quiet" data-act="jr-open">← Programme</button><span class="small mut">${esc(q.titre)} · ${Math.min(q.done + (stg === 'd' ? 0 : 1), Math.max(q.n, q.done + 1))} / ${q.n}</span><b id="jclk" class="small">${A.fmtClock(elapsed(C0) / 1000)}</b></div>`;
+  let h = `<div class="row sb"><button class="btn quiet" data-act="jr-open">← Programme</button><span class="small mut">${esc(q.titre)} · ${(k => k > q.n ? `${q.n} / ${q.n} + ${k - q.n} en plus` : `${k} / ${q.n}`)(q.done + (stg === 'd' ? 0 : 1))}</span><b id="jclk" class="small">${A.fmtClock(elapsed(C0) / 1000)}</b></div>`;
   h += `<div class="card"><div class="kind">${esc(J.FAM[ex.fam].l)} · ${esc(ex.titre)}</div>${ex.sujet ? `<div class="q" style="margin:6px 0 8px">« ${esc(ex.sujet)} »</div>` : ''}${ctxHtml(ex)}<p style="margin:10px 0 6px"><b>${esc(ex.consigne)}</b></p>`;
   const dis = stg !== 'q', au = C0.auto || [];
   if (ex.mode === 'choix') h += `<div class="col">${ex.options.map((o, i) => { const on = v.pick === i, cls = dis ? (o.ok ? 'ok' : on ? 'ko' : '') : on ? 'on' : ''; return `<button class="opt ${cls}" data-act="jr-pick" data-i="${i}" ${dis ? 'disabled' : ''} aria-pressed="${on}"><span>${esc(o.t)}</span>${dis && (o.ok || on) ? `<span class="tiny" style="display:block;margin-top:4px">${esc(o.why)}</span>` : ''}</button>`; }).join('')}</div>`;
@@ -171,7 +172,7 @@ RVJUI.exView = function () {
   h += `</div><div class="card" id="jbil"><div class="row sb"><h3 style="margin:0">Bilan</h3><b class="${res.sc >= 0.8 ? 'okc' : res.sc >= 0.5 ? 'midc' : 'koc'}">${A.pct(res.sc)} %</b></div>`;
   h += errs.length ? `<p class="small" style="margin:8px 0 4px">Erreurs relevées :</p><ul class="small" style="margin:0;padding-left:18px">${errs.map(k => `<li>${esc(J.CODES[k])}</li>`).join('')}</ul><p class="tiny soft" style="margin:6px 0 0">L’exercice suivant vise ${errs.length > 1 ? 'ces points' : 'ce point'} en priorité${res.sc < 0.6 ? ' ; celui-ci revient dans la reprise des lacunes, sur un autre sujet' : ''}.</p>` : `<p class="small" style="margin:8px 0 0">Aucune erreur relevée. Ce point sera moins proposé s’il tient encore deux fois.</p>`;
   const fin = q.done >= q.n, nx = J.nextSeq(D);
-  h += `<div class="col" style="margin-top:12px">${errs.length ? `<button class="btn ${fin ? 'ghost' : ''} wide" data-act="jr-again">Une nouvelle question sur cette lacune</button>` : ''}${!fin ? `<button class="btn ${errs.length ? 'ghost' : ''} wide" data-act="jr-next" id="primary">Exercice suivant</button>` : nx ? `<button class="btn wide" data-act="jr-go" data-q="${nx.id}" id="primary">Séquence suivante : ${esc(nx.titre)}</button>` : `<button class="btn wide" data-act="jr-open" id="primary">Journée terminée : voir le bilan</button>`}${ex.mode === 'ecrit' || ex.justif ? `<button class="btn quiet wide" data-act="jr-claude">Faire relire par Claude (copie la demande)</button>` : ''}</div></div>`;
+  h += `<div class="col" style="margin-top:12px">${errs.length ? `<button class="btn ${fin ? 'ghost' : ''} wide" data-act="jr-again">Une nouvelle question sur cette lacune</button>` : ''}${!fin ? `<button class="btn ${errs.length ? 'ghost' : ''} wide" data-act="jr-next" id="primary">Exercice suivant</button>` : nx ? `<button class="btn wide" data-act="jr-go" data-q="${nx.id}" id="primary">Séquence suivante : ${esc(nx.titre)}</button>` : `<button class="btn wide" data-act="jr-open" id="primary">Journée terminée : voir le bilan</button>`}${fin ? `<button class="btn ghost wide" data-act="jr-next">Encore un exercice de cette séquence</button>` : ''}${ex.mode === 'ecrit' || ex.justif ? `<button class="btn quiet wide" data-act="jr-claude">Faire relire par Claude (copie la demande)</button>` : ''}</div></div>`;
   return h;
 };
 const elapsed = C0 => (C0.acc || 0) + (C0.stage === 'q' && C0.t0 ? Date.now() - C0.t0 : 0);

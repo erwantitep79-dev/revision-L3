@@ -32,7 +32,10 @@ J.FAM = {
   F: { l: 'Évaluation et correction', obj: 'Repérer les erreurs de méthode dans des plans et des introductions, et justifier.', m: 5 },
   K: { l: 'Méthode du cas pratique', obj: 'Problème de droit, règle et texte, conditions, exception, ordre du syllogisme.', m: 5 },
   M: { l: 'Consolidation : règles de méthode', obj: 'Fixer les règles de la fiche de la faculté, sans regarder.', m: 1.5 },
-  R: { l: 'Reprise des lacunes', obj: 'Refaire, sur un autre sujet, les exercices ratés aujourd’hui.', m: 6 }
+  R: { l: 'Reprise des lacunes', obj: 'Refaire, sur un autre sujet, les exercices ratés aujourd’hui.', m: 6 },
+  /* familles ciblées : une sélection de générateurs d'autres familles */
+  PB: { l: 'Problématiques à la chaîne', obj: 'Trouver la tension, poser la problématique, la comparer à d’autres et dire pourquoi elle est meilleure.', m: 5, gens: ['B2', 'B3', 'B4'] },
+  PL: { l: 'Plans à la chaîne', obj: 'Idées directrices, plan en deux parties et deux sous-parties, diagnostic de plans défectueux, plans rendus dynamiques.', m: 7, gens: ['C1', 'C2', 'C3', 'C4', 'F2', 'F3'] }
 };
 
 /* ---------- Contrôles automatiques : chacun dit ce qu'il vérifie et pourquoi il échoue ---------- */
@@ -164,7 +167,7 @@ J.can = (g, c) => {
   if (n === 'sqe') return (c.sqs || []).some(s => sqF(s, 'exception'));
   return false;
 };
-J.gensOf = (fam, c) => Object.keys(G).filter(k => G[k].fam === fam && J.can(G[k], c));
+J.gensOf = (fam, c) => Object.keys(G).filter(k => (J.FAM[fam] && J.FAM[fam].gens ? J.FAM[fam].gens.includes(k) : G[k].fam === fam) && J.can(G[k], c));
 J.make = function (gen, c, recent) {
   const g = G[gen]; recent = recent || new Set();
   let x = null; const cc = Object.assign({}, c);
@@ -188,7 +191,11 @@ const genScore = (g, st) => { const v = G[g].codes.map(k => st[k] ? st[k].recent
 J.choose = function (fam, c, st, focus, hist) {
   let gs = fam === 'R' ? Object.keys(G).filter(k => G[k].fam !== 'M' && G[k].fam !== 'K' && J.can(G[k], c)) : J.gensOf(fam, c);
   if (c.fmt === 'cas' && fam === 'R') gs = J.gensOf('K', c);
+  if (c.only && fam === 'R') { const o = gs.filter(g => c.only.includes(g)); if (o.length) gs = o; }
   if (!gs.length) return null;
+  /* jamais trois fois de suite le même exercice, même sur une lacune qui persiste */
+  const h = hist || [], two = h.length >= 2 && h[h.length - 1] === h[h.length - 2] ? h[h.length - 1] : null;
+  if (two && gs.length > 1) gs = gs.filter(g => g !== two);
   if (focus && focus.length) { const f = gs.filter(g => G[g].codes.some(k => focus.includes(k))); if (f.length) gs = f; }
   const used = {}; (hist || []).forEach(h => { used[h] = (used[h] || 0) + 1; });
   return gs.map(g => ({ g, k: genScore(g, st) + (used[g] || 0) * 0.15 + Math.random() * 0.08 })).sort((a, b) => a.k - b.k)[0].g;
@@ -235,6 +242,7 @@ const SEQ = {
   errors: ['Correction : reprise des erreurs', 'Les notions ratées à leur dernière question, jusqu’à ce qu’elles tiennent.'],
   simul: ['Simulation : questions de colle', 'Les questions susceptibles d’être posées, réponse écrite et chronométrée.']
 };
+const R_PLPB = [['PB', 32], ['PL', 38], ['prod:plan', 20], ['R', 10]];
 const R_DISS = { 3: [['A', 14], ['B', 18], ['C', 20], ['D', 15], ['E', 10], ['F', 13], ['R', 7], ['M', 3]], 2: [['review', 8], ['A', 7], ['B', 14], ['C', 16], ['prod:plan', 16], ['D', 10], ['F', 13], ['R', 10], ['M', 6]], 1: [['learn', 20], ['review', 20], ['write', 12], ['cond', 10], ['prod:plan', 14], ['meth', 14], ['errors', 10]] };
 const R_CAS = { 3: [['K', 35], ['prod:squelette', 40], ['R', 25]], 2: [['review', 8], ['K', 22], ['prod:squelette', 35], ['cond', 8], ['R', 12], ['errors', 15]], 1: [['learn', 20], ['review', 20], ['write', 12], ['cond', 13], ['prod:squelette', 18], ['K', 10], ['errors', 7]] };
 const R_REST = { 3: [['simul', 40], ['cond', 25], ['errors', 25], ['review', 10]], 2: [['review', 15], ['simul', 35], ['cond', 25], ['errors', 25]], 1: [['learn', 25], ['review', 25], ['write', 20], ['cond', 15], ['errors', 15]] };
@@ -242,7 +250,8 @@ J.TPL = {
   auto: { l: 'Automatique', d: 'Selon le format de l’épreuve et le nombre de jours restants.' },
   dissert: { l: 'Méthodologie de la dissertation', d: 'Uniquement des exercices courts de méthode, de l’analyse du sujet à la correction. Aucune dissertation complète.' },
   cas: { l: 'Méthode du cas pratique', d: 'Problèmes de droit, règles, conditions, exceptions et squelettes.' },
-  precolle: { l: 'Préparation de précolle', d: 'Restitution, compréhension, simulations de questions, reprise des erreurs.' }
+  precolle: { l: 'Préparation de précolle', d: 'Restitution, compréhension, simulations de questions, reprise des erreurs.' },
+  plpb: { l: 'Plans et problématiques', d: 'Problématiques et plans à la chaîne : construire, comparer, diagnostiquer, rendre dynamique, plus des plans express chronométrés. Aucune dissertation complète, et tu peux continuer sans limite.' }
 };
 /* in : { s, fmt, left (jours avant l'examen ou null), tpl, min, st (profil), c (matériau), avail : { due, unseen, write, cond, plan, squelette, errors } } */
 J.build = function (inp) {
@@ -250,8 +259,8 @@ J.build = function (inp) {
   let tpl = inp.tpl || 'auto';
   if (tpl === 'auto') tpl = ph === 3 && (fmt === 'dissertation' || fmt === 'commentaire') ? 'dissert' : fmt === 'qcm' || fmt === 'oral' ? 'precolle' : fmt === 'cas' ? 'cas' : 'dissert';
   /* un modèle choisi à la main (dissertation, cas) est une journée de méthode pure, quelle que soit la phase ; la précolle suit la phase */
-  const rp = inp.tpl === 'dissert' || inp.tpl === 'cas' ? 3 : ph;
-  const R0 = tpl === 'precolle' ? R_REST : tpl === 'cas' ? R_CAS : R_DISS;
+  const rp = inp.tpl === 'dissert' || inp.tpl === 'cas' || inp.tpl === 'plpb' ? 3 : ph;
+  const R0 = tpl === 'plpb' ? { 1: R_PLPB, 2: R_PLPB, 3: R_PLPB } : tpl === 'precolle' ? R_REST : tpl === 'cas' ? R_CAS : R_DISS;
   let rec = (R0[rp] || R0[1]).slice();
   const st = inp.st || {}, c = inp.c || {}, av = inp.avail || {};
   const famMast = f => { const gs = f === 'R' ? [] : J.gensOf(f, c); if (!gs.length) return null; return gs.reduce((a, g) => a + genScore(g, st), 0) / gs.length; };
