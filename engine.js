@@ -192,6 +192,23 @@ E.activeSubjects = function (ctx) {
 const PROD_QUOTA = { cas: { squelette: 3, conditions: 4 }, dissertation: { plan: 2, conditions: 4 }, commentaire: { conditions: 3 }, qcm: {}, oral: { conditions: 3 } };
 E.PROD_QUOTA = PROD_QUOTA;
 const PROD_SEC = { squelette: 330, conditions: 120, plan: 780 };
+/* ---------- Phases d'approche de l'examen (V3.0) ----------
+   1 : apprentissage et consolidation (plus de 3 jours) ; 2 : méthode intensive (J-3 et J-2) ; 3 : préparation finale (J-1 et le jour même).
+   Les cartes ne sont jamais modifiées : seule la part du cours dans la journée baisse. ctx.adapt === false rend l'ancien comportement. */
+E.phase = left => (left == null || left > 3 ? 1 : left >= 2 ? 2 : 3);
+E.PHASE = {
+  1: { n: 1, nom: 'Apprentissage et consolidation', court: 'Apprentissage', d: 'Cours, notions, mémorisation, jurisprudence, raisonnement et méthode, en proportions équilibrées.' },
+  2: { n: 2, nom: 'Préparation méthodologique intensive', court: 'Méthode intensive', d: 'Très peu de cours, presque plus de notions nouvelles : mises en situation, plans, qualification, problèmes de droit, structure du raisonnement.' },
+  3: { n: 3, nom: 'Préparation finale', court: 'Préparation finale', d: 'Plus de cours : la forme de l’épreuve seulement. Le droit ne sert que dans les exercices de méthode.' }
+};
+/* Phase 2 : au plus 5 notions nouvelles et 20 rappels par jour (les plus fragiles) ; phase 3 : ni l'un ni l'autre, sauf quand l'épreuve est elle-même une restitution (QCM, oral). */
+E.PHASE_CAP = { 2: { nw: 5, due: 20 }, 3: { nw: 0, due: 0 } };
+const PROD_PHASE = {
+  2: { cas: { squelette: 4, conditions: 2 }, dissertation: { plan: 3, conditions: 2 }, commentaire: { conditions: 2 }, qcm: {}, oral: { conditions: 4 } },
+  3: { cas: { squelette: 4 }, dissertation: { plan: 2 }, commentaire: {}, qcm: {}, oral: { conditions: 4 } }
+};
+E.PROD_PHASE = PROD_PHASE;
+const restit = f => f === 'qcm' || f === 'oral';
 E.subjectState = function (ctx, a) {
   const P = ctx.P, t = ctx.today, its = ctx.items.filter(i => i.s === a.s);
   const mem = its.filter(i => E.MEMORY[i.type]);
@@ -199,29 +216,37 @@ E.subjectState = function (ctx, a) {
   const seen = mem.filter(i => card(i.id) && card(i.id).n), unseen = mem.filter(i => !(card(i.id) && card(i.id).n));
   const learnedToday = mem.filter(i => card(i.id) && card(i.id).f === t).length;
   let due = seen.filter(i => card(i.id).due <= t && card(i.id).last < t);
-  const xd = a.xd;
+  const xd = a.xd, fmt = (a.ex && a.ex.format) || 'cas';
+  const ph = ctx.adapt === false || xd == null || xd < t || a.paused ? 1 : E.phase(xd - t), cap = E.PHASE_CAP[ph] || null;
   if (xd != null && xd - t <= 3 && xd >= t) {
     const ids = new Set(due.map(i => i.id));
     seen.forEach(i => { const c = card(i.id); if (!ids.has(i.id) && c.last < t && E.recallAt(c, xd) < 0.85) { due.push(i); ids.add(i.id); } });
   }
   due.sort((x, y) => E.recallAt(card(x.id), t) - E.recallAt(card(y.id), t));
+  if (cap) {
+    const doneToday = seen.filter(i => card(i.id).last === t && card(i.id).f !== t).length;
+    const dueCap = restit(fmt) ? Math.max(cap.due, 20) : cap.due;
+    due = due.slice(0, Math.max(0, dueCap - doneToday));
+  }
   let quota = 0;
   if (unseen.length && !a.paused && !a.past) {
     const fond = a.ex && a.ex.fond ? E.dayOf(a.ex.fond) : (xd != null ? xd - 7 : t + 13);
     const last = t <= fond ? fond : (xd != null ? Math.max(t, xd - 2) : t);
     const left = Math.max(1, last - t + 1);
     quota = Math.ceil((unseen.length + learnedToday) / left);
+    if (cap) quota = Math.min(quota, cap.nw);
   }
   let newLeft = Math.max(0, Math.min(unseen.length, quota - learnedToday));
   const prod = {};
   const meth = a.ex && a.ex.methode ? E.dayOf(a.ex.methode) : (xd != null ? xd - 9 : null);
   if (!a.paused && !a.past && xd != null && meth != null && t >= meth && t < xd) {
-    const q = PROD_QUOTA[(a.ex && a.ex.format) || 'cas'] || {};
+    const q = (cap && PROD_PHASE[ph][fmt]) || PROD_QUOTA[fmt] || {};
     Object.keys(q).forEach(k => { const n = its.filter(i => i.type === k).length; if (n) prod[k] = Math.min(q[k], n); });
   }
-  /* Renforcement planifié : pendant un bloc, la journée contient assez de questions pour remplir le bloc (ctx.blocQ), avant tout « bonus » */
+  /* Renforcement planifié : pendant un bloc, la journée contient assez de questions pour remplir le bloc (ctx.blocQ), avant tout « bonus ».
+     Pas en phases 2 et 3 : le bloc se remplit de méthode, pas de cours. */
   let extra = [];
-  if (ctx.blocQ && ctx.blocSubs && ctx.blocSubs.includes(a.s) && !a.paused && !a.past) {
+  if (!cap && ctx.blocQ && ctx.blocSubs && ctx.blocSubs.includes(a.s) && !a.paused && !a.past) {
     const done = ((E.dayStats(P, t).s || {})[a.s] || {}).q || 0, want = Math.max(0, ctx.blocQ - done - due.length - newLeft);
     if (want) {
       const dueSet = new Set(due.map(i => i.id));
@@ -230,7 +255,7 @@ E.subjectState = function (ctx, a) {
       if (extra.length < want && unseen.length > newLeft && !a.paused && !a.past) newLeft = Math.min(unseen.length, newLeft + (want - extra.length));
     }
   }
-  return { s: a.s, a, mem, seen, unseen, due, quota, learnedToday, newLeft, extra, prod, items: its };
+  return { s: a.s, a, mem, seen, unseen, due, quota, learnedToday, newLeft, extra, prod, items: its, ph };
 };
 /* Budget : minutes par jour (facultatif) pour une matière → nombre de questions au rythme réel */
 E.capQ = (a, pace) => (a.ex && +a.ex.minutes > 0 ? Math.max(5, Math.floor(+a.ex.minutes * 60 / (pace || 30))) : Infinity);
@@ -259,7 +284,7 @@ E.computeGoal = function (ctx) {
     q += need; sec += need * pace;
     Object.keys(st.prod).forEach(k => { prod[k] = (prod[k] || 0) + st.prod[k]; sec += st.prod[k] * PROD_SEC[k]; });
   });
-  return { v: 4, day: t, q, prod, per, sec: Math.round(sec) };
+  return { v: 5, day: t, q, prod, per, sec: Math.round(sec) };
 };
 /* Prochaine activité : révisions dues, notions nouvelles, production, examen blanc prévu */
 E.nextActivity = function (ctx, size) {
@@ -388,6 +413,9 @@ E.merge = function (A, B) {
   o.gone = Object.assign({}, B.gone || {}); Object.keys(A.gone || {}).forEach(k => { o.gone[k] = Math.max(n(o.gone[k]), n(A.gone[k])); });
   const alive = x => !o.gone[x.id];
   o.prod = uni(A.prod, B.prod, x => x.id);
+  /* Journées types (V3.0) : un programme par jour, le plus récent gagne ; exercices de méthode : union par id */
+  o.meth = uni(A.meth, B.meth, x => x.id).sort((x, y) => n(x.at) - n(y.at)).slice(-600);
+  o.jour = Object.assign({}, B.jour || {}); Object.keys(A.jour || {}).forEach(k => { const a = A.jour[k], b = o.jour[k]; if (!b || n(a.u) >= n(b.u)) o.jour[k] = a; });
   { const wa = A.win || {}, wb = B.win || {}; o.win = Object.assign({ n: 0, best: 0, u: 0 }, n(wa.u) >= n(wb.u) ? wa : wb); o.win.best = Math.max(n(wa.best), n(wb.best), n(o.win.n)); }
   o.estH = {}; [B.estH || {}, A.estH || {}].forEach(src => Object.keys(src).forEach(k => { o.estH[k] = Object.assign(o.estH[k] || {}, src[k]); }));
   o.blanks = uni(A.blanks, B.blanks, x => x.id).filter(alive);

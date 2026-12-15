@@ -159,3 +159,27 @@ a.item{text-decoration:none;color:inherit}
 @keyframes winpop{0%{transform:scale(1)}40%{transform:scale(1.45) rotate(-8deg)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.win.pop .flame{animation:none}}
 .rhead .l2{align-items:center;gap:10px}.rhead .l2 .lbl{min-width:0}.win{white-space:nowrap}.rhead .l3{align-items:center}.rhead .tday{margin-left:auto;font-size:12px;color:var(--soft);white-space:nowrap}
+/* Journées types (V3.0) */
+.jcard{border-color:var(--acc)}
+.jseqs{display:flex;flex-direction:column}
+.jseq{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.jseq:last-child{border-bottom:0}
+.jseq .jb{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.jseq .jst{flex:0 0 26px;height:26px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:650;color:var(--mut)}
+.jseq.ok .jst{background:var(--ok2);border-color:var(--ok);color:var(--ok)}
+.jseq.ok b{text-decoration:line-through;color:var(--mut)}
+.jseq.skip{opacity:.55}
+.jpause,.jess{padding:6px 0 6px 36px;border-bottom:1px dashed var(--line)}
+.jess{color:var(--acc);font-weight:600}
+.jctx{border-left:3px solid var(--line2);padding:4px 0 4px 10px;margin:8px 0}
+.jref{border-left-color:var(--acc)}
+.jpre{white-space:pre-wrap}
+.jchk{border-radius:10px;padding:8px 10px;margin:6px 0;background:var(--ko2)}
+.jchk.ok{background:var(--ok2)}.jchk.mid{background:var(--mid2)}
+.jchk.ok b{color:var(--ok)}.jchk.mid b{color:var(--mid)}.jchk b{color:var(--ko)}
+.opt.on{border-color:var(--acc);background:var(--acc2)}
+.opt span{display:block}
+.chk.okl{background:var(--ok2)}.chk.kol{background:var(--ko2)}
+.chk.okl,.chk.kol{border-radius:8px;padding:8px}
+.okc{color:var(--ok)}.midc{color:var(--mid)}.koc{color:var(--ko)}
+.jcard .btn,.jseq .btn{white-space:nowrap}
