@@ -60,6 +60,20 @@ label.lab .soft{font-weight:400}
 .tabs button{flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;color:var(--soft);font-size:12px;cursor:pointer}
 .tabs button svg{width:22px;height:22px}
 .tabs button.on{color:var(--acc);font-weight:600}
+.tabs .brand{display:none}
+/* PC : la barre du bas devient une colonne à gauche ; le contenu se centre dans la place qui reste */
+@media (min-width:960px){
+.tabs{top:0;right:auto;width:232px;flex-direction:column;justify-content:flex-start;padding:22px 14px;border-top:0;border-right:1px solid var(--line)}
+.tabs .brand{display:block;font-size:19px;font-weight:700;letter-spacing:-.01em;color:var(--ink);padding:2px 12px 18px}
+.tabs .in{flex-direction:column;justify-content:flex-start;gap:4px;max-width:none}
+.tabs button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;padding:10px 12px;border-radius:10px;font-size:15px;color:var(--mut);text-align:left}
+.tabs button svg{width:20px;height:20px;flex:none}
+.tabs button:hover{background:var(--bg);color:var(--ink)}
+.tabs button.on{background:var(--acc2);color:var(--acc)}
+.wrap.hasnav{margin-left:calc(232px + max(0px, (100vw - 232px - 760px) / 2));padding-bottom:48px}
+.toast{bottom:24px}
+body:has(nav.tabs) .toast{left:calc(50% + 116px)}
+}
 /* séance */
 .run{max-width:760px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:0 16px}
 .rhead{position:sticky;top:0;background:var(--bg);padding:12px 0 10px;z-index:5;border-bottom:1px solid var(--line)}

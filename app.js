@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '3.0 (15 déc. 2026)';
+const VERSION = '3.1 (17 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -229,7 +229,7 @@ const ICON = {
 };
 function tabsHtml() {
   const T4 = [['today', "Aujourd'hui"], ['subjects', 'Matières'], ['progress', 'Progrès'], ['settings', 'Réglages']];
-  return `<nav class="tabs" aria-label="Navigation"><div class="in">${T4.map(([k, l]) => `<button data-tab="${k}" class="${TAB === k ? 'on' : ''}" ${TAB === k ? 'aria-current="page"' : ''}>${ICON[k]}<span>${l}</span></button>`).join('')}</div></nav>`;
+  return `<nav class="tabs" aria-label="Navigation"><div class="brand">Révisions</div><div class="in">${T4.map(([k, l]) => `<button data-tab="${k}" class="${TAB === k ? 'on' : ''}" ${TAB === k ? 'aria-current="page"' : ''}>${ICON[k]}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 const bar = (p, cls) => `<div class="bar ${cls || ''}" role="presentation"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
 function render() {
@@ -254,7 +254,7 @@ function render() {
       default: h = todayView();
     }
   } catch (e) { console.error(e); h = `<p class="err">Erreur d'affichage : ${esc(e.message)}</p><button class="btn" data-tab="today">Accueil</button>`; }
-  APP.innerHTML = `<div class="wrap">${h}</div>${tabsHtml()}${sheetHtml()}`;
+  APP.innerHTML = `<div class="wrap hasnav">${h}</div>${tabsHtml()}${sheetHtml()}`;
 }
 
 /* ---------- Aujourd'hui ---------- */
@@ -663,7 +663,7 @@ function estUEs() {
     ues.push({ ue: 'UE' + (i + 1), nom: subj(s).nom, s, lines });
   });
   ues.push({ ue: 'UE3', nom: 'Droit du travail et procédure civile', lines: [line('trav', 50, semApp('trav')), line('pc', 50, semApp('pc'))], note: 'Une épreuve unique de 2 h sur les deux matières : l\'appli compte les deux à égalité.' });
-  ues.push({ ue: 'UE4', nom: 'Droit des assurances et histoire du droit des contrats', lines: [line('as', 50, semApp('as')), line('hdc', 50, null)], note: 'Une épreuve unique de 2 h sur les deux matières : l\'appli compte les deux à égalité.' });
+  ues.push({ ue: 'UE4', nom: 'Droit des assurances et histoire du droit des contrats', lines: [line('as', 50, semApp('as')), line('hdc', 50, itemsOf('hdc').length ? semApp('hdc') : null)], note: 'Une épreuve unique de 2 h sur les deux matières : l\'appli compte les deux à égalité.' });
   ues.push({ ue: 'UE5', nom: 'Culture juridique', lines: [line('dlf', 40, semApp('dlf')), line('ang', 20, null), line('angtd', 20, null), line('pix', 20, null)] });
   ues.forEach(u => Object.assign(u, sumUE(u.lines), { hyp: u.lines.some(l => l.hyp) }));
   return ues;
