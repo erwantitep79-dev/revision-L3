@@ -1,0 +1,8 @@
+{
+ "format": "revision-pack-1", "id": "hdc-test", "titre": "Histoire du droit des contrats (test)", "version": 1,
+ "matieres": [{ "id": "hdc", "nom": "Histoire du droit des contrats", "court": "Hist. contrats", "chapitres": [{ "id": "hdc1", "code": "H1", "titre": "Chapitre fictif" }], "examen": { "format": "dissertation", "duree": 60 } }],
+ "items": [
+  { "id": "hdc.t001", "type": "notion", "matiere": "hdc", "chapitre": "hdc1", "titre": "Histoire 1", "question": "Question d'histoire fictive ?", "reponse": "Réponse d'histoire juste", "leurres": ["Réponse d'histoire fausse un", "Réponse d'histoire fausse deux", "Réponse d'histoire fausse trois"], "explication": "Explication fictive." },
+  { "id": "hdc.tex1", "type": "examen", "matiere": "hdc", "titre": "Examen blanc d'histoire", "format": "dissertation", "duree": 60, "sujet": "Sujet fictif d'histoire.", "etapes": [{ "libelle": "Plan", "minutes": 60 }], "grille": ["Contrôle histoire"], "corrige": "<p>Corrigé fictif d'histoire.</p>" }
+ ]
+}

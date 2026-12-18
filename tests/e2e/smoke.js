@@ -1,0 +1,251 @@
+#!/usr/bin/env node
+/* Parcours complet de l'appli dans Chromium, sur un site de test (contenu fictif, code « test »), avec un faux GitHub pour la synchro.
+   Prérequis : Playwright et Chromium (ils ne sont pas des dépendances du dépôt).
+   Usage : node tests/e2e/smoke.js   → construit le site de test dans un dossier temporaire, le sert, déroule le parcours.
+   Sortie : 0 si tout passe, 1 sinon. Ne touche ni au vrai data.enc, ni à une progression réelle, ni à GitHub. */
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const { execFileSync } = require('child_process');
+const { chromium } = require('playwright');
+
+const SITE = fs.mkdtempSync(path.join(os.tmpdir(), 'rv-site-'));
+execFileSync(process.execPath, [path.join(__dirname, 'build-test-site.js'), SITE], { stdio: 'inherit' });
+const HDC = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'pack-hdc-test.json'), 'utf8');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.enc': 'application/json', '.md': 'text/markdown; charset=utf-8' };
+
+/* Faux GitHub : juste ce que la synchro utilise (lister, lire, créer, modifier un gist).
+   Il tourne sur une autre adresse que l'appli, comme le vrai : le cache hors ligne (sw.js) ne garde que les fichiers de l'appli. */
+const GISTS = {}; let gistN = 0;
+const gistOut = g => ({ id: g.id, description: g.description, files: Object.fromEntries(Object.entries(g.files).map(([k, v]) => [k, { filename: k, content: v, truncated: false }])) });
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS' };
+function fakeGitHub(req, res, u, body) {
+  const send = (code, o) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json' }, CORS)); res.end(JSON.stringify(o)); };
+  if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
+  const m = u.pathname.match(/^\/gh\/gists(?:\/([^/]+))?$/); if (!m) return send(404, {});
+  if (!m[1] && req.method === 'GET') return send(200, Number(u.searchParams.get('page') || 1) > 1 ? [] : Object.values(GISTS).map(gistOut));
+  if (!m[1] && req.method === 'POST') { const b = JSON.parse(body), g = { id: 'g' + (++gistN), description: b.description, files: {} }; Object.entries(b.files).forEach(([k, v]) => { g.files[k] = v.content; }); GISTS[g.id] = g; return send(201, gistOut(g)); }
+  const g = GISTS[m[1]]; if (!g) return send(404, {});
+  if (req.method === 'GET') return send(200, gistOut(g));
+  if (req.method === 'PATCH') { Object.entries(JSON.parse(body).files || {}).forEach(([k, v]) => { g.files[k] = v.content; }); return send(200, gistOut(g)); }
+  return send(405, {});
+}
+const ghServer = http.createServer((req, res) => { const u = new URL(req.url, 'http://x'); let body = ''; req.on('data', c => { body += c; }); req.on('end', () => fakeGitHub(req, res, u, body)); });
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const p = decodeURIComponent(u.pathname), f = path.join(SITE, p === '/' ? 'index.html' : p);
+  if (!f.startsWith(SITE) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); fs.createReadStream(f).pipe(res);
+});
+
+const results = []; let failed = 0;
+const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); if (!ok) failed++; };
+
+(async () => {
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  await new Promise(r => ghServer.listen(0, '127.0.0.1', r));
+  const URL0 = `http://127.0.0.1:${server.address().port}/`, GHAPI = `http://127.0.0.1:${ghServer.address().port}/gh`;
+  const browser = await chromium.launch();
+  const errors = [];
+  const device = async (vp, extra) => {
+    const ctx = await browser.newContext(Object.assign({ viewport: vp || { width: 1280, height: 860 }, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] }, extra || {}));
+    await ctx.addInitScript(api => { try { localStorage.setItem('rl3-api', api); } catch (e) {} }, GHAPI);
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push('console: ' + m.text()); });
+    return page;
+  };
+  const page = await device();
+  const text = (pg = page) => pg.evaluate(() => document.getElementById('app').innerText);
+  const clean = async (label, pg = page) => { const t = await text(pg); check(!/\bNaN\b|\bundefined\b|\[object Object\]/.test(t), `${label} : ni NaN, ni undefined à l'écran`); };
+  const click = (sel, pg = page) => pg.click(sel);
+  const tab = (k, pg = page) => pg.click(`nav.tabs [data-tab=${k}]`);
+  const rv = (fn, arg, pg = page) => pg.evaluate(fn, arg);
+  const unlock = async pg => { await pg.goto(URL0); await pg.fill('#code', 'test'); await pg.click('[data-act=unlock]'); await pg.waitForSelector('nav.tabs'); };
+  /* Répond juste à tout ce qui se présente, jusqu'au bilan */
+  const playRun = async (pg = page, wrong = () => false) => {
+    let guard = 0, n = 0;
+    while (guard++ < 200) {
+      if (await pg.$('[data-act=coreok]')) { await pg.click('[data-act=coreok]'); continue; }
+      const opts = await pg.$$('button.opt:not([disabled])');
+      if (opts.length) {
+        const ts = await Promise.all(opts.map(o => o.innerText())), good = ts.findIndex(t => /exacte|juste|d'assurance \d/.test(t) && !/fausse/.test(t));
+        const k = wrong(n++) ? ts.findIndex((t, i) => i !== good) : good; await opts[k >= 0 ? k : 0].click();
+        if (await pg.$('[data-act=next1]')) await pg.click('[data-act=next1]');
+        continue;
+      }
+      if (await pg.$('[data-act=next1]')) { await pg.click('[data-act=next1]'); continue; }
+      if (await pg.$('[data-act=idk]')) { await pg.click('[data-act=idk]'); continue; }
+      break;
+    }
+  };
+
+  /* Déverrouillage */
+  await page.goto(URL0);
+  await page.fill('#code', 'faux'); await click('[data-act=unlock]');
+  await page.waitForSelector('#cerr:not([hidden])'); check(/Code incorrect/.test(await text()), 'mauvais code refusé');
+  await page.fill('#code', 'test'); await click('[data-act=unlock]');
+  await page.waitForSelector('nav.tabs'); check(/PLATINI/.test(await text()), 'déverrouillage avec le bon code');
+  await clean("Aujourd'hui");
+
+  /* PC : barre latérale */
+  const nb = await rv(() => { const r = document.querySelector('nav.tabs').getBoundingClientRect(); return { x: r.x, w: r.width, h: r.height }; });
+  check(nb.x === 0 && Math.round(nb.w) === 232 && Math.round(nb.h) === 860, `PC : barre latérale à gauche (${JSON.stringify(nb)})`);
+
+  /* Un round : réponses justes, « Signaler une erreur » après la correction */
+  await click('#primary'); await page.waitForSelector('.run');
+  for (let k = 0; k < 3 && await page.$('[data-act=coreok]'); k++) await click('[data-act=coreok]');
+  const first = await page.$$('button.opt'); const ft = await Promise.all(first.map(o => o.innerText()));
+  await first[ft.findIndex(t => /exacte|juste/.test(t) && !/fausse/.test(t))].click();
+  check(!!(await page.$('[data-act=flag]')), 'après la correction : bouton « Signaler une erreur »');
+  await click('[data-act=flag]'); await page.check('input[name=flagw][value=amb]'); await page.fill('#flagt', 'remarque de test');
+  await click('[data-act=flagsave]');
+  check(/Signalée/.test(await text()) && await rv(() => window.__rv.P.flags.length === 1 && window.__rv.P.flags[0].why === 'amb'), 'question signalée, avec le motif et la remarque');
+  await click('[data-act=next1]'); await playRun();
+  check(/Bilan du round/.test(await text()), "round d'apprentissage mené jusqu'au bilan");
+  check(/Aujourd'hui : \d+ \/ \d+ questions/.test(await text()), 'bilan : où en est la journée');
+  await clean('Bilan');
+  const q0 = await rv(() => window.__rv.E.dayStats(window.__rv.P, window.__rv.E.today()).q);
+
+  /* Objectif de questions choisi : compteur au-delà, journée validée avec les exercices de méthode */
+  await tab('today'); await click('[data-act=qgoal]');
+  check(/Objectif de questions par jour/.test(await text()), 'fenêtre « Objectif de questions par jour »');
+  await page.fill('#qgv', '3'); await click('[data-act=qgoalsave]');
+  const tq = await text();
+  check(new RegExp(`${q0} / 3`).test(tq) && /Objectif de questions atteint/.test(tq) && /il reste 1 squelette de cas pratique et 1 exercice de conditions/.test(tq), `objectif 3 atteint (${q0} / 3) : la journée attend les exercices de méthode`);
+  check(/0 jour de suite/.test(tq), 'série : pas validée sans les exercices de méthode');
+  const meth0 = await rv(() => { const ex = window.__rv.P.exams.tst, m = ex.methode; ex.methode = '2099-01-01'; window.__rv.P.upd = Date.now(); return m || null; });
+  await tab('progress'); await tab('today');
+  const tq2 = await text();
+  check(/Journée validée/.test(tq2) && /1 jour de suite/.test(tq2), 'rien de prévu en méthode : journée validée, la série compte');
+  await rv(m => { const ex = window.__rv.P.exams.tst; if (m) ex.methode = m; else delete ex.methode; window.__rv.P.upd = Date.now(); }, meth0);
+  await tab('settings'); check((await page.inputValue('#sqg')) === '3', "Réglages : l'objectif choisi apparaît");
+  await tab('today'); await click('[data-act=qgoal]'); await click('[data-act=qgoalset][data-v="0"]');
+  check(await rv(() => !window.__rv.P.settings.qgoal), "retour à l'objectif du programme");
+
+  /* QCM blanc : aucune correction pendant l'épreuve, la note et toute la correction à la fin */
+  await tab('subjects'); await click('[data-act=subject][data-s=qx]');
+  await click('[data-act=qcmbask]'); check(/QCM blanc · Matière en QCM/.test(await text()), 'fenêtre du QCM blanc');
+  await click('[data-act=qcmbgo][data-n="43"]'); await page.waitForSelector('.run');
+  const hd = await text();
+  check(/Correction à la fin/.test(hd) && !/Win streak/.test(hd), 'pendant le QCM blanc : ni série ni correction affichées');
+  const r0 = await rv(() => ({ N: window.__rv.R.N, lim: window.__rv.R.limit }));
+  check(r0.N === 24 && r0.lim === Math.round(45 * 60 * 24 / 43), `24 QCM disponibles : temps réduit à proportion (${r0.lim} s)`);
+  let fbSeen = false;
+  await playRun(page, i => { if (i < 6) return true; return false; });
+  fbSeen = false;
+  const tb = await text();
+  check(/QCM blanc terminé/.test(tb) && /15\/20/.test(tb) && /18\/24/.test(tb), 'bilan : 18 justes sur 24, soit 15/20');
+  check((tb.match(/Bonne réponse :/g) || []).length === 6, 'correction : les 6 questions ratées, avec la bonne réponse');
+  check(await rv(() => window.__rv.P.notes.some(n => n.qb && n.note === 15 && n.kind === 'blanc')), "la note compte comme un examen blanc");
+  check(await rv(() => window.__rv.E.blankDone(window.__rv.P, window.__rv.E.today())), 'le QCM blanc valide la journée');
+  await click('.card.flat [data-act=flag]'); await click('[data-act=flagsave]');
+  check(await rv(() => window.__rv.P.flags.length === 2), 'signaler depuis la correction du QCM blanc');
+  await clean('Bilan du QCM blanc');
+  /* Temps écoulé : le chrono suit l'heure réelle */
+  await tab('today'); await click('[data-act=qcmbask][data-s=qx]'); await click('[data-act=qcmbgo][data-n="43"]'); await page.waitForSelector('.run');
+  await rv(() => { window.__rv.R.start -= 30 * 60e3; });
+  await page.waitForSelector('text=Temps écoulé', { timeout: 4000 }).catch(() => {});
+  const te = await text();
+  check(/Temps écoulé/.test(te) && /0\/20/.test(te) && /24\s*sans réponse/.test(te.replace(/\n/g, ' ')), 'temps écoulé (écran verrouillé compris) : questions sans réponse à 0');
+
+  /* Réglages : la liste des questions signalées, à copier pour Claude */
+  await tab('settings');
+  check(/Questions signalées/.test(await text()) && /2 questions signalées/.test(await text()), 'Réglages : 2 questions signalées');
+  await click('[data-act=flagcopy]');
+  const clip = await rv(() => navigator.clipboard.readText());
+  check(/Motif : La question est ambiguë/.test(clip) && /Ma remarque : remarque de test/.test(clip) && /Réponse attendue :/.test(clip), 'liste copiée pour Claude : motif, remarque, réponse attendue');
+
+  /* Épreuve commune UE4 : l'histoire du droit des contrats existe avant son pack, à la date des assurances */
+  await tab('subjects');
+  check(/Histoire du droit des contrats/.test(await text()), "Matières : l'histoire du droit des contrats est là, sans pack");
+  await click('[data-act=subject][data-s=hdc]');
+  const th = await text();
+  check(/Pas encore de questions/.test(th) && /dans 20 jours/.test(th) && /UE4 · une seule épreuve de 2 h avec Droit des assurances/.test(th), "matière sans pack : examen à la date des assurances, épreuve commune expliquée");
+  await clean('Histoire sans pack');
+  check(await page.isDisabled('[data-act=subjround]') && await page.isDisabled('[data-act=subjwrite]'), 'matière sans pack : pas de bouton de révision actif pour rien');
+  await click('[data-act=atelier][data-s=hdc]'); await page.waitForTimeout(300); await clean('Atelier sans pack');
+  await click('nav.tabs [data-tab=subjects]');
+  await tab('subjects'); await click('[data-act=subject][data-s=as]'); await click('[data-act=exedit]');
+  const d25 = await rv(() => window.__rv.E.keyOf(window.__rv.E.today() + 25));
+  await page.fill('#exd', d25); await click('[data-act=exsave]');
+  check(await rv(d => window.__rv.P.exams.hdc && window.__rv.P.exams.hdc.date === d, d25), 'date des assurances changée : celle de l\'histoire suit');
+  await tab('today'); check(/Hist\. contrats · J-25/.test(await text()), "accueil : l'examen d'histoire compte (J-25)");
+  /* Import du pack d'histoire : examen blanc commun de 2 h */
+  await tab('subjects'); await click('[data-act=add]');
+  await rv(v => { document.getElementById('imptxt').value = v; }, HDC); await click('[data-act=imppaste]'); await click('[data-act=impok]');
+  await page.waitForFunction(() => window.__rv.C.items.some(i => i.s === 'hdc' && i.type === 'notion'), null, { timeout: 5000 }).catch(() => {});
+  check(await rv(() => window.__rv.C.items.filter(i => i.s === 'hdc' && i.type === 'notion').length === 1 && window.__rv.C.subjects.hdc && !window.__rv.C.subjects.hdc.stub), "pack d'histoire rangé dans la matière déjà là");
+  await tab('subjects'); await click('[data-act=subject][data-s=as]'); await click('[data-act=blanks]');
+  check(/Épreuve commune · UE4/.test(await text()) && /Examen blanc commun n° 1 · UE4/.test(await text()), 'examens blancs : le sujet commun de 2 h');
+  await click('[data-act=blankask][data-id="ue4.blanc1"]'); await click('[data-act=blankgo]'); await page.waitForSelector('#clk');
+  const tsuj = await text();
+  check(/PARTIE 1 · Droit des assurances/.test(tsuj) && /PARTIE 2 · Histoire du droit des contrats/.test(tsuj), 'sujet commun : les deux parties');
+  check(/^(2:00:00|1:59:5\d)$/.test(await page.textContent('#clk')), 'chrono de 2 h');
+  /* Écran verrouillé une heure : le chrono continue */
+  const w0 = await rv(() => window.__rv.E.timeByDay(window.__rv.P)[window.__rv.E.keyOf(window.__rv.E.today())] || 0);
+  await rv(() => { const P = window.__rv.P, b = P.blanks.find(x => x.id === P.curBlank); b.lt -= 3600e3; });
+  await page.waitForTimeout(1300);
+  const c1 = await page.textContent('#clk');
+  check(/^(1:00:00|0:59:\d\d|59:\d\d)$/.test(c1), `une heure écran verrouillé est décomptée (${c1})`);
+  const w1 = await rv(() => window.__rv.E.timeByDay(window.__rv.P)[window.__rv.E.keyOf(window.__rv.E.today())] || 0);
+  check(w1 - w0 >= 3590, `l'heure compte dans le temps travaillé (+${w1 - w0} s)`);
+  await click('[data-act=blankpause]'); const p1 = await page.textContent('#clk'); await page.waitForTimeout(1200);
+  check(p1 === await page.textContent('#clk'), 'pause : le chrono ne bouge plus');
+  await click('[data-act=blankresume]'); await click('[data-act=blankdone]'); await click('[data-act=blankgrid]');
+  await page.fill('#bnote0', '12'); await page.fill('#bnote1', '14'); await click('[data-act=blanknote]');
+  check(await rv(() => { const ns = window.__rv.P.notes.filter(n => n.blank); return ns.some(n => n.s === 'as' && n.note === 12) && ns.some(n => n.s === 'hdc' && n.note === 14); }), 'examen commun : une note par matière');
+  await click('[data-act=blankexit]');
+  for (const k of ['today', 'subjects', 'progress', 'settings']) { await tab(k); await clean('Onglet ' + k); }
+
+  /* Pack piégé : pas d'exécution de HTML */
+  await tab('subjects'); await click('[data-act=add]');
+  const trap = JSON.stringify({ format: 'revision-pack-1', id: 'piege', titre: 'Piège', version: 1, matieres: [{ id: 'pg', nom: 'Piège', chapitres: [{ id: 'pg1', titre: 'Chapitre', noyau: '<img src=x onerror="window.__pwned=1"><b>gras</b>' }] }], items: [{ id: 'pg.n1', type: 'notion', matiere: 'pg', chapitre: 'pg1', question: 'Q ?', reponse: 'R', leurres: ['L1', 'L2', 'L3'] }] });
+  await rv(v => { document.getElementById('imptxt').value = v; }, trap); await click('[data-act=imppaste]'); await click('[data-act=impok]');
+  await click('[data-act=chapter][data-ch=pg1]'); await page.waitForTimeout(300);
+  check(!(await rv(() => window.__pwned)), "pas d'exécution de HTML venu d'un pack");
+
+  /* Synchro par un faux GitHub : un vieux fichier de cours en clair est relu, puis réécrit chiffré */
+  GISTS.g0 = { id: 'g0', description: 'Révisions : progression (synchro iPhone et PC)', files: { 'revisions-progression-v2.json': '{}', 'revisions-cours-importes.json': JSON.stringify([{ format: 'revision-pack-1', id: 'vieux', titre: 'Vieux pack', version: 1, _at: 1, matieres: [{ id: 'vx', nom: 'Vieille matière' }], items: [{ id: 'vx.n1', type: 'notion', matiere: 'vx', question: 'Vieille ?', reponse: 'Oui', leurres: ['a', 'b', 'c'] }] }]) } };
+  await rv(() => { localStorage.setItem('rl3-gh', 'ghp_' + 'x'.repeat(36)); });
+  await tab('settings'); await click('[data-act=syncnow]');
+  await page.waitForFunction(() => window.__rv.C.subjects.vx, null, { timeout: 8000 }).catch(() => {});
+  check(await rv(() => !!window.__rv.C.subjects.vx), 'synchro : le vieux fichier de cours en clair est relu');
+  const until = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await new Promise(r => setTimeout(r, 100)); } return false; };
+  await until(() => /rvenc/.test(GISTS.g0.files['revisions-cours-importes.json']), 10000);
+  const packsTxt = GISTS.g0.files['revisions-cours-importes.json'];
+  let env = null; try { env = JSON.parse(packsTxt); } catch (e) {}
+  check(env && env.rvenc === 1 && env.it === 250000 && !/Histoire|Vieux pack|Vieille/.test(packsTxt), 'synchro : les cours importés partent chiffrés (illisibles sans le code)');
+  /* Deuxième appareil : il déchiffre avec le même code */
+  const p2 = await device({ width: 390, height: 844 }, { isMobile: true, hasTouch: true });
+  await unlock(p2);
+  await p2.evaluate(() => { localStorage.setItem('rl3-gh', 'ghp_' + 'x'.repeat(36)); localStorage.setItem('rl3-gist', 'g0'); });
+  await p2.click('nav.tabs [data-tab=settings]'); await p2.click('[data-act=syncnow]');
+  await p2.waitForFunction(() => window.__rv.C.items.some(i => i.s === 'hdc' && i.type === 'notion'), null, { timeout: 8000 }).catch(() => {});
+  check(await p2.evaluate(() => window.__rv.C.items.some(i => i.s === 'hdc' && i.type === 'notion') && !!window.__rv.C.subjects.vx), "iPhone : les cours importés sur le PC arrivent, déchiffrés");
+  check(await p2.evaluate(() => window.__rv.P.flags.length === 2 && window.__rv.P.notes.some(n => n.qb)), 'iPhone : questions signalées et QCM blanc synchronisés');
+  const mb = await p2.evaluate(() => { const r = document.querySelector('nav.tabs').getBoundingClientRect(); return { x: r.x, w: r.width, bottom: Math.round(r.y + r.height) }; });
+  check(mb.x === 0 && mb.w === 390 && mb.bottom === 844, `iPhone : barre en bas (${JSON.stringify(mb)})`);
+
+  /* Remise à zéro sur le PC : la synchro ne ramène pas l'ancienne progression, elle l'efface sur l'iPhone */
+  await tab('settings'); await click('[data-act=reset1]'); await click('[data-act=reset2]');
+  check(await rv(() => window.__rv.P.epoch > 0 && !Object.keys(window.__rv.P.cards).length), 'remise à zéro : époque posée, cartes effacées');
+  const ep1 = await rv(() => window.__rv.P.epoch);
+  await tab('settings'); await click('[data-act=syncnow]');
+  await until(() => { try { return JSON.parse(GISTS.g0.files['revisions-progression-v2.json']).epoch === ep1; } catch (e) { return false; } }, 10000);
+  const gp = JSON.parse(GISTS.g0.files['revisions-progression-v2.json']);
+  check(gp.epoch === ep1 && !Object.keys(gp.cards || {}).length, `le gist porte la remise à zéro (époque ${gp.epoch}, ${Object.keys(gp.cards || {}).length} cartes)`);
+  check(await rv(() => !Object.keys(window.__rv.P.cards).length), 'après la synchro, la progression effacée ne revient pas');
+  await p2.click('nav.tabs [data-tab=settings]'); await p2.click('[data-act=syncnow]');
+  await p2.waitForFunction(() => !Object.keys(window.__rv.P.cards).length, null, { timeout: 10000 }).catch(() => {});
+  const z = await p2.evaluate(() => ({ cards: Object.keys(window.__rv.P.cards).length, flags: window.__rv.P.flags.length, epoch: window.__rv.P.epoch }));
+  check(!z.cards && !z.flags && z.epoch > 0, `iPhone : l'effacement s'applique aussi (${JSON.stringify(z)})`);
+
+  check(!errors.length, 'aucune erreur JavaScript' + (errors.length ? ' : ' + errors.slice(0, 4).join(' | ') : ''));
+  await browser.close(); server.close(); ghServer.close();
+  console.log(results.join('\n'));
+  console.log(failed ? `\n${failed} échec(s).` : '\nTout passe.');
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); try { server.close(); ghServer.close(); } catch (x) {} process.exit(1); });
