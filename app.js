@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '3.2 (18 déc. 2026)';
+const VERSION = '3.3 (19 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -611,7 +611,7 @@ function chapterView() {
   const its = itemsOf(s, i => i.ch === c.id), mem = its.filter(i => E.MEMORY[i.type]), kw = mem.filter(i => i.kw && E.specGroups(i.kw).length);
   const pr = ['squelette', 'conditions', 'plan'].map(k => [k, its.filter(i => i.type === k)]).filter(x => x[1].length);
   let h = `<button class="btn quiet" data-act="subject" data-s="${esc(s)}">← ${esc(subj(s).nom)}</button><div class="top"><h1 style="font-size:21px">${esc((c.code ? c.code + ' · ' : '') + c.t)}</h1></div>`;
-  h += `<div class="grid2" style="margin-bottom:14px"><button class="btn" data-act="chround" ${mem.length ? '' : 'disabled'}>Réviser le chapitre</button>${qcmOnly(s) ? '' : `<button class="btn ghost" data-act="chwrite" ${kw.length ? '' : 'disabled'}>Écrire (${kw.length})</button>`}<button class="btn ghost" data-act="chtest" ${mem.length >= 8 ? '' : 'disabled'}>Test chrono · 20 questions en 10 min</button>${pr.map(([k, l]) => `<button class="btn ghost" data-act="chprod" data-k="${k}">${PRODN[k]} (${l.length})</button>`).join('')}</div>`;
+  h += `<div class="grid2" style="margin-bottom:14px"><button class="btn" data-act="chround" ${mem.length ? '' : 'disabled'}>Réviser le chapitre</button>${qcmOnly(s) ? '' : `<button class="btn ghost" data-act="chwrite" ${kw.length ? '' : 'disabled'}>Écrire (${kw.length})</button>`}<button class="btn ghost" data-act="chtest" ${mem.length >= 8 ? '' : 'disabled'}>Test chrono · 20 questions en 10 min</button>${qcmOnly(s) ? (n2 => `<button class="btn ghost" data-act="qcmbask" data-s="${esc(s)}" data-ch="${esc(c.id)}" ${n2 >= 10 ? '' : 'disabled'}>QCM blanc · ${pl(n2, 'question')} · ${fmtMin(qcmbLimit(n2))}</button>`)(qcmbChN(s, c.id)) : ''}${pr.map(([k, l]) => `<button class="btn ghost" data-act="chprod" data-k="${k}">${PRODN[k]} (${l.length})</button>`).join('')}</div>`;
   if (c.noyau) h += `<div class="card"><h3>Le noyau</h3><div class="core">${c.noyau}</div></div>`;
   if (c.tableau) h += `<div class="card"><h3>Tableau</h3><div class="core">${c.tableau}</div></div>`;
   if (c.pieges) h += `<div class="card"><h3>Pièges</h3><div class="core">${c.pieges}</div></div>`;
@@ -844,9 +844,9 @@ function sheetHtml() {
       <label class="lab" for="qgv">Autre nombre</label><input id="qgv" class="field" inputmode="numeric" value="${cur && !pre.includes(cur) ? cur : ''}" placeholder="Ex. : 220">
       <div class="row" style="margin-top:14px"><button class="btn" data-act="qgoalsave">Enregistrer ce nombre</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'qcmbask') {
-    const s2 = SHEET.s, n = qcmPool(s2).length, lq = lastQcmb(s2);
-    b = `<h3>QCM blanc · ${esc(subj(s2).nom)}</h3><p class="small mut">Comme le jour J : une seule réponse par question, aucune correction avant la fin, 1 point par bonne réponse, 0 pour une réponse fausse ou absente. Le chrono tourne à l'heure réelle, même écran verrouillé. À la fin : la note, le détail par chapitre et toute la correction ; la note compte comme un examen blanc.</p>${lq ? `<p class="small">Dernier QCM blanc : <b>${fr(lq.note)}/20</b>, le ${E.fmtDay(E.dayOf(lq.date), { weekday: undefined })}.</p>` : ''}
-      <div class="col" style="margin-top:10px">${QCMB.map(o => { const k = Math.min(o.n, n); return `<button class="btn ${o.n === 86 ? '' : 'ghost'}" data-act="qcmbgo" data-s="${esc(s2)}" data-n="${o.n}" data-min="${o.min}" ${k < 10 ? 'disabled' : ''}>${o.l} · ${pl(k, 'question')} · ${fmtMin(Math.round(o.min * 60 * k / o.n))}</button>`; }).join('')}<button class="btn quiet" data-act="closesheet">Plus tard</button></div>${n < 86 ? `<p class="tiny soft" style="margin-top:8px">${pl(n, 'QCM disponible', 'QCM disponibles')} dans cette matière : le temps est réduit à proportion.</p>` : ''}`;
+    const s2 = SHEET.s, ch2 = SHEET.ch || null, n = qcmPool(s2, ch2).length, lq = lastQcmb(s2, ch2), k2 = Math.min(86, n);
+    b = `<h3>${ch2 ? esc(qcmbName(s2, ch2)) : 'QCM blanc · ' + esc(subj(s2).nom)}</h3><p class="small mut">Comme le jour J : une seule réponse par question, aucune correction avant la fin, 1 point par bonne réponse, 0 pour une réponse fausse ou absente. Le chrono tourne à l'heure réelle, même écran verrouillé. À la fin : la note, le détail par chapitre et toute la correction ; la note compte comme un examen blanc.</p>${lq ? `<p class="small">Dernier QCM blanc : <b>${fr(lq.note)}/20</b>, le ${E.fmtDay(E.dayOf(lq.date), { weekday: undefined })}.</p>` : ''}
+      <div class="col" style="margin-top:10px">${ch2 ? `<button class="btn" data-act="qcmbgo" data-s="${esc(s2)}" data-ch="${esc(ch2)}" ${k2 < 10 ? 'disabled' : ''}>Commencer · ${pl(k2, 'question')} · ${fmtMin(qcmbLimit(k2))}</button>` : QCMB.map(o => { const k = Math.min(o.n, n); return `<button class="btn ${o.n === 86 ? '' : 'ghost'}" data-act="qcmbgo" data-s="${esc(s2)}" data-n="${o.n}" data-min="${o.min}" ${k < 10 ? 'disabled' : ''}>${o.l} · ${pl(k, 'question')} · ${fmtMin(Math.round(o.min * 60 * k / o.n))}</button>`; }).join('')}<button class="btn quiet" data-act="closesheet">Plus tard</button></div>${ch2 ? `<p class="tiny soft" style="margin-top:8px">${n > 86 ? `86 questions tirées parmi les ${n} du chapitre` : 'Toutes les questions du chapitre, dans le désordre'}, au rythme de l'épreuve (86 en 1 h 30).${k2 < 40 ? ' Moins de 40 questions : la note compte, mais ne valide pas la journée à elle seule.' : ''}</p>` : n < 86 ? `<p class="tiny soft" style="margin-top:8px">${pl(n, 'QCM disponible', 'QCM disponibles')} dans cette matière : le temps est réduit à proportion.</p>` : ''}`;
   } else if (SHEET.k === 'flag') {
     const it = C.byId[SHEET.id];
     b = `<h3>Signaler une erreur</h3><p class="small mut" style="margin:0 0 8px">${esc(it ? (it.q || it.x || it.sujet || it.titre || it.id) : SHEET.id)}</p>${Object.keys(FLAGW).map((k, i) => `<label class="chk"><input type="radio" name="flagw" value="${k}" ${i ? '' : 'checked'}><span>${esc(FLAGW[k])}</span></label>`).join('')}<label class="lab" for="flagt">Ce qui ne va pas <span class="soft">(facultatif)</span></label><textarea id="flagt" class="field" rows="3" placeholder="Ex. : l'article cité est le 1855, pas le 1853"></textarea><div class="row" style="margin-top:12px"><button class="btn" data-act="flagsave">Signaler</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
@@ -897,10 +897,15 @@ function flagPrompt() {
   return `Voici des questions que j'ai signalées dans mon appli de révision (packs au format revision-pack-1). Pour chacune : dis ce qui est faux ou ambigu, en vérifiant sur les textes officiels (Légifrance, Judilibre) et sur mon cours ; propose la version corrigée de l'item en JSON, avec le même id, sans rien inventer ; signale ce que tu n'as pas pu vérifier. Langage simple, sans métaphore.\n\n` +
     fs.map((f, i) => { const it = C.byId[f.item]; return `${i + 1}. ${f.item} · ${subj(f.s).nom}${it && it.ch ? ' · ' + chLabel(f.s, it.ch) : ''}\nMotif : ${FLAGW[f.why] || f.why}${f.txt ? '\nMa remarque : ' + f.txt : ''}\n${flagItemTxt(it)}`; }).join('\n\n');
 }
-/* QCM blanc : comme le jour J (86 questions en 1 h 30 en janvier 2017), sans correction avant la fin, 1 point ou 0 */
-const QCMB = [{ n: 43, min: 45, l: 'Demi-épreuve' }, { n: 86, min: 90, l: 'Épreuve complète' }];
-const qcmPool = s => itemsOf(s, i => i.type === 'notion' && i.l && i.l.length >= 2);
-const lastQcmb = s => P.notes.filter(x => x.qb && x.s === s).sort((a, b) => (b.u || 0) - (a.u || 0))[0] || null;
+/* QCM blanc : comme le jour J (86 questions en 1 h 30 en janvier 2017), sans correction avant la fin, 1 point ou 0.
+   Sur une matière : questions tirées au hasard. Sur un chapitre : toutes ses questions (86 au plus), au rythme de l'épreuve.
+   Il ne valide la journée qu'à partir de 40 questions (E.blankDone). */
+const QCMB = [{ n: 40, min: 42, l: 'Format court' }, { n: 86, min: 90, l: 'Épreuve complète' }];
+const qcmPool = (s, ch) => itemsOf(s, i => i.type === 'notion' && i.l && i.l.length >= 2 && (!ch || i.ch === ch));
+const qcmbChN = (s, ch) => Math.min(86, qcmPool(s, ch).length);
+const qcmbLimit = n => Math.max(1, Math.round(n * 90 / 86)) * 60;
+const qcmbName = (s, ch) => { const c = ch && subj(s).chapters.find(x => x.id === ch); return c ? (/^qcm blanc/i.test(c.t) ? c.t : 'QCM blanc · ' + c.t) : 'QCM blanc'; };
+const lastQcmb = (s, ch) => P.notes.filter(x => x.qb && x.s === s && (!ch || x.ch === ch)).sort((a, b) => (b.u || 0) - (a.u || 0))[0] || null;
 function fmtFor(it, forced) {
   if (it.type === 'classement') return 'classe';
   if (E.PROD[it.type]) return it.type;
@@ -1059,9 +1064,10 @@ function startTest(s, ch) {
   const its = shuffle(itemsOf(s, i => E.MEMORY[i.type] && i.ch === ch)).slice(0, 20);
   newRun({ kind: 'test', test: true, s, ch, limit: 600, label: 'Test chrono · ' + chLabel(s, ch), q: its.map(it => ({ it, f: it.type === 'classement' ? 'classe' : (it.vf && !qcmOnly(s) && Math.random() < 0.3 ? 'vf' : 'qcm'), st: {} })) }); go();
 }
-function startQcmBlanc(s, n, min) {
-  const its = shuffle(qcmPool(s)).slice(0, n); if (its.length < 10) return toast('Pas assez de QCM dans cette matière.');
-  newRun({ kind: 'qcmb', test: true, blind: true, wall: true, start: Date.now(), s, limit: Math.round(min * 60 * its.length / n), label: `QCM blanc · ${court(s)} · ${pl(its.length, 'question')}`, q: its.map(it => ({ it, f: 'qcm', st: {} })) }); go();
+function startQcmBlanc(s, n, min, ch) {
+  ch = ch || null; const its = shuffle(qcmPool(s, ch)).slice(0, ch ? 86 : n);
+  if (its.length < 10) return toast(ch ? 'Pas assez de QCM dans ce chapitre (10 au moins).' : 'Pas assez de QCM dans cette matière.');
+  newRun({ kind: 'qcmb', test: true, blind: true, wall: true, start: Date.now(), s, ch, limit: ch ? qcmbLimit(its.length) : Math.round(min * 60 * its.length / n), label: ch ? `${qcmbName(s, ch)} · ${pl(its.length, 'question')}` : `QCM blanc · ${court(s)} · ${pl(its.length, 'question')}`, q: its.map(it => ({ it, f: 'qcm', st: {} })) }); go();
 }
 function startClasse(s, set) { const its = shuffle(itemsOf(s, i => i.type === 'classement' && i.set === set)).slice(0, 10); newRun({ kind: 'classe', s, label: set, q: its.map(it => entry(it)) }); go(); }
 /* Erreurs à reprendre, rangées par matière (examen le plus proche d'abord) */
@@ -1169,10 +1175,10 @@ function endRun(quit, timeout) {
   if (!quit && R.n >= R.N && R.N >= 10 && memKinds[R.kind] && !R.test) { const z = String(R.N); P.rec.best[z] = Math.max(P.rec.best[z] || 0, R.best); if (R.ok === R.N) P.rec.perfect = (P.rec.perfect || 0) + 1; }
   if (R.test && R.kind === 'test') { const k = 'test:' + R.s + ':' + R.ch; P.rec.best[k] = Math.max(P.rec.best[k] || 0, R.ok); }
   if (R.wall) R.sec = Math.min(R.limit || Infinity, runEl());
-  if (R.kind === 'qcmb' && !quit) P.notes.push({ id: uid('n'), s: R.s, label: `QCM blanc · ${pl(R.N, 'question')}`, note: Math.round(200 * R.ok / Math.max(1, R.N)) / 10, kind: 'blanc', qb: true, w: R.N >= 80 ? 1.5 : 0.75, date: KEY(), u: Date.now() });
+  if (R.kind === 'qcmb' && !quit) P.notes.push(Object.assign({ id: uid('n'), s: R.s, label: R.ch ? `${qcmbName(R.s, R.ch)} · ${pl(R.N, 'question')}` : `QCM blanc · ${pl(R.N, 'question')}`, note: Math.round(200 * R.ok / Math.max(1, R.N)) / 10, kind: 'blanc', qb: true, nq: R.N, w: R.N >= 80 ? 1.5 : R.N >= 40 ? 0.75 : 0.4, date: KEY(), u: Date.now() }, R.ch ? { ch: R.ch } : {}));
   if (R.kind === 'learn') P.lastLearn = { day: t, s: R.s };
   if (R.jseq) RVJUI.onRunEnd(R, quit);
-  LASTEND = { w0: R.w0 || 0, blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s, jseq: R.jseq || null, qids: R.kind === 'qcmb' ? R.q.map(e => e.it && e.it.id).filter(Boolean) : null };
+  LASTEND = { w0: R.w0 || 0, blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s, jseq: R.jseq || null, qids: R.kind === 'qcmb' ? R.q.map(e => e.it && e.it.id).filter(Boolean) : null, ch: R.ch || null };
   const js = R.jseq; snapEst(); saveNow(); R = null; VIEW = quit ? (js ? 'journee' : 'today') : 'end'; if (quit) TAB = 'today'; render(); syncSoon();
 }
 function endView() {
@@ -1201,14 +1207,14 @@ function qcmbEndView(L) {
   const ids = L.qids || [], N = ids.length || L.N || 1, by = {}; L.log.forEach(x => { if (!x.re) by[x.id] = x; });
   const okN = ids.filter(id => by[id] && by[id].g === 3).length, ans = ids.filter(id => by[id]).length, note = Math.round(200 * okN / N) / 10;
   let h = `<div class="top"><h1>${L.timeout ? 'Temps écoulé' : 'QCM blanc terminé'}</h1></div><div class="card"><p class="small mut" style="margin:0 0 8px">${esc(L.label)}</p><div class="kpis"><div class="kpi"><b>${fr(note)}/20</b><span>note, comme à l'examen</span></div><div class="kpi"><b>${okN}/${N}</b><span>bonnes réponses</span></div><div class="kpi"><b>${N - ans}</b><span>sans réponse</span></div><div class="kpi"><b>${fmtMin(L.sec)}</b><span>durée</span></div></div>`;
-  h += `<p class="small" style="margin:10px 0 0">${L.quit ? 'QCM blanc interrompu : il ne compte pas dans ton estimation.' : 'La note compte dans ton estimation, comme un examen blanc.'} Une bonne réponse vaut 1 point ; une réponse fausse ou absente, 0.</p></div>`;
+  h += `<p class="small" style="margin:10px 0 0">${L.quit ? 'QCM blanc interrompu : il ne compte pas dans ton estimation.' : `La note compte dans ton estimation, comme un examen blanc${N >= 40 ? ', et valide ta journée' : ' ; à moins de 40 questions, elle ne valide pas la journée à elle seule'}.`} Une bonne réponse vaut 1 point ; une réponse fausse ou absente, 0.</p></div>`;
   const ch = {}; ids.forEach(id => { const it = C.byId[id]; if (!it) return; const c = ch[it.ch || ''] || (ch[it.ch || ''] = { n: 0, ok: 0 }); c.n++; if (by[id] && by[id].g === 3) c.ok++; });
   const rows = Object.keys(ch).map(k => Object.assign({ k }, ch[k])).sort((a, b) => a.ok / a.n - b.ok / b.n);
   if (rows.length > 1) h += `<h2>Par chapitre</h2><div class="card">${rows.map(r => `<div class="row sb tiny" style="margin-top:6px"><span>${esc(r.k ? chLabel(L.s, r.k) : 'Sans chapitre')}</span><span>${r.ok}/${r.n}</span></div>${bar(r.ok / r.n * 100)}`).join('')}</div>`;
   const miss = ids.filter(id => !(by[id] && by[id].g === 3)).map(id => C.byId[id]).filter(Boolean);
   if (miss.length) h += `<h2>La correction (${miss.length})</h2>` + miss.map(it => { const x = by[it.id]; return `<div class="card flat"><p class="small" style="margin:0 0 6px"><b>${esc(it.q)}</b></p><p class="small" style="margin:0;color:var(--ko)">${x ? 'Ta réponse : ' + esc(x.pick || 'je ne sais pas') : 'Pas de réponse'}</p><p class="small" style="margin:4px 0 0;color:var(--ok)">Bonne réponse : ${esc(it.a)}</p>${it.e ? `<p class="tiny mut" style="margin:6px 0 0">${esc(it.e)}</p>` : ''}<div class="row" style="justify-content:flex-end"><button class="btn quiet" style="min-height:30px;padding:2px 10px" data-act="flag" data-id="${esc(it.id)}">Signaler</button></div></div>`; }).join('');
   else h += `<p class="small">Sans faute : toutes tes réponses sont justes.</p>`;
-  return h + `<button class="btn big wide" data-act="qcmbask" data-s="${esc(L.s)}" style="margin-top:8px">Refaire un QCM blanc</button><button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
+  return h + `<button class="btn big wide" data-act="qcmbask" data-s="${esc(L.s)}"${L.ch ? ` data-ch="${esc(L.ch)}"` : ''} style="margin-top:8px">Refaire ce QCM blanc</button><button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
 }
 
 /* ---------- Affichage d'une question ---------- */
@@ -1644,8 +1650,8 @@ APP.addEventListener('click', async ev => {
     case 'flagdel': P.gone[t.dataset.id] = Date.now(); P.flags = (P.flags || []).filter(f => f.id !== t.dataset.id); saveP(); syncSoon(); return render();
     case 'flagclear': (P.flags || []).forEach(f => { P.gone[f.id] = Date.now(); }); P.flags = []; saveP(); syncSoon(); toast('Liste vidée.'); return render();
     case 'flagcopy': return copyText(flagPrompt(), 'Liste copiée : colle-la dans Claude.');
-    case 'qcmbask': SHEET = { k: 'qcmbask', s: t.dataset.s }; return render();
-    case 'qcmbgo': SHEET = null; return startQcmBlanc(t.dataset.s, +t.dataset.n, +t.dataset.min);
+    case 'qcmbask': SHEET = { k: 'qcmbask', s: t.dataset.s, ch: t.dataset.ch || null }; return render();
+    case 'qcmbgo': SHEET = null; return startQcmBlanc(t.dataset.s, +t.dataset.n, +t.dataset.min, t.dataset.ch);
     case 'qgoalset': return setQGoal(+t.dataset.v);
     case 'qgoalsave': { const v = +(document.getElementById('qgv').value || 0); if (!(v > 0)) return toast('Un nombre de questions, ou « Auto ».'); return setQGoal(v); }
     case 'weak': return startWeak();

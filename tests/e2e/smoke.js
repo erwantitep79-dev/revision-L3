@@ -128,28 +128,42 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   /* QCM blanc : aucune correction pendant l'épreuve, la note et toute la correction à la fin */
   await tab('subjects'); await click('[data-act=subject][data-s=qx]');
   await click('[data-act=qcmbask]'); check(/QCM blanc · Matière en QCM/.test(await text()), 'fenêtre du QCM blanc');
-  await click('[data-act=qcmbgo][data-n="43"]'); await page.waitForSelector('.run');
+  await click('[data-act=qcmbgo][data-n="40"]'); await page.waitForSelector('.run');
   const hd = await text();
   check(/Correction à la fin/.test(hd) && !/Win streak/.test(hd), 'pendant le QCM blanc : ni série ni correction affichées');
   const r0 = await rv(() => ({ N: window.__rv.R.N, lim: window.__rv.R.limit }));
-  check(r0.N === 24 && r0.lim === Math.round(45 * 60 * 24 / 43), `24 QCM disponibles : temps réduit à proportion (${r0.lim} s)`);
+  check(r0.N === 24 && r0.lim === Math.round(42 * 60 * 24 / 40), `24 QCM disponibles : temps réduit à proportion (${r0.lim} s)`);
   let fbSeen = false;
   await playRun(page, i => { if (i < 6) return true; return false; });
   fbSeen = false;
   const tb = await text();
   check(/QCM blanc terminé/.test(tb) && /15\/20/.test(tb) && /18\/24/.test(tb), 'bilan : 18 justes sur 24, soit 15/20');
   check((tb.match(/Bonne réponse :/g) || []).length === 6, 'correction : les 6 questions ratées, avec la bonne réponse');
-  check(await rv(() => window.__rv.P.notes.some(n => n.qb && n.note === 15 && n.kind === 'blanc')), "la note compte comme un examen blanc");
-  check(await rv(() => window.__rv.E.blankDone(window.__rv.P, window.__rv.E.today())), 'le QCM blanc valide la journée');
+  check(await rv(() => window.__rv.P.notes.some(n => n.qb && n.note === 15 && n.kind === 'blanc' && n.nq === 24)), "la note compte comme un examen blanc");
+  check(await rv(() => !window.__rv.E.blankDone(window.__rv.P, window.__rv.E.today())) && /ne valide pas la journée/.test(tb), 'moins de 40 questions : le QCM blanc ne valide pas la journée à lui seul');
   await click('.card.flat [data-act=flag]'); await click('[data-act=flagsave]');
   check(await rv(() => window.__rv.P.flags.length === 2), 'signaler depuis la correction du QCM blanc');
   await clean('Bilan du QCM blanc');
   /* Temps écoulé : le chrono suit l'heure réelle */
-  await tab('today'); await click('[data-act=qcmbask][data-s=qx]'); await click('[data-act=qcmbgo][data-n="43"]'); await page.waitForSelector('.run');
+  await tab('today'); await click('[data-act=qcmbask][data-s=qx]'); await click('[data-act=qcmbgo][data-n="40"]'); await page.waitForSelector('.run');
   await rv(() => { window.__rv.R.start -= 30 * 60e3; });
   await page.waitForSelector('text=Temps écoulé', { timeout: 4000 }).catch(() => {});
   const te = await text();
   check(/Temps écoulé/.test(te) && /0\/20/.test(te) && /24\s*sans réponse/.test(te.replace(/\n/g, ' ')), 'temps écoulé (écran verrouillé compris) : questions sans réponse à 0');
+  /* QCM blanc d'un chapitre : toutes ses questions, dans le désordre, au rythme de l'épreuve (86 en 1 h 30) */
+  await tab('subjects'); await click('[data-act=subject][data-s=qx]'); await click('[data-act=chapter][data-ch=qx1]');
+  check(/QCM blanc · 12 questions · 13 min/.test(await text()), 'page du chapitre : QCM blanc de ses 12 questions en 13 min');
+  await click('[data-act=qcmbask][data-ch=qx1]');
+  const tsh = await text(); check(/QCM blanc · Premier thème/.test(tsh) && /Commencer · 12 questions · 13 min/.test(tsh) && /ne valide pas la journée/.test(tsh), 'fenêtre : un seul départ, et la règle des 40 questions');
+  await click('[data-act=qcmbgo][data-ch=qx1]'); await page.waitForSelector('.run');
+  const r1 = await rv(() => ({ N: window.__rv.R.N, lim: window.__rv.R.limit, ch: window.__rv.R.ch, chs: window.__rv.R.q.map(e => e.it.ch) }));
+  check(r1.N === 12 && r1.lim === 780 && r1.ch === 'qx1' && r1.chs.every(c => c === 'qx1'), `QCM blanc du chapitre : ses 12 questions en 13 min (${r1.N}, ${r1.lim} s)`);
+  await playRun(page);
+  const tc = await text();
+  check(/QCM blanc terminé/.test(tc) && /20\/20/.test(tc) && /12\/12/.test(tc) && /Refaire ce QCM blanc/.test(tc) && !/Par chapitre/.test(tc), 'bilan du chapitre : 12 sur 12, soit 20/20');
+  check(await rv(() => window.__rv.P.notes.some(n => n.qb && n.ch === 'qx1' && n.nq === 12 && n.w === 0.4 && /^QCM blanc · Premier thème · 12 questions$/.test(n.label))), 'la note est rangée avec son chapitre et pèse moins');
+  await click('[data-act=qcmbask][data-ch=qx1]'); check(/Dernier QCM blanc : 20\/20/.test(await text()), 'refaire : la dernière note du chapitre est rappelée');
+  await click('[data-act=closesheet]'); await clean('Bilan du QCM blanc du chapitre');
 
   /* Réglages : la liste des questions signalées, à copier pour Claude */
   await tab('settings');

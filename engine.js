@@ -411,7 +411,8 @@ E.prodLeft = function (P, t, ctx) {
   return Object.keys(left).length ? left : null;
 };
 /* Un examen blanc terminé ce jour-là (copie ou QCM blanc) */
-E.blankDone = (P, t) => { const k = E.keyOf(t); return (P.blanks || []).some(b => b && b.done && b.day === k) || (P.notes || []).some(n => n && n.qb && n.date === k); };
+/* Examen blanc fait ce jour-là : un examen blanc terminé, ou un QCM blanc de 40 questions au moins (nq ; les anciennes notes sans nq comptent) */
+E.blankDone = (P, t) => { const k = E.keyOf(t); return (P.blanks || []).some(b => b && b.done && b.day === k) || (P.notes || []).some(n => n && n.qb && n.date === k && !(n.nq < 40)); };
 /* Journée validée :
    - un examen blanc terminé la valide à lui seul (l'entraînement le plus proche de l'épreuve) ;
    - sans objectif choisi : 10 minutes de travail ;

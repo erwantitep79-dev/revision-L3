@@ -9,7 +9,7 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
 ## Ce que fait l'appli
 
 - **Objectif de questions par jour** (« Régler » sur l'accueil, ou Réglages) : il ne limite rien. Avec les exercices de méthode prévus ce jour-là, il valide la journée ; un examen blanc la valide à lui seul. Sans objectif choisi : 10 minutes de travail.
-- **QCM blanc** (matières dont l'examen est un QCM) : 43 ou 86 questions au rythme de l'épreuve de janvier 2017 (86 en 1 h 30), sans correction avant la fin, 1 point par bonne réponse et 0 sinon ; chrono à l'heure réelle. La note compte comme un examen blanc.
+- **QCM blanc** (matières dont l'examen est un QCM) : sur la matière, 40 questions en 42 min ou 86 en 1 h 30, tirées au hasard ; sur un chapitre (par exemple un QCM blanc préparé en pack), toutes ses questions, 86 au plus, au même rythme. Pas de correction avant la fin, 1 point par bonne réponse et 0 sinon ; chrono à l'heure réelle. La note compte comme un examen blanc ; elle valide la journée à partir de 40 questions.
 - **Épreuves communes** (`GROUPS` dans `app.js`) : UE3 (droit du travail, procédure civile) et UE4 (droit des assurances, histoire du droit des contrats). Une seule date pour les deux matières ; examens blancs communs de 2 h quand les deux matières en ont. L'histoire du droit des contrats existe même avant l'import de son pack (`STUBS`).
 - **Signaler une erreur** : après chaque correction, et dans le bilan du QCM blanc. La liste (Réglages) se copie pour Claude, qui propose la correction du pack.
 - **Examens blancs** : le chrono suit l'heure réelle, écran verrouillé compris.
@@ -45,7 +45,7 @@ node tools/check-pack.js mon-pack.json    # vérifier un pack (--strict : échou
 node tests/e2e/smoke.js                   # parcours complet dans Chromium (Playwright requis, il n'est pas une dépendance du dépôt)
 ```
 
-Le parcours dans le navigateur construit un site de test avec un contenu fictif chiffré par le code « test », et un faux GitHub pour la synchro. Il ne touche ni au vrai `data.enc`, ni à une progression réelle, ni à GitHub. Il vérifie notamment : le déverrouillage, un round, l'objectif de questions et la journée validée, le QCM blanc et son chrono, le signalement, l'épreuve commune et l'examen d'histoire, l'examen blanc écran verrouillé, un pack piégé, le chiffrement des cours dans la synchro entre deux appareils, la remise à zéro qui tient malgré la synchro, la barre latérale sur PC.
+Le parcours dans le navigateur construit un site de test avec un contenu fictif chiffré par le code « test », et un faux GitHub pour la synchro. Il ne touche ni au vrai `data.enc`, ni à une progression réelle, ni à GitHub. Il vérifie notamment : le déverrouillage, un round, l'objectif de questions et la journée validée, le QCM blanc et son chrono (matière et chapitre), le signalement, l'épreuve commune et l'examen d'histoire, l'examen blanc écran verrouillé, un pack piégé, le chiffrement des cours dans la synchro entre deux appareils, la remise à zéro qui tient malgré la synchro, la barre latérale sur PC.
 
 Les deux suites tournent sur GitHub Actions à chaque push (`.github/workflows/tests.yml`).
 

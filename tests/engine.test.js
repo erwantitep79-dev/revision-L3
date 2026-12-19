@@ -431,6 +431,10 @@ test('QCM blanc : une note marquée qb valide la journée comme un examen blanc'
   assert.equal(E.blankDone(P, T0), true);
   assert.equal(E.dayValid(P, T0, 300), true, 'même sans les 300 questions');
   assert.equal(E.blankDone(P, T0 - 1), false, 'seulement le jour du QCM blanc');
+  const Q = E.blankP(); Q.notes.push({ id: 'n2', s: 'a', note: 20, kind: 'blanc', qb: true, nq: 12, date: k, u: 1 });
+  assert.equal(E.blankDone(Q, T0), false, 'un QCM blanc de 12 questions ne vaut pas une journée');
+  Q.notes.push({ id: 'n3', s: 'a', note: 11, kind: 'blanc', qb: true, nq: 40, date: k, u: 2 });
+  assert.equal(E.blankDone(Q, T0), true, 'à partir de 40 questions, si');
 });
 
 test("programme : les phases d'approche comptent dans les exercices prévus un jour donné", () => {
