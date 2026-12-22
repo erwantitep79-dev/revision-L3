@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '3.3 (19 déc. 2026)';
+const VERSION = '3.4 (22 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -1495,6 +1495,11 @@ async function packsDec(txt) {
   try { const key = await packKey(b64d(o.s)); if (!key) return { fail: true }; return { plain: new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(o.i) }, key, b64d(o.c))), enc: true }; }
   catch (e) { return { fail: true }; }
 }
+/* Résumé écrit dans la synchro pour le widget de l'iPhone et le cockpit (E.summary). S'il échoue, la synchro part sans lui. */
+function syncView() {
+  try { return E.summary(ctxNow(), { qgoal: qgoal(), goal: P.goal && P.goal.v === 5 ? P.goal : null, ser: streak() }); }
+  catch (e) { return undefined; }
+}
 const busy = () => VIEW === 'run' || VIEW === 'blank' || (VIEW === 'jex' && !!RVJUI.tickSubject());
 async function syncNow(manual) {
   if (!GH() || !P || !C) return;
@@ -1524,7 +1529,7 @@ async function syncNow(manual) {
     const mergedPacks = Object.values(byId), mpTxt = JSON.stringify(mergedPacks);
     if (!packsLocked && mpTxt !== JSON.stringify(USERPACKS)) { USERPACKS = mergedPacks; try { await saveUserPacks(); } catch (e) {} buildContent(); pulled = true; }
     if (pulled) { syncGroupDates(); P.goal = null; saveNow(); }
-    const out = Object.assign({}, P); delete out.goal; delete out.curBlank;
+    const out = Object.assign({}, P); delete out.goal; delete out.curBlank; out.vue = syncView();
     const body = JSON.stringify(out);
     const files = { [GFILE]: { content: body } };
     if (!packsLocked && (mergedPacks.length || rpTxt) && (mpTxt !== rpPlain || !rpEnc)) { const enc = await packsEnc(mpTxt); files[GPACKS] = { content: enc || mpTxt }; }

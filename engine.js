@@ -594,5 +594,28 @@ E.merge = function (A, B) {
 /* Temps travaillé par jour, toutes machines confondues */
 E.timeByDay = P => { const o = {}; Object.values(P.tdev || {}).forEach(d => Object.keys(d).forEach(k => { o[k] = (o[k] || 0) + d[k]; })); return o; };
 
+/* ---------- Résumé pour le widget de l'iPhone et le cockpit ----------
+   L'appli l'écrit dans la synchro à chaque envoi (champ « vue » de la progression) : ce sont ses chiffres, calculés avec tout son contenu.
+   Ceux qui le lisent n'ont donc pas à refaire les calculs avec leur propre liste de questions, qui serait périmée au premier ajout.
+   Aucun texte de cours : des identifiants, des noms de matières, des dates et des nombres.
+   opt : { qgoal : objectif de questions réglé (0 sinon), goal : programme du jour déjà figé, ser : série déjà calculée, at }
+   → { v: 1, day, at, g : objectif visé, mine : 1 s'il est réglé, q, ok, sec : fait aujourd'hui, done : 1 si la journée est validée, ser : série,
+       s : matières actives par date d'examen, [{ id, n : nom court, N : nom, x : date d'examen,
+            r : maîtrise prévue le jour de l'examen (aujourd'hui s'il est passé), r0 : maîtrise aujourd'hui, t : questions de cours, v : vues, a : solides ce jour-là,
+            e : [note estimée, bas, haut] ou null }],
+       p : programme d'aujourd'hui et des 3 jours suivants (tel qu'il sera si rien n'est fait d'ici là), [{ day, q, sec, per : { matière : [questions, révisions dues] }, prod }] } */
+E.summary = function (ctx, opt) {
+  opt = opt || {};
+  const P = ctx.P, t = ctx.today, k = E.keyOf(t), qg = opt.qgoal > 0 ? opt.qgoal : 0, r3 = x => Math.round((x || 0) * 1000) / 1000, ds = E.dayStats(P, t);
+  const prog = (g, d) => { const per = {}; Object.keys(g.per || {}).forEach(s => { const x = g.per[s]; if (x.q || x.due) per[s] = [x.q || 0, x.due || 0]; }); return { day: E.keyOf(d), q: g.q || 0, sec: g.sec || 0, per, prod: g.prod || {} }; };
+  const p = [0, 1, 2, 3].map(i => prog(i === 0 && opt.goal && opt.goal.day === t ? opt.goal : E.computeGoal(Object.assign({}, ctx, { today: t + i })), t + i));
+  const ordre = s => (ctx.subjects[s] && ctx.subjects[s].ordre) || 0;
+  const s = E.activeSubjects(ctx).sort((a, b) => (a.xd == null ? 9e9 : a.xd) - (b.xd == null ? 9e9 : b.xd) || ordre(a.s) - ordre(b.s)).map(a => {
+    const sj = ctx.subjects[a.s] || {}, m = E.mastery(ctx, a.s, null, a.xd != null ? Math.max(t, a.xd) : t), es = E.estimate(ctx, a.s);
+    return { id: a.s, n: sj.court || sj.nom || a.s, N: sj.nom || a.s, x: a.xd != null ? E.keyOf(a.xd) : '', r: r3(m.r), r0: r3(E.mastery(ctx, a.s, null, t).r), t: m.tot, v: m.seen, a: m.acq, e: es && !es.none && Number.isFinite(es.c) ? [es.c, es.lo, es.hi] : null };
+  });
+  return { v: 1, day: k, at: opt.at || Date.now(), g: qg || p[0].q, mine: qg ? 1 : 0, q: ds.q || 0, ok: ds.ok || 0, sec: E.timeByDay(P)[k] || 0, done: E.dayValid(P, t, qg, { ctx }) ? 1 : 0, ser: opt.ser != null ? opt.ser : E.streak(P, t, qg, ctx), s, p };
+};
+
 if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.RV = E;
 })(typeof self !== 'undefined' ? self : this);

@@ -445,3 +445,40 @@ test("programme : les phases d'approche comptent dans les exercices prévus un j
   assert.deepEqual(E.prodPlan(ctx, T0 + 4), { 'a:squelette': 4 }, 'J-1 : la forme de l\'épreuve seulement');
   assert.deepEqual(E.prodPlan(ctx, T0 + 5), {}, 'le jour même : plus rien de prévu');
 });
+
+/* ---------- Résumé pour le widget et le cockpit ---------- */
+test("summary : les chiffres de l'appli par matière, une matière sans contenu comprise, sans texte de cours", () => {
+  const items = mkItems(10, 'a').concat(mkItems(4, 'b'), [{ id: 'a.sq1', type: 'squelette', s: 'a', faits: 'TEXTE DE COURS' }]).map(i => Object.assign({ q: 'TEXTE DE COURS', a: 'TEXTE DE COURS' }, i));
+  const P = E.blankP(), ctx = ctxOf(items, P, { a: { date: E.keyOf(T0 + 10), format: 'cas' }, b: { date: E.keyOf(T0 - 1), format: 'cas' }, h: { date: E.keyOf(T0 + 10), format: 'dissertation' }, z: { date: E.keyOf(T0 + 2) } });
+  Object.assign(ctx.subjects.a, { nom: 'Droit A', court: 'A', ordre: 2 }); Object.assign(ctx.subjects.b, { nom: 'Droit B', court: 'B', ordre: 1 });
+  ctx.subjects.h = { id: 'h', nom: 'Histoire', court: 'Hist.', chapters: [], ordre: 99, stub: true }; ctx.subjects.z = { id: 'z', nom: 'Archivée', court: 'Z', chapters: [] }; P.archived.z = 1;
+  [0, 1, 2, 3].forEach(i => { P.cards['a.n' + i] = { n: 2, s: i < 2 ? 400 : 5, d: 5, last: T0 - 2, due: T0 + 1, f: T0 - 5 }; }); P.cards['b.n0'] = { n: 1, s: 30, d: 5, last: T0 - 3, due: T0 + 9, f: T0 - 3 };
+  P.ddev = { pc: { [E.keyOf(T0)]: { q: 7, ok: 5, s: { a: { q: 7, ok: 5 } } } } }; P.tdev = { pc: { [E.keyOf(T0)]: 700, [E.keyOf(T0 - 1)]: 650 } };
+  const v = E.summary(ctx, { at: 1 }), a = v.s.find(x => x.id === 'a'), b = v.s.find(x => x.id === 'b'), h = v.s.find(x => x.id === 'h');
+  assert.deepEqual(v.s.map(x => x.id), ['b', 'a', 'h'], "par date d'examen puis par ordre, sans la matière archivée");
+  const r = d => Math.round(E.mastery(ctx, 'a', null, d).r * 1000) / 1000;
+  assert.deepEqual([a.r, a.r0, a.t, a.v, a.a, a.x, a.N, a.n], [r(T0 + 10), r(T0), 10, 4, 2, E.keyOf(T0 + 10), 'Droit A', 'A'], "maîtrise le jour de l'examen, exercices non comptés");
+  assert.ok(a.r < a.r0, "la prévision est plus basse qu'aujourd'hui");
+  assert.equal(b.r, b.r0, "examen passé : maîtrise d'aujourd'hui");
+  assert.deepEqual([h.r, h.t, h.v, h.e, h.N], [0, 0, 0, null, 'Histoire'], 'matière sans contenu : présente, à zéro');
+  assert.deepEqual([v.v, v.day, v.at, v.q, v.ok, v.sec, v.done, v.ser], [1, E.keyOf(T0), 1, 7, 5, 700, 1, 2]);
+  assert.doesNotMatch(JSON.stringify(v), /TEXTE|null,null|NaN/);
+  assert.deepEqual(JSON.parse(JSON.stringify(v)), v, 'passe tel quel dans un fichier JSON');
+});
+
+test('summary : objectif du jour, réglé ou non, et programme des jours suivants', () => {
+  const P = E.blankP(), ctx = ctxOf(mkItems(20, 'a'), P, { a: { date: E.keyOf(T0 + 12), format: 'cas' } }), g = E.computeGoal(ctx);
+  const v = E.summary(ctx, {});
+  assert.deepEqual([v.g, v.mine], [g.q, 0], 'sans objectif réglé : celui du programme');
+  assert.deepEqual(v.p.map(x => x.day), [0, 1, 2, 3].map(i => E.keyOf(T0 + i)));
+  assert.deepEqual([v.p[0].q, v.p[0].per.a], [g.q, [g.per.a.q, g.per.a.due]]);
+  assert.equal(v.p[1].q, E.computeGoal(Object.assign({}, ctx, { today: T0 + 1 })).q);
+  const w = E.summary(ctx, { qgoal: 60, goal: Object.assign({}, g, { q: 33 }), ser: 9 });
+  assert.deepEqual([w.g, w.mine, w.p[0].q, w.ser], [60, 1, 33, 9], 'objectif réglé, programme déjà figé, série déjà calculée');
+  assert.equal(E.summary(ctx, { goal: Object.assign({}, g, { day: T0 - 1, q: 99 }) }).p[0].q, g.q, "un programme figé d'un autre jour est ignoré");
+});
+
+test('summary : la fusion garde la progression, le résumé est refait à chaque envoi', () => {
+  const A = E.blankP(), B = E.blankP(); B.cards.x = { n: 1, s: 2, last: T0 }; B.vue = { v: 1 };
+  const m = E.merge(A, B); assert.ok(m.cards.x); assert.equal(m.vue, undefined, "le résumé d'un autre appareil n'entre pas dans la progression");
+});
