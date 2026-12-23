@@ -3,7 +3,7 @@
 const V = 'rv-2026-12-23-b';
 /* Vidéos et podcasts (dossier bx) : gardés à part, ils survivent aux mises à jour de l'appli. Leur nom change avec leur contenu. */
 const MEDIA = 'rv-media-1';
-const FILES = ['./', 'index.html', 'app.css', 'engine.js', 'journee.js', 'journee-ui.js', 'app.js', 'arene.css', 'bix.js', 'jeux.js', 'arene.js', 'polices/unbounded.woff2', 'data.enc', 'bixente.enc', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'FORMAT_PACK.md'];
+const FILES = ['./', 'index.html', 'app.css', 'engine.js', 'journee.js', 'journee-ui.js', 'app.js', 'arene.css', 'bix.js', 'jeux.js', 'arene.js', 'polices/unbounded.woff2', 'data.enc', 'bixente.enc', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-bix-180.png', 'icon-bix-512.png', 'FORMAT_PACK.md'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== MEDIA).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

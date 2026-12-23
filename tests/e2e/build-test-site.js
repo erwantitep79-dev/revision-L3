@@ -70,7 +70,7 @@ function bip(sec) { const n = 8000 * sec, b = Buffer.alloc(44 + n * 2); b.write(
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(path.join(OUT, 'polices'), { recursive: true }); fs.mkdirSync(path.join(OUT, 'bx'), { recursive: true });
-  for (const f of ['index.html', 'app.css', 'arene.css', 'engine.js', 'journee.js', 'journee-ui.js', 'bix.js', 'jeux.js', 'arene.js', 'polices/unbounded.woff2', 'app.js', 'sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'FORMAT_PACK.md']) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
+  for (const f of ['index.html', 'app.css', 'arene.css', 'engine.js', 'journee.js', 'journee-ui.js', 'bix.js', 'jeux.js', 'arene.js', 'polices/unbounded.woff2', 'app.js', 'sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-bix-180.png', 'icon-bix-512.png', 'FORMAT_PACK.md']) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
   fs.writeFileSync(path.join(OUT, 'data.enc'), JSON.stringify(await chiffrer(builtin, CODE, 1000)));
   const cle = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), son = await chiffrerMedia(bip(2), cle);
   fs.writeFileSync(path.join(OUT, 'bx', 'test.bin'), son);

@@ -16,8 +16,10 @@ const ME = COMPTES[ACC], SFX = ACC === 'platini' ? '' : '@' + ACC;
 const LSP = 'rv-progress-v2' + SFX, LSC = 'rv-code' + SFX, LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const kv = k => k + SFX;
 const SIZES = [10, 15, 20];
-const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
-const PROD1 = { squelette: 'squelette', conditions: 'conditions complètes', plan: 'plan express' };
+/* Les exercices « conditions » servent de questions de cours quand l'épreuve en est faite (compte de Bixente) */
+const COURS = !!SFX;
+const PRODN = { squelette: 'Squelettes de cas pratique', conditions: COURS ? 'Questions de cours' : 'Conditions complètes', plan: 'Plan express' };
+const PROD1 = { squelette: 'squelette', conditions: COURS ? 'questions de cours' : 'conditions complètes', plan: 'plan express' };
 const FMTN = { cas: 'Cas pratique', dissertation: 'Dissertation', commentaire: "Commentaire d'arrêt", qcm: 'QCM', oral: 'Oral', cours: 'Questions de cours' };
 /* Épreuves communes : une seule épreuve de 2 h pour deux matières (livret L3 droit privé 2026-2027). La date est la même pour les deux.
    Une matière d'une épreuve commune existe même sans contenu (STUBS) : son examen compte, et son pack s'y range dès l'import. */
@@ -116,7 +118,7 @@ function qState() {
   const g = goal(), t = T(), ctx = ctxNow(), done = E.dayStats(P, t).q || 0, mine = qgoal(), target = mine || g.q;
   return { auto: g.q, mine, target, done, reached: done >= target, valid: E.dayValid(P, t, mine, { ctx }), left: mine ? E.prodLeft(P, t, ctx) : null, blank: E.blankDone(P, t) };
 }
-const PRODC = { squelette: ['squelette de cas pratique', 'squelettes de cas pratique'], conditions: ['exercice de conditions', 'exercices de conditions'], plan: ['plan express', 'plans express'] };
+const PRODC = { squelette: ['squelette de cas pratique', 'squelettes de cas pratique'], conditions: COURS ? ['question de cours', 'questions de cours'] : ['exercice de conditions', 'exercices de conditions'], plan: ['plan express', 'plans express'] };
 const prodTxt = left => { const a = Object.keys(left).map(k => pl(left[k], (PRODC[k] || [k])[0], (PRODC[k] || [k, k + 's'])[1])); return a.length > 1 ? a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1] : (a[0] || ''); };
 function setQGoal(v) {
   v = Math.min(2000, Math.max(0, Math.round(+v || 0)));
@@ -276,7 +278,7 @@ function start() {
   buildContent(); applySeeds(); syncGroupDates();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   if (P.curBlank) { const b = P.blanks.find(x => x.id === P.curBlank && !x.done); if (b && C.byId[b.item]) { BL = b; BL.paused = true; VIEW = 'blank'; render(); toast('Examen blanc en pause : reprends quand tu veux.'); return; } P.curBlank = null; }
-  VIEW = TAB = ME.arene ? 'arene' : 'today'; render(); setTimeout(() => syncNow(false), 700);
+  VIEW = TAB = ME.arene ? 'arene' : 'today'; render(); setTimeout(() => syncNow(false), 700); if (ME.arene) setTimeout(RVARENE.menage, 5000);
   if (P.mig.rl3 > 0 && !P.mig.rl3told) { P.mig.rl3told = 1; saveP(); setTimeout(() => toast(`Progression de l'ancienne appli reprise (${P.mig.rl3n || 0} notions).`, 4200), 400); }
 }
 /* « Qui révise ? » : choisir un compte. Le choix est gardé sur l'appareil ; chaque compte demande son code la première fois. */
@@ -417,7 +419,7 @@ function paceWarn(a, st, ctx) {
 
 /* ---------- Matières ---------- */
 function subjectsView() {
-  const t = T(), ctx = ctxNow(), all = subjectsSorted(), act = all.filter(s => !isArch(s.id)), arch = all.filter(s => isArch(s.id));
+  const t = T(), ctx = ctxNow(), all = subjectsSorted(), act = all.filter(s => !isArch(s.id)).sort((a, b) => isFini(a.id) - isFini(b.id)), arch = all.filter(s => isArch(s.id));
   let h = `<div class="top"><h1>Matières</h1><button class="btn ghost" data-act="add">+ Ajouter un cours</button></div>`;
   if (!act.length) h += `<p class="mut">Aucune matière active. Ajoute un cours ou restaure une matière archivée.</p>`;
   h += `<div class="list">`;
@@ -966,7 +968,7 @@ function fmtVar(it, forced) {
 }
 const entry = (it, forced) => { const e = { it, f: fmtVar(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
 function newRun(o) { if (!AUTO) blocFollow(o.s, o.kind); R = Object.assign({ auto: AUTO, id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, w0: winN(), pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [], blocN: (P.bloc && P.bloc.day === KEY()) ? P.bloc.n : 0 }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
-function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); startTick(); paintRun(); }
+function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); RVARENE.pause(); startTick(); paintRun(); }
 function nextEntry() {
   const k = R.re.findIndex(x => x.at <= R.pos);
   if (k >= 0) { const x = R.re.splice(k, 1)[0]; return { it: x.it, f: x.f, st: {}, re: true }; }
@@ -1250,7 +1252,7 @@ function endRun(quit, timeout) {
   if (R.kind === 'learn') P.lastLearn = { day: t, s: R.s };
   if (R.jseq) RVJUI.onRunEnd(R, quit);
   LASTEND = { w0: R.w0 || 0, blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s, jseq: R.jseq || null, auto: !!R.auto, qids: R.kind === 'qcmb' ? R.q.map(e => e.it && e.it.id).filter(Boolean) : null, ch: R.ch || null };
-  const js = R.jseq; snapEst(); saveNow(); R = null; VIEW = quit ? (js ? 'journee' : 'today') : 'end'; if (quit) TAB = 'today'; render(); syncSoon();
+  const js = R.jseq; snapEst(); saveNow(); R = null; VIEW = quit ? (js ? 'journee' : ME.arene && TAB === 'arene' ? 'arene' : 'today') : 'end'; if (quit) TAB = VIEW === 'arene' ? 'arene' : 'today'; render(); syncSoon();
 }
 function endView() {
   const L = LASTEND || { n: 0, N: 0, ok: 0 };
@@ -1286,7 +1288,7 @@ function endView() {
     if (cb) h += `<div class="row sb" style="margin-top:6px"><span class="tiny soft">Bloc de ${fmtMin(cb.m * 60)} en cours : ${esc(court(cb.s))}</span><button class="btn quiet" data-act="blocswitch">Changer de matière</button></div>`;
     if (encore) h += ghost(`data-act="more" data-s="${esc(L.s)}"`, encore);
   }
-  h += `<button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
+  h += `<button class="btn quiet wide" style="margin-top:8px" data-tab="${ME.arene ? 'arene' : 'today'}">${ME.arene ? 'Arène' : 'Accueil'}</button>`;
   return h;
 }
 
@@ -1415,12 +1417,12 @@ function gradeSquelette(en) {
 }
 function conditionsHtml(en) {
   const it = en.it, st = en.st;
-  let h = `<div class="kind">Conditions complètes · ${esc(chLabel(it.s, it.ch) || court(it.s))}</div><div class="q">${esc(it.q)}</div>`;
-  if (!en.done) return h + `<textarea id="ans" class="field" rows="6" placeholder="Une condition par ligne${it.exc ? ', puis l\'exception' : ''}">${esc(st.draft || '')}</textarea><p class="tiny soft" style="margin-top:6px">${pl(it.conds.length, 'condition')} attendue${it.conds.length > 1 ? 's' : ''}${it.exc ? ' + une exception' : ''}. Le nombre est donné exprès : c'est l'oubli qui coûte des points.</p>`;
+  let h = `<div class="kind">${COURS ? 'Question de cours' : 'Conditions complètes'} · ${esc(chLabel(it.s, it.ch) || court(it.s))}</div><div class="q">${esc(it.q)}</div>`;
+  if (!en.done) return h + `<textarea id="ans" class="field" rows="6" placeholder="Une ${COURS ? 'idée' : 'condition'} par ligne${it.exc ? (COURS ? ', puis la limite ou le piège' : ', puis l\'exception') : ''}">${esc(st.draft || '')}</textarea><p class="tiny soft" style="margin-top:6px">${pl(it.req || it.conds.length, COURS ? 'idée' : 'condition')} attendue${(it.req || it.conds.length) > 1 ? 's' : ''}${it.req ? ` sur ${it.conds.length} possibles` : ''}${it.exc ? (COURS ? ' + la limite ou le piège' : ' + une exception') : ''}. Le nombre est donné exprès : c'est l'oubli qui coûte des points.</p>`;
   const r = st.res;
-  h += `<div class="fb ${en.g === 3 ? 'good' : en.g === 2 ? 'mid' : 'bad'}"><span class="verdict">${r.found}/${it.conds.length} conditions${it.exc ? (r.exc ? ' + exception' : ' · exception manquante') : ''}</span><span>${st.typed ? '« ' + esc(st.typed) + ' »' : 'Pas de réponse'}</span></div><div class="card flat" style="margin-top:10px">`;
+  h += `<div class="fb ${en.g === 3 ? 'good' : en.g === 2 ? 'mid' : 'bad'}"><span class="verdict">${Math.min(r.found, it.req || 99)}/${it.req || it.conds.length} ${COURS ? 'idées' : 'conditions'}${it.exc ? (r.exc ? (COURS ? ' + la limite' : ' + exception') : (COURS ? ' · limite manquante' : ' · exception manquante')) : ''}</span><span>${st.typed ? '« ' + esc(st.typed) + ' »' : 'Pas de réponse'}</span></div><div class="card flat" style="margin-top:10px">`;
   it.conds.forEach((c, i) => { const p = r.parts[i]; h += `<div class="row" style="padding:5px 0;align-items:flex-start;flex-wrap:nowrap"><span class="chip ${p === 1 ? 'ok' : p > 0 ? 'mid' : 'ko'}">${p === 1 ? '✓' : p > 0 ? '~' : '✗'}</span><span class="small">${esc(c.t)}</span></div>`; });
-  if (it.exc) h += `<div class="row" style="padding:5px 0;align-items:flex-start;flex-wrap:nowrap"><span class="chip ${r.exc ? 'ok' : 'ko'}">${r.exc ? '✓' : '✗'}</span><span class="small"><b>Exception :</b> ${esc(it.exc.t)}</span></div>`;
+  if (it.exc) h += `<div class="row" style="padding:5px 0;align-items:flex-start;flex-wrap:nowrap"><span class="chip ${r.exc ? 'ok' : 'ko'}">${r.exc ? '✓' : '✗'}</span><span class="small"><b>${COURS ? 'Limite' : 'Exception'} :</b> ${esc(it.exc.t)}</span></div>`;
   h += `</div>${it.e ? `<p class="small">${esc(it.e)}</p>` : ''}${it.src ? `<p class="tiny soft">${esc(it.src)}</p>` : ''}`;
   return h;
 }
@@ -1428,9 +1430,9 @@ function gradeConditions(en, txt) {
   const it = en.it, st = en.st; st.typed = txt;
   const parts = it.conds.map(c => { const r = E.kwGrade(txt, c.kw); return r.g === 3 ? 1 : r.g === 2 ? 0.5 : 0; });
   const found = parts.filter(p => p === 1).length, exc = it.exc ? E.kwGrade(txt, it.exc.kw).g >= 2 : false;
-  const tot = it.conds.length + (it.exc ? 0.5 : 0), score = (parts.reduce((a, x) => a + x, 0) + (exc ? 0.5 : 0)) / tot;
+  const nec = it.req || it.conds.length, tot = nec + (it.exc ? 0.5 : 0), score = Math.min(1, (Math.min(nec, parts.reduce((a, x) => a + x, 0)) + (exc ? 0.5 : 0)) / tot);
   st.res = { parts, found, exc };
-  answerProd(en, score, { liste: parts.reduce((a, x) => a + x, 0) / parts.length, exception: it.exc ? (exc ? 1 : 0) : undefined }, { reponse: txt });
+  answerProd(en, score, { liste: Math.min(1, parts.reduce((a, x) => a + x, 0) / nec), exception: it.exc ? (exc ? 1 : 0) : undefined }, { reponse: txt });
 }
 function planHtml(en) {
   const it = en.it, st = en.st; st.v = st.v || {};
@@ -1764,7 +1766,7 @@ APP.addEventListener('click', async ev => {
     case 'chwrite': return startWrite(SUBJ, CHAP);
     case 'chtest': return startTest(SUBJ, CHAP);
     case 'chprod': return startProd(SUBJ, t.dataset.k, t.dataset.k === 'plan' ? 1 : 3, CHAP);
-    case 'prodstart': return startProd(SUBJ, t.dataset.k, t.dataset.k === 'plan' ? 1 : 3);
+    case 'prodstart': return startProd(t.dataset.s || SUBJ, t.dataset.k, t.dataset.k === 'plan' ? 1 : 3);
     case 'classe': return startClasse(SUBJ, t.dataset.set);
     case 'blanks': VIEW = 'blanks'; return render();
     case 'blankask': SHEET = { k: 'blankask', id: t.dataset.id }; return render();
@@ -1985,7 +1987,7 @@ RVJEUX.init({
 });
 RVARENE.init({
   get P() { return P; }, get media() { return BUILTIN && BUILTIN.media; }, T, esc, toast, render, saveP, syncSoon, court, tenue, record, ctx: ctxNow, nom: name, matieres: jeuMatieres,
-  dates: datesCard, suite: () => nextLabel(E.nextActivity(ctxBloc(), size()).next), enArene: () => VIEW === 'arene',
+  dates: datesCard, duree: m => fmtMin(m * 60), jourJ: () => jeuMatieres().map(m => ({ s: m.id, court: m.court, q: itemsOf(m.id, i => i.type === 'conditions').length, ex: itemsOf(m.id, i => i.type === 'examen').map(i => ({ id: i.id, t: i.titre, min: i.duree, fait: P.blanks.some(b => b.item === i.id && b.done) })) })), suite: () => nextLabel(E.nextActivity(ctxBloc(), size()).next), enArene: () => VIEW === 'arene',
   quete: (id, n) => { const d = day(); d.qs = d.qs || {}; d.qs[id] = 1; d.tr = (d.tr || 0) + n; saveP(); syncSoon(); },
   ecoute: (n, s) => { const d = day(); d.md = (d.md || 0) + n; addSec(n, s); saveP(); },
   jeu: id => { VIEW = 'jeu'; lastAct = Date.now(); RVJEUX.depart(id); startTick(); },

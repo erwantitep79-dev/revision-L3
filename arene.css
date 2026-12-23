@@ -131,8 +131,8 @@
 
 /* ---------- Lecteur ---------- */
 #lecteur{position:fixed;z-index:25;color:#fff6fb}
-#lecteur button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent}
-#lecteur.mini{left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+#lecteur button:not(.jgo):not(.jse){font:inherit;color:inherit;cursor:pointer;border:0;background:transparent}
+#lecteur.mini{left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
 .lm{position:relative;display:flex;align-items:center;gap:4px;padding:8px 8px 8px 14px;border-radius:16px;background:#36132a;overflow:hidden}
 .lmt{flex:1;min-width:0;text-align:left;display:flex;flex-direction:column}.lmt b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lmt span{font-size:12px;color:#e6cbd9;font-variant-numeric:tabular-nums}
 .lm>button:not(.lmt){width:44px;height:44px;display:flex;align-items:center;justify-content:center}.lmb{position:absolute;left:0;bottom:0;height:3px;background:#ff4fa3}
@@ -141,10 +141,11 @@
 .lg header{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}.lg header>button,.lg header>span{width:44px;height:44px;flex:none;border-radius:14px;font-size:19px}.lg header>button{background:#1f1725!important}.lg header div{flex:1;min-width:0;text-align:center;line-height:1.25}.lg header b{display:block;font-size:15px}.lg header div span{font-size:12.5px;color:#b69bab}
 .lc{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;position:relative}
 .lc video{width:100%;height:100%;object-fit:contain;background:#0b080d}
-.ltx{position:relative;flex:1;overflow:auto;padding:20px 20px 40vh;scrollbar-width:none}.ltx p{margin:0 0 14px;font-size:18px;line-height:1.42;font-weight:600;color:#8d7685;cursor:pointer;transition:color .2s}.ltx p span{display:block;font-size:12px;font-weight:750;color:#ff7ab8;opacity:.75}.ltx p.on{color:#fff6fb}
+.ltx{position:relative;flex:1;overflow:auto;padding:20px 20px 40vh;scrollbar-width:none}.ltx p{margin:0 0 14px;font-size:18px;line-height:1.42;font-weight:600;color:#8d7685;cursor:pointer;transition:color .2s}.ltx p span{display:block;font-size:12px;font-weight:750;color:#ff7ab8;opacity:.75}.ltx p.on{color:#fff6fb}.ltx p.av{filter:blur(6px);user-select:none}
 .lk{padding:8px 18px calc(16px + env(safe-area-inset-bottom))}.lk input{width:100%;accent-color:#ff4fa3;height:28px}.lkt{display:flex;justify-content:space-between;font-size:12.5px;color:#b69bab;font-variant-numeric:tabular-nums}
 .lkb{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.lkb button{min-width:54px;height:50px;font-weight:750;font-size:15.5px}.lkb .lp{width:68px;height:68px;border-radius:50%;background:#ff4fa3!important;color:#1a0510!important;display:flex;align-items:center;justify-content:center}
 .lfin{padding:20px;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;width:100%;max-width:440px;margin:0 auto}.lfin canvas{width:120px;height:130px}.lfin b{font-family:Unbounded,var(--font);font-weight:800;font-size:22px}.lfin p{margin:0;color:#e6cbd9}.lfin .arg{width:100%;background:#1f1725}
 body.lgrand{overflow:hidden}
+body:has(.jeu) #lecteur.mini,body:has(.run) #lecteur.mini{display:none}
 body.avlect .wrap{padding-bottom:calc(166px + env(safe-area-inset-bottom))}
 @media (min-width:960px){#lecteur.mini{left:248px;bottom:16px}.jscene,.jh{max-width:520px}.av{flex-wrap:wrap;overflow:visible}}

@@ -74,6 +74,8 @@ Champs communs : `id` (unique dans tous les packs : préfixe par la matière, ex
   "explication": "…", "source": "Art. … C. civ." }
 ```
 
+`requis` (facultatif) : nombre d'éléments qui suffisent, pour une question du type « présentez deux statuts sur trois ».
+
 ### 4. `squelette` (cas pratique sans rédaction : les étapes du raisonnement)
 
 ```json

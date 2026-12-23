@@ -560,3 +560,7 @@ test('question courte des jeux et format « cours »', () => {
   const it = E.normItem({ id: 'x.1', matiere: 'x', question: 'Q ?', reponse: 'R', leurres: ['a', 'b', 'c'], mini: { q: 'q ?', a: 'r', l: ['s', 't'] } }); assert.deepEqual(it.j, { q: 'q ?', a: 'r', l: ['s', 't'] });
   assert.ok(E.FORMATS.includes('cours')); assert.deepEqual(E.PROD_QUOTA.cours, { conditions: 4 });
 });
+test('conditions : « requis » limite le nombre d\'idées attendues', () => {
+  const x = { id: 'x.c1', type: 'conditions', matiere: 'x', question: 'Présentez trois positions.', conditions: ['un', 'deux', 'trois', 'quatre'].map(l => ({ libelle: l, mots_cles: [[l]] })) };
+  assert.equal(E.normItem(Object.assign({ requis: 3 }, x)).req, 3); assert.equal(E.normItem(x).req, undefined); assert.equal(E.normItem(Object.assign({ requis: 9 }, x)).req, undefined);
+});

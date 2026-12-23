@@ -179,6 +179,8 @@ E.normItem = function (x, packId) {
   } else if (t === 'conditions') {
     o.q = str(x.question || x.q); o.conds = list(x.conditions || x.conds, 'conditions', `conditions ${id}`).map(c => { obj(c, 'conditions', `conditions ${id}`); return { t: str(c.libelle || c.t), kw: c.mots_cles || c.kw }; });
     const ex = x.exception || x.exc; o.exc = ex ? { t: str(obj(ex, 'exception', `conditions ${id}`).libelle || ex.t), kw: ex.mots_cles || ex.kw } : null; o.e = str(x.explication || x.e);
+    /* « Présentez deux statuts » : autant d'idées que demandé suffisent, parmi celles de la liste */
+    const rq = +(x.requis || x.req) || 0; if (rq > 0 && rq < o.conds.length) o.req = rq;
     if (!o.q || o.conds.length < 1 || o.conds.some(c => !c.t || !c.kw)) throw new Error(`conditions ${id} : question ou conditions incomplètes`);
   } else if (t === 'squelette') {
     o.faits = str(x.faits); o.q = str(x.question || x.q); o.min = +(x.minutes || x.min || 5); o.e = str(x.explication || x.e);
