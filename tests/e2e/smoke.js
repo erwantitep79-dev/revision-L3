@@ -78,6 +78,8 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
       }
       if (await pg.$('[data-act=next1]')) { await pg.click('[data-act=next1]'); continue; }
       if (await pg.$('[data-act=idk]')) { await pg.click('[data-act=idk]'); continue; }
+      if (await pg.$('[data-act=reveal]')) { await pg.click('[data-act=reveal]'); continue; }
+      if (await pg.$('[data-act=self][data-g="3"]')) { await pg.click('[data-act=self][data-g="3"]'); continue; }
       break;
     }
   };
@@ -262,6 +264,38 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   await p2.waitForFunction(() => !Object.keys(window.__rv.P.cards).length, null, { timeout: 10000 }).catch(() => {});
   const z = await p2.evaluate(() => ({ cards: Object.keys(window.__rv.P.cards).length, flags: window.__rv.P.flags.length, epoch: window.__rv.P.epoch }));
   check(!z.cards && !z.flags && z.epoch > 0, `iPhone : l'effacement s'applique aussi (${JSON.stringify(z)})`);
+
+  /* Le bloc et le gros bouton de fin de round suivent la matière choisie, pas seulement le programme (« on ne me propose que de l'histoire ») */
+  const p3 = await device(); await unlock(p3);
+  const rv3 = (fn, arg) => p3.evaluate(fn, arg);
+  const finRound = async () => { await p3.waitForSelector('.run'); await playRun(p3); await p3.waitForSelector('.wrap #primary', { timeout: 5000 }); };
+  const chapitre = async (s, ch) => { await tab('subjects', p3); await click(`[data-act=subject][data-s=${s}]`, p3); await click(`[data-act=chapter][data-ch=${ch}]`, p3); await click('[data-act=chround]', p3); await finRound(); };
+  const gros = async () => ({ s: await p3.getAttribute('#primary', 'data-s'), txt: (await p3.textContent('#primary')).trim(), bloc: await rv3(() => { const b = window.__rv.currentBloc(); return b && b.s; }), page: await text(p3) });
+  await rv3(() => { const { P, E } = window.__rv; P.bloc = { day: E.keyOf(E.today()), s: 'as', t0: 0, n: 1 }; });
+  await chapitre('tst', 'tst1');
+  let g = await gros();
+  check(g.s === 'tst' && /Test/.test(g.txt) && g.bloc === 'tst', `bloc sur les assurances, round de « Test » lancé à la main : le bloc et le gros bouton suivent (${g.txt})`);
+  check(!/Bloc terminé/.test(g.page), 'changer de matière à la main n\'annonce pas un bloc terminé');
+  await click('#primary', p3); await p3.waitForSelector('.run');
+  check(await rv3(() => window.__rv.R.s === 'tst' && !window.__rv.R.auto), 'le gros bouton continue la matière choisie');
+  await click('.run [data-act=quit]', p3); await click('[data-act=quitok]', p3);
+  await rv3(() => { const { P, E } = window.__rv; P.bloc = { day: E.keyOf(E.today()), s: 'as', t0: 0, n: 1 }; delete P.blocMap; });
+  await tab('today', p3); await click('[data-act=next]', p3); await finRound();
+  g = await gros();
+  check(!g.s && /Bloc de .* en cours : Assurances/.test(g.page), `round du programme : le bouton suit le programme, et le bloc est affiché (${g.txt})`);
+  await click('.wrap [data-act=blocswitch]', p3);
+  const g2 = await gros();
+  check(g2.bloc !== 'as' && g2.txt !== g.txt && !/Bloc terminé/.test(g2.page), `« Changer de matière » depuis le bilan : ${g.txt} → ${g2.txt}`);
+  /* QCM blanc : une épreuve, il ne déplace pas le bloc */
+  await tab('subjects', p3); await click('[data-act=subject][data-s=qx]', p3); await click('[data-act=qcmbask]', p3); await click('[data-act=qcmbgo][data-n="40"]', p3); await p3.waitForSelector('.run');
+  check(await rv3(b => window.__rv.currentBloc().s === b, g2.bloc), 'le QCM blanc ne déplace pas le bloc');
+  await click('.run [data-act=quit]', p3); await click('[data-act=quitok]', p3);
+  /* Blocs désactivés : le gros bouton reste quand même sur la matière choisie */
+  await rv3(() => { window.__rv.P.settings.bloc = 0; });
+  await chapitre('qx', 'qx1');
+  g = await gros();
+  check(g.s === 'qx' && /QCM/.test(g.txt) && g.bloc === null, `blocs désactivés : après un round choisi, le gros bouton reste sur sa matière (${g.txt})`);
+  await clean('Bilan après un round choisi', p3);
 
   check(!errors.length, 'aucune erreur JavaScript' + (errors.length ? ' : ' + errors.slice(0, 4).join(' | ') : ''));
   await browser.close(); server.close(); ghServer.close();

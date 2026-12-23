@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '3.4 (22 déc. 2026)';
+const VERSION = '3.5 (23 déc. 2026)';
 const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
@@ -807,7 +807,7 @@ function settingsView() {
     <p class="tiny soft" style="margin-top:6px">Avec les exercices de méthode du jour, il valide la journée (un examen blanc suffit à lui seul). Il ne limite rien : au-delà, tu continues autant que tu veux.</p>
     <label class="lab" for="sone">Mode une main (iPhone)</label><select id="sone" class="field" data-set="onehand"><option value="">Non</option><option value="1" ${P.settings.onehand ? 'selected' : ''}>Oui : la question se place en bas, près du pouce</option></select>
     <label class="lab" for="sbloc">Blocs par matière (majeures)</label><select id="sbloc" class="field" data-set="bloc">${[['90', '1 h 30 par matière, puis l\'autre'], ['120', '2 h par matière, puis l\'autre (conseillé)'], ['150', '2 h 30 par matière, puis l\'autre'], ['0', 'Désactivés : l\'appli alterne round par round']].map(([v, l]) => `<option value="${v}" ${String(+P.settings.bloc || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <p class="tiny soft" style="margin:4px 0 0">Pendant un bloc, « Continuer » ne propose que la matière du bloc ; le temps compté est le temps travaillé sur cette matière.</p></div>`;
+    <p class="tiny soft" style="margin:4px 0 0">Pendant un bloc, « Continuer » ne propose que la matière du bloc ; si tu lances toi-même un round d'une autre matière, le bloc la suit. Le temps compté est le temps travaillé sur la matière du bloc.</p></div>`;
   h += `<div class="card"><h3 style="margin-top:0">Approche des examens</h3><p class="small mut" style="margin:0 0 10px">${P.settings.adapt === false ? 'Désactivée : le programme du jour reste le même jusqu’à la veille.' : 'Activée : à J-3 et J-2, peu de cours nouveau et plus de méthode ; à J-1 et le jour même, plus de cours ni de rappels, seulement la forme de l’épreuve. Ce que tu as appris n’est jamais effacé.'}</p><button class="btn ghost" data-act="jr-adapt">${P.settings.adapt === false ? 'Activer l’adaptation' : 'Désactiver l’adaptation'}</button></div>`;
   h += `<div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression à l'atelier.</p><div class="grid2"><button class="btn" data-act="atsync">Ouvrir l'atelier avec ma progression</button><button class="btn ghost" data-act="atpull">Récupérer les notes de l'atelier</button></div><p class="small mut" style="margin:8px 0 0">Un geste dans chaque sens : le premier bouton copie ta progression et ouvre l'atelier (colle-la dans le champ de la vue Progrès de l'atelier, elle s'importe seule). Après une correction, copie les notes dans l'atelier, puis appuie sur le second bouton ici.</p><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller des notes à la main</button></div>`;
   h += `<div class="card"><h3>Synchroniser l'iPhone et le PC</h3>${GH() ? `<p class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</p>${syncMsg ? `<p class="err">${esc(syncMsg)}</p>` : ''}<div class="row"><button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn quiet" data-act="syncoff">Désactiver sur cet appareil</button></div>` : `<p class="small mut">Ta progression passe par un fichier secret de ton compte GitHub (un « gist ») qui ne contient que tes chiffres de révision et tes cours importés, chiffrés avec ton code d'accès. Elle se met à jour seule à l'ouverture, à la fin de chaque séance et au retour du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois sur chaque appareil : crée un jeton limité aux gists (choisis une durée longue, par exemple 90 jours), puis colle-le ici.</p><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" style="margin-top:8px" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" style="margin-top:8px" data-act="syncon">3. Activer la synchro</button>`}</div>`;
@@ -929,7 +929,7 @@ function fmtVar(it, forced) {
   LASTF[it.id] = f; return f;
 }
 const entry = (it, forced) => { const e = { it, f: fmtVar(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
-function newRun(o) { R = Object.assign({ id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, w0: winN(), pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [], blocN: (P.bloc && P.bloc.day === KEY()) ? P.bloc.n : 0 }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
+function newRun(o) { if (!AUTO) blocFollow(o.s, o.kind); R = Object.assign({ auto: AUTO, id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, w0: winN(), pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [], blocN: (P.bloc && P.bloc.day === KEY()) ? P.bloc.n : 0 }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
 function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); startTick(); paintRun(); }
 function nextEntry() {
   const k = R.re.findIndex(x => x.at <= R.pos);
@@ -957,6 +957,10 @@ function startProd(s, type, n, ch) {
    Une seule matière. Ordre : erreurs, notions fragiles à la date d'examen, notions pas encore vues (dans l'ordre du cours), puis le reste.
    Les questions des derniers rounds passent en dernier ; une notion déjà vue aujourd'hui revient dans un autre format. */
 let RECENT = [], LASTPRAC = null, ATL = new Set(); const BONUSW = new Set();
+/* AUTO : le round en train de démarrer porte sur une matière choisie par l'appli (programme, 5 minutes, point faible, erreurs sans matière).
+   Sinon, c'est toi qui l'as choisie : le bloc la suit et le bouton de fin de round la continue. */
+let AUTO = false;
+const byApp = fn => { AUTO = true; try { return fn(); } finally { AUTO = false; } };
 /* ---------- Blocs : une seule majeure pendant 1 h 30 ou 2 h, puis l'autre ---------- */
 const blocMin = () => +P.settings.bloc || 0;
 const secOn = s => ((E.dayStats(P, T()).s || {})[s] || {}).sec || 0;
@@ -991,6 +995,15 @@ function currentBloc(peek) {
   let back = null;
   subs.forEach(x => { if (x === b.s || !mp[x]) return; const el = secOn(x) - mp[x].t0; if (el >= 300 && el < m * 60 && (!back || el > back.el)) back = { s: x, el, n: mp[x].n }; });
   return { s: b.s, el: Math.max(0, secOn(b.s) - b.t0), m, n: b.n, prev: b.prev || null, back, next: subs[(subs.indexOf(b.s) + 1) % subs.length] };
+}
+/* Lancer toi-même un round sur une autre matière y déplace le bloc ; le bloc laissé garde son temps (« Revenir » le reprend).
+   Le QCM blanc est une épreuve, pas une séance : il ne déplace rien. */
+function blocFollow(s, kind) {
+  if (!blocMin() || !s || kind === 'qcmb') return;
+  const subs = blocSubjects(); if (subs.length < 2 || !subs.includes(s)) return;
+  const k = KEY();
+  if (!P.bloc || P.bloc.day !== k || !subs.includes(P.bloc.s)) { P.bloc = { day: k, s, t0: secOn(s), n: 1 }; if (!P.blocFirst || P.blocFirst.day !== k) P.blocFirst = { day: k, s }; saveP(); return; }
+  const cb = currentBloc(); if (cb && cb.s !== s) blocTo(s, cb);
 }
 function blocTo(s, cb) {
   const mp = blocMap(); mp[cb.s] = { t0: P.bloc.t0, n: P.bloc.n };
@@ -1084,7 +1097,8 @@ function startErrors(s) {
   newRun({ kind: 'errors', s: g.s, label: 'Mes erreurs · ' + court(g.s), q: its.map(it => entry(it, 'qcm')) }); go();
 }
 /* Mode 5 minutes : une série de questions d'une seule matière ; pas de plan ni de squelette (trop longs pour 5 minutes) */
-function startQuick() {
+function startQuick() { return byApp(quickRun); }
+function quickRun() {
   const ctx = ctxBloc(), na = E.nextActivity(ctx, size()), nx = na.next;
   if (nx.k === 'review') startReview(nx.ids, 'Réviser · ' + court(nx.s));
   else if (nx.k === 'learn') startLearn(nx.s, nx.n);
@@ -1102,9 +1116,11 @@ function startQuick() {
   }
   if (R && !R.ended) { R.limit = 300; R.label = '5 minutes · ' + R.label; paintRun(); }
 }
-function startWeak() { const w = E.weakest(ctxNow()); if (!w) return startPractice(); startMix(w.s, w.ch, size(), 'Point faible · ' + chLabel(w.s, w.ch)); }
-function startNext() {
-  const cx = ctxBloc(), na = E.nextActivity(cx, size()), nx = na.next;
+function startWeak() { return byApp(() => { const w = E.weakest(ctxNow()); if (!w) return startPractice(); startMix(w.s, w.ch, size(), 'Point faible · ' + chLabel(w.s, w.ch)); }); }
+/* only : la matière que tu viens de faire (bouton de fin de round). Sinon, le programme, dans le bloc en cours. */
+function startNext(only) { return only ? nextRun(Object.assign(ctxNow(), { only })) : byApp(() => nextRun(ctxBloc())); }
+function nextRun(cx) {
+  const na = E.nextActivity(cx, size()), nx = na.next;
   if (nx.k === 'review') return startReview(nx.ids, 'Réviser · ' + court(nx.s));
   if (nx.k === 'learn') return startLearn(nx.s, nx.n);
   if (nx.k === 'prod') return startProd(nx.s, nx.type, nx.n);
@@ -1115,7 +1131,7 @@ function startNext() {
     const its = C.items.filter(i => E.MEMORY[i.type] && i.s === a.s && P.cards[i.id] && P.cards[i.id].n && P.cards[i.id].last < t).sort((x, y) => E.recallAt(P.cards[x.id], t) - E.recallAt(P.cards[y.id], t)).slice(0, size());
     if (its.length) return startReview(its.map(i => i.id), 'Bonus · renforcer · ' + court(a.s));
   }
-  startPractice();
+  startPractice(cx.only);
 }
 
 /* Réponse aux questions de mémoire : g = 1 raté, 2 incomplet, 3 juste */
@@ -1178,7 +1194,7 @@ function endRun(quit, timeout) {
   if (R.kind === 'qcmb' && !quit) P.notes.push(Object.assign({ id: uid('n'), s: R.s, label: R.ch ? `${qcmbName(R.s, R.ch)} · ${pl(R.N, 'question')}` : `QCM blanc · ${pl(R.N, 'question')}`, note: Math.round(200 * R.ok / Math.max(1, R.N)) / 10, kind: 'blanc', qb: true, nq: R.N, w: R.N >= 80 ? 1.5 : R.N >= 40 ? 0.75 : 0.4, date: KEY(), u: Date.now() }, R.ch ? { ch: R.ch } : {}));
   if (R.kind === 'learn') P.lastLearn = { day: t, s: R.s };
   if (R.jseq) RVJUI.onRunEnd(R, quit);
-  LASTEND = { w0: R.w0 || 0, blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s, jseq: R.jseq || null, qids: R.kind === 'qcmb' ? R.q.map(e => e.it && e.it.id).filter(Boolean) : null, ch: R.ch || null };
+  LASTEND = { w0: R.w0 || 0, blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s, jseq: R.jseq || null, auto: !!R.auto, qids: R.kind === 'qcmb' ? R.q.map(e => e.it && e.it.id).filter(Boolean) : null, ch: R.ch || null };
   const js = R.jseq; snapEst(); saveNow(); R = null; VIEW = quit ? (js ? 'journee' : 'today') : 'end'; if (quit) TAB = 'today'; render(); syncSoon();
 }
 function endView() {
@@ -1196,9 +1212,26 @@ function endView() {
     h += `<p class="small" style="margin:10px 0 0">Aujourd'hui : <b>${qs.done} / ${qs.target}</b> questions${tail}.</p>`; }
   h += `</div>`;
   if (errs.length) h += `<h2>À revoir</h2><div class="card flat"><ul style="padding-left:18px;margin:0">${errs.map(i => `<li class="small">${esc(i.t || i.q || i.x || i.titre || i.id)}</li>`).join('')}</ul><p class="tiny soft" style="margin:6px 0 0">Elles reviennent demain.</p></div>`;
-  { const cb = currentBloc(); if (cb && L.blocN && cb.n > L.blocN) h += `<div class="card" style="margin-top:10px"><b>Bloc terminé : ${fmtMin(cb.m * 60)} de ${esc(court(cb.prev || ''))}</b><p class="small mut" style="margin:6px 0 0">Fais une pause d'une dizaine de minutes, puis passe à ${esc(court(cb.s))}.</p></div>`; }
+  const cb = currentBloc(), blocDone = !!(cb && L.blocN && cb.n > L.blocN);
+  if (blocDone) h += `<div class="card" style="margin-top:10px"><b>Bloc terminé : ${fmtMin(cb.m * 60)} de ${esc(court(cb.prev || ''))}</b><p class="small mut" style="margin:6px 0 0">Fais une pause d'une dizaine de minutes, puis passe à ${esc(court(cb.s))}.</p></div>`;
   h += RVJUI.endButton(L);
-  h += `<button class="btn big wide" data-act="next" id="primary" style="margin-top:8px">${esc(nextLabel(E.nextActivity(ctxBloc(), size()).next))}</button>${L.s && subj(L.s) ? `<button class="btn ghost wide" style="margin-top:8px" data-act="more" data-s="${esc(L.s)}">Encore ${size()} questions · ${esc(court(L.s))}</button>` : ''}<button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
+  /* Après un round que tu as choisi, le gros bouton reste sur sa matière (suite du programme, ou « Encore » si la part du jour est faite) ;
+     après un round du programme, il suit le programme. */
+  const mine = !L.auto && !blocDone && L.s && subj(L.s);
+  const own = mine ? E.nextActivity(Object.assign(ctxNow(), { only: L.s }), size()).next : null;
+  const prog = E.nextActivity(ctxBloc(), size()).next;
+  const encore = L.s && subj(L.s) ? `Encore ${size()} questions · ${esc(court(L.s))}` : '';
+  const big = (attrs, txt) => `<button class="btn big wide" ${attrs} id="primary" style="margin-top:8px">${txt}</button>`;
+  const ghost = (attrs, txt) => `<button class="btn ghost wide" ${attrs} style="margin-top:8px">${txt}</button>`;
+  if (mine) {
+    h += own.k !== 'done' ? big(`data-act="next" data-s="${esc(L.s)}"`, esc(nextLabel(own))) + ghost(`data-act="more" data-s="${esc(L.s)}"`, encore) : big(`data-act="more" data-s="${esc(L.s)}"`, encore);
+    if (prog.s && prog.s !== L.s) h += ghost('data-act="next"', 'Programme du jour : ' + esc(nextLabel(prog)));
+  } else {
+    h += big('data-act="next"', esc(nextLabel(prog)));
+    if (cb) h += `<div class="row sb" style="margin-top:6px"><span class="tiny soft">Bloc de ${fmtMin(cb.m * 60)} en cours : ${esc(court(cb.s))}</span><button class="btn quiet" data-act="blocswitch">Changer de matière</button></div>`;
+    if (encore) h += ghost(`data-act="more" data-s="${esc(L.s)}"`, encore);
+  }
+  h += `<button class="btn quiet wide" style="margin-top:8px" data-tab="today">Accueil</button>`;
   return h;
 }
 
@@ -1647,7 +1680,7 @@ APP.addEventListener('click', async ev => {
   switch (a) {
     case 'unlock': return unlock();
     case 'reload': return location.reload();
-    case 'next': return startNext();
+    case 'next': return startNext(t.dataset.s);
     case 'size': P.settings.size = +t.dataset.z; P.goal = null; saveP(); return render();
     case 'qgoal': SHEET = { k: 'qgoal' }; return render();
     case 'flag': SHEET = { k: 'flag', id: t.dataset.id, at: VIEW === 'run' ? Date.now() : 0 }; return VIEW === 'run' ? paintRun() : render();
@@ -1661,7 +1694,7 @@ APP.addEventListener('click', async ev => {
     case 'qgoalsave': { const v = +(document.getElementById('qgv').value || 0); if (!(v > 0)) return toast('Un nombre de questions, ou « Auto ».'); return setQGoal(v); }
     case 'weak': return startWeak();
     case 'more': return startPractice(t.dataset.s);
-    case 'errors': return startErrors(t.dataset.s);
+    case 'errors': return t.dataset.s ? startErrors(t.dataset.s) : byApp(() => startErrors());
     case 'subject': SUBJ = t.dataset.s; VIEW = 'subject'; TAB = 'subjects'; window.scrollTo(0, 0); return render();
     case 'chapter': CHAP = t.dataset.ch; VIEW = 'chapter'; window.scrollTo(0, 0); return render();
     case 'add': IMP = null; VIEW = 'add'; return render();
@@ -1728,7 +1761,7 @@ APP.addEventListener('click', async ev => {
     case 'closesheet-bg': if (ev.target === t) { unSheet(); return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render(); } return;
     /* séance */
     case 'quick': return startQuick();
-    case 'blocswitch': blocSwitch(); return render();
+    case 'blocswitch': blocSwitch(); if (VIEW === 'end' && LASTEND && P.bloc) LASTEND.blocN = P.bloc.n; return render();
     case 'blocback': blocBack(); return render();
     case 'tensions': SUBJ = t.dataset.s; VIEW = 'tensions'; TAB = 'subjects'; window.scrollTo(0, 0); return render();
     case 'tensround': return startTensions(t.dataset.s, t.dataset.ch || null);

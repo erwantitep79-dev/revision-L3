@@ -12,6 +12,7 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
 - **QCM blanc** (matières dont l'examen est un QCM) : sur la matière, 40 questions en 42 min ou 86 en 1 h 30, tirées au hasard ; sur un chapitre (par exemple un QCM blanc préparé en pack), toutes ses questions, 86 au plus, au même rythme. Pas de correction avant la fin, 1 point par bonne réponse et 0 sinon ; chrono à l'heure réelle. La note compte comme un examen blanc ; elle valide la journée à partir de 40 questions.
 - **Épreuves communes** (`GROUPS` dans `app.js`) : UE3 (droit du travail, procédure civile) et UE4 (droit des assurances, histoire du droit des contrats). Une seule date pour les deux matières ; examens blancs communs de 2 h quand les deux matières en ont. L'histoire du droit des contrats existe même avant l'import de son pack (`STUBS`).
 - **Signaler une erreur** : après chaque correction, et dans le bilan du QCM blanc. La liste (Réglages) se copie pour Claude, qui propose la correction du pack.
+- **Blocs** (Réglages, activés par défaut) : une matière à la fois pendant 2 h, examen le plus proche d'abord. Lancer soi-même un round d'une autre matière y déplace le bloc ; le bouton de fin de round continue la matière qu'on vient de choisir.
 - **Examens blancs** : le chrono suit l'heure réelle, écran verrouillé compris.
 
 ## Fichiers
