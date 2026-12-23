@@ -3,14 +3,25 @@
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
 const VERSION = '3.5 (23 déc. 2026)';
-const LSP = 'rv-progress-v2', LSC = 'rv-code', LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
+/* ---------- Comptes (V3.5) ----------
+   Un compte = un contenu chiffré et un code. Platini garde les clés de stockage d'origine ; les autres comptes ont les leurs (suffixe « @compte »).
+   Rien n'est partagé : code, progression, cours importés, sources, sauvegardes, jeton et fichiers de synchro. */
+const COMPTES = {
+  platini: { nom: 'Platini', data: 'data.enc', semestre: true, atelier: true },
+  bixente: { nom: 'Bixente', data: 'bixente.enc', theme: 'rose', arene: true }
+};
+const LSA = 'rv-compte';
+const ACC = (() => { try { const a = localStorage.getItem(LSA); return COMPTES[a] ? a : 'platini'; } catch (e) { return 'platini'; } })();
+const ME = COMPTES[ACC], SFX = ACC === 'platini' ? '' : '@' + ACC;
+const LSP = 'rv-progress-v2' + SFX, LSC = 'rv-code' + SFX, LSD = 'rv-dev', OLD_P = 'rl3-progress-v1', OLD_C = 'rl3-code';
+const kv = k => k + SFX;
 const SIZES = [10, 15, 20];
 const PRODN = { squelette: 'Squelettes de cas pratique', conditions: 'Conditions complètes', plan: 'Plan express' };
 const PROD1 = { squelette: 'squelette', conditions: 'conditions complètes', plan: 'plan express' };
-const FMTN = { cas: 'Cas pratique', dissertation: 'Dissertation', commentaire: "Commentaire d'arrêt", qcm: 'QCM', oral: 'Oral' };
+const FMTN = { cas: 'Cas pratique', dissertation: 'Dissertation', commentaire: "Commentaire d'arrêt", qcm: 'QCM', oral: 'Oral', cours: 'Questions de cours' };
 /* Épreuves communes : une seule épreuve de 2 h pour deux matières (livret L3 droit privé 2026-2027). La date est la même pour les deux.
    Une matière d'une épreuve commune existe même sans contenu (STUBS) : son examen compte, et son pack s'y range dès l'import. */
-const GROUPS = [{ id: 'ue3', nom: 'UE3', s: ['trav', 'pc'], duree: 120 }, { id: 'ue4', nom: 'UE4', s: ['as', 'hdc'], duree: 120 }];
+const GROUPS = SFX ? [] : [{ id: 'ue3', nom: 'UE3', s: ['trav', 'pc'], duree: 120 }, { id: 'ue4', nom: 'UE4', s: ['as', 'hdc'], duree: 120 }];
 const STUBS = { hdc: { nom: 'Histoire du droit des contrats', court: 'Hist. contrats', examen: { format: 'dissertation', duree: 60, label: 'UE4 · épreuve commune de 2 h avec le droit des assurances : une question (5 pts) et une problématique avec plan en deux parties (15 pts)' } } };
 const groupOf = s => GROUPS.find(g => g.s.includes(s)) || null;
 const partners = s => { const g = groupOf(s); return g ? g.s.filter(x => x !== s && C.subjects[x]) : []; };
@@ -18,7 +29,7 @@ const FIELDN = { forme: 'Forme sociale et risque des associés', date: 'Date des
 const FIELDW = { forme: 10, date: 5, probleme: 20, regle: 20, conditions: 25, exception: 15, conclusion: 10 };
 const PLANF = [['pb', 'Problématique'], ['I', 'I.'], ['IA', 'A.'], ['IB', 'B.'], ['II', 'II.'], ['IIA', 'A.'], ['IIB', 'B.'], ['refs', 'Ce que tu mettrais dedans : articles, arrêts, idées (en vrac)']];
 const PLAN_GRID = ['Ma problématique est une vraie question, à laquelle mon plan répond.', 'Mes titres répondent au sujet : ce ne sont pas des thèmes de cours.', 'Le I et le II avancent une idée chacun (pas « règle / exception » plaqué).', "Chaque partie contient une règle et sa limite ou son exception.", 'Mes titres sont courts, sans verbe conjugué, et parallèles.', 'Je n\'ai rien mis hors sujet (vérifie la délimitation).'];
-const BLANK_GRID = { cas: ["J'ai posé un problème de droit par question, sous forme de question.", "J'ai cité chaque règle avec toutes ses conditions et son texte.", "J'ai donné l'exception ou l'argument adverse.", "J'ai appliqué la règle aux faits, fait par fait.", "J'ai conclu nettement chaque question.", "J'ai vérifié la forme sociale et la date des faits."], dissertation: ["Mon accroche mène au sujet.", "J'ai défini les termes et délimité le sujet.", "Ma problématique est une question à laquelle mon plan répond.", "Mon plan est en deux parties qui avancent une idée chacune.", "Chaque sous-partie contient une règle précise et sa limite.", "J'ai cité les textes et les arrêts exacts."], commentaire: ["Ma fiche d'arrêt est exacte (qui parle, qui gagne).", "Mon problème de droit est abstrait.", "Mon plan est tiré de l'arrêt, pas du cours.", "J'ai donné la valeur et la portée."], qcm: [], oral: [] };
+const BLANK_GRID = { cas: ["J'ai posé un problème de droit par question, sous forme de question.", "J'ai cité chaque règle avec toutes ses conditions et son texte.", "J'ai donné l'exception ou l'argument adverse.", "J'ai appliqué la règle aux faits, fait par fait.", "J'ai conclu nettement chaque question.", "J'ai vérifié la forme sociale et la date des faits."], dissertation: ["Mon accroche mène au sujet.", "J'ai défini les termes et délimité le sujet.", "Ma problématique est une question à laquelle mon plan répond.", "Mon plan est en deux parties qui avancent une idée chacune.", "Chaque sous-partie contient une règle précise et sa limite.", "J'ai cité les textes et les arrêts exacts."], commentaire: ["Ma fiche d'arrêt est exacte (qui parle, qui gagne).", "Mon problème de droit est abstrait.", "Mon plan est tiré de l'arrêt, pas du cours.", "J'ai donné la valeur et la portée."], qcm: [], oral: [], cours: ["J'ai répondu à toutes les questions.", "J'ai commencé chaque réponse par une définition.", "J'ai cité les textes et les arrêts.", "J'ai donné un exemple pour chaque idée.", "J'ai signalé la limite ou l'exception."] };
 /* ---------- Atelier dissertation et corrections de Claude (V1.8) ---------- */
 const AFMT = { analyse: { l: 'Analyse du sujet', d: 'Définition, mot-clé, spécificité, délimitation, problématique', m: 10 }, sprint: { l: 'Problématique + I et II', d: 'Le I : ce que la règle assure ; le II : ce qu’elle ne doit pas couvrir (le modèle de ta pré-colle)', m: 12 }, plan: { l: 'Plan détaillé', d: 'Problématique, plan et contenu de chaque partie', m: 60 }, intro: { l: 'Introduction et plan', d: 'Introduction rédigée, puis le plan détaillé', m: 90 }, copie: { l: 'Copie entière', d: 'Trois heures, comme le jour de la colle', m: 180 } };
 const ATELIER_URL = 'https://claude.ai/artifact/A4bBcU5btXWakwYceZPyKM';
@@ -75,10 +86,11 @@ function loadP() {
 }
 function saveP() { P.upd = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
 function saveNow() { clearTimeout(saveTimer); if (!setLS(LSP, JSON.stringify(P))) toast('Sauvegarde impossible : mémoire de l\'appareil pleine ?'); }
-const name = () => (P.settings.name || 'PLATINI');
+const name = () => (P.settings.name || ME.nom.toUpperCase());
 const size = () => (SIZES.includes(+P.settings.size) ? +P.settings.size : 15);
 const day = () => { const k = KEY(), dv = P.ddev[DEV] || (P.ddev[DEV] = {}); return dv[k] || (dv[k] = { q: 0, ok: 0, s: {}, prod: {} }); };
 const isArch = s => P.archived[s] > 0;
+const isFini = s => !!(P.fini && P.fini[s] > 0);
 function dayAdd(s, ok) { const d = day(); d.q++; if (ok) d.ok++; const x = d.s[s] || (d.s[s] = { q: 0, ok: 0, sec: 0 }); x.q++; if (ok) x.ok++; }
 function addSec(n, s) {
   const k = KEY(), td = P.tdev[DEV] || (P.tdev[DEV] = {}); td[k] = (td[k] || 0) + n;
@@ -115,9 +127,11 @@ function setQGoal(v) {
 /* Vitesse estimée : 50 % plus rapide que la mesure brute (demande du 7 déc. 2026) */
 const PACE_FACTOR = 1.5;
 function pace() { let q = 0, sec = 0; const tb = {}; Object.keys(P.tdev || {}).filter(dv => dv !== 'atelier').forEach(dv => Object.keys(P.tdev[dv]).forEach(k => { tb[k] = (tb[k] || 0) + P.tdev[dv][k]; })); E.dayKeys(P).forEach(k => { const d = E.dayStats(P, E.dayOf(k)); if (d.q >= 10 && tb[k]) { q += d.q; sec += tb[k]; } }); return (q >= 60 ? Math.min(75, Math.max(15, sec / q)) : 30) / PACE_FACTOR; }
-const baseCtx = () => ({ items: C.items, subjects: C.subjects, P, today: T(), pace: pace(), adapt: P.settings.adapt !== false });
-const ctxNow = () => { const c = baseCtx(), m = blocMin(); if (m) { c.blocSubs = blocSubjects(); c.blocQ = Math.ceil(m * 60 / c.pace * 1.1); } return c; };
-function goal() { const t = T(); if (!P.goal || P.goal.day !== t || P.goal.v !== 5) { P.goal = E.computeGoal(ctxNow()); saveP(); } return P.goal; }
+/* Poids de chaque matière dans la moyenne du semestre (5 UE de même poids ; UE3 et UE4 à moitié ; DLF 40 % de l'UE5) : sert à répartir le temps */
+const SEMW = SFX ? {} : { cs: 1, soc: 1, trav: 0.5, pc: 0.5, as: 0.5, hdc: 0.5, dlf: 0.4 };
+const baseCtx = () => ({ items: C.items, subjects: C.subjects, P, today: T(), pace: pace(), adapt: P.settings.adapt !== false, weights: SEMW });
+const ctxNow = () => { const c = baseCtx(), m = blocMin(); if (m) { c.blocSubs = blocSubjects(); c.blocQ = Math.ceil(m * 60 / c.pace * 1.1); c.blocDay = Math.max(1, Math.round((+P.settings.budget || 120) / m)); } return c; };
+function goal() { const t = T(); if (!P.goal || P.goal.day !== t || P.goal.v !== 6) { P.goal = E.computeGoal(ctxNow()); saveP(); } return P.goal; }
 
 /* ---------- Contenu : packs intégrés (chiffrés) + packs importés ---------- */
 async function decrypt(enc, code) {
@@ -196,6 +210,7 @@ const subjectsSorted = () => Object.values(C.subjects).sort((a, b) => { const xa
 /* ---------- Reprise des progressions et réglages de départ ---------- */
 function applySeeds() {
   const sd = C.seed || {}, now = Date.now();
+  if (SFX) P.mig.rl3 = P.mig.rl3 || -1;
   if (!P.mig.rl3) {
     let old = null; try { old = JSON.parse(getLS(OLD_P) || 'null'); } catch (e) {}
     if (old && old.cards) {
@@ -212,12 +227,15 @@ function applySeeds() {
   if (!P.mig.notes) { (sd.notes || []).forEach(n => P.notes.push(Object.assign({ u: 0 }, n))); P.mig.notes = now; }
   if (!P.mig.sched) { (sd.sched || []).forEach(n => P.sched.push(Object.assign({ u: 0 }, n))); P.mig.sched = now; }
   if (P.days && Object.keys(P.days).length) { const dv = P.ddev[DEV] || (P.ddev[DEV] = {}); Object.keys(P.days).forEach(k => { if (!dv[k] || (dv[k].q || 0) < (P.days[k].q || 0)) dv[k] = P.days[k]; }); P.days = {}; }
-  if (!P.settings.name) P.settings.name = 'PLATINI';
+  if (!P.settings.name) P.settings.name = ME.nom.toUpperCase();
   if (P.settings.budget == null) P.settings.budget = 120;
-  if (P.settings.bloc == null) P.settings.bloc = 120;
+  if (P.settings.bloc == null) P.settings.bloc = SFX ? 60 : 120;
+  /* 23 déc. 2026 : contrats spéciaux et sociétés sont finis pour Platini. Date fixe : une remise au programme, plus récente, l'emporte sur tous les appareils. */
+  P.fini = P.fini || {};
+  if (!SFX && !P.mig.fini35) { P.mig.fini35 = 1; ['cs', 'soc'].forEach(s => { if (C.subjects[s] && !P.fini[s]) P.fini[s] = 1798000000000; }); P.goal = null; }
   P.mig = P.mig || {}; if (!P.mig.bloc120) { P.mig.bloc120 = 1; if (+P.settings.bloc === 90) P.settings.bloc = 120; }
   /* 7 déc. 2026 : le bloc de contrats spéciaux de PLATINI (1 h 09) était perdu après un changement de matière. On le remet avec le temps de contrats spéciaux du jour, et on garde l'autre bloc pour y revenir. */
-  if (!P.mig.blocCs7b && P.bloc && P.bloc.day === KEY() && itemsOf('cs').length) {
+  if (!SFX && !P.mig.blocCs7b && P.bloc && P.bloc.day === KEY() && itemsOf('cs').length) {
     P.mig.blocCs7b = 1; const mp = blocMap(), m = (+P.settings.bloc || 0) * 60, done = secOn('cs');
     if (P.bloc.back) { mp[P.bloc.back.s] = { t0: P.bloc.back.t0, n: P.bloc.back.n }; delete P.bloc.back; }
     const elCs = P.bloc.s === 'cs' ? done - P.bloc.t0 : mp.cs ? done - mp.cs.t0 : 0;
@@ -231,23 +249,25 @@ function applySeeds() {
 
 /* ---------- Démarrage ---------- */
 async function loadUserData() {
-  try { USERPACKS = (await IDB.get('kv', 'userpacks')) || []; } catch (e) { try { USERPACKS = JSON.parse(getLS('rv-userpacks') || '[]'); } catch (e2) { USERPACKS = []; } }
-  try { SOURCES = (await IDB.all('sources')) || []; } catch (e) { SOURCES = []; }
+  try { USERPACKS = (await IDB.get('kv', kv('userpacks'))) || []; } catch (e) { try { USERPACKS = JSON.parse(getLS(kv('rv-userpacks')) || '[]'); } catch (e2) { USERPACKS = []; } }
+  try { SOURCES = ((await IDB.all('sources')) || []).filter(x => (x.compte || 'platini') === ACC); } catch (e) { SOURCES = []; }
 }
 async function saveUserPacks() {
-  try { await IDB.put('kv', USERPACKS, 'userpacks'); } catch (e) { if (!setLS('rv-userpacks', JSON.stringify(USERPACKS))) throw e; }
+  try { await IDB.put('kv', USERPACKS, kv('userpacks')); } catch (e) { if (!setLS(kv('rv-userpacks'), JSON.stringify(USERPACKS))) throw e; }
 }
 async function boot() {
   P = loadP();
-  try { const r = await fetch('data.enc'); if (!r.ok) throw new Error('http'); ENC = await r.json(); } catch (e) { ENC = null; }
-  let cached = null; try { cached = await IDB.get('kv', 'builtin'); } catch (e) {}
+  /* Appareil neuf : on demande d'abord qui révise. Un appareil déjà utilisé avant les comptes reste sur Platini. */
+  if (!getLS(LSA) && !getLS(LSC) && !getLS(OLD_C) && !getLS(LSP)) { let had = null; try { had = await IDB.get('kv', 'builtin'); } catch (e) {} if (!had) return comptesView(); }
+  try { const r = await fetch(ME.data); if (!r.ok) throw new Error('http'); ENC = await r.json(); } catch (e) { ENC = null; }
+  let cached = null; try { cached = await IDB.get('kv', kv('builtin')); } catch (e) {}
   if (cached && cached.data && (!ENC || cached.h === ENC.h)) BUILTIN = cached.data;
   if (!BUILTIN) {
     if (!ENC) return lockView('offline');
-    const code = getLS(LSC) || getLS(OLD_C);
+    const code = getLS(LSC) || (SFX ? null : getLS(OLD_C));
     if (code) { try { BUILTIN = await decrypt(ENC, code); setLS(LSC, code); } catch (e) { BUILTIN = null; } }
     if (!BUILTIN) return lockView();
-    try { await IDB.put('kv', { h: ENC.h, data: BUILTIN }, 'builtin'); } catch (e) {}
+    try { await IDB.put('kv', { h: ENC.h, data: BUILTIN }, kv('builtin')); } catch (e) {}
   }
   await loadUserData();
   start();
@@ -256,39 +276,47 @@ function start() {
   buildContent(); applySeeds(); syncGroupDates();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   if (P.curBlank) { const b = P.blanks.find(x => x.id === P.curBlank && !x.done); if (b && C.byId[b.item]) { BL = b; BL.paused = true; VIEW = 'blank'; render(); toast('Examen blanc en pause : reprends quand tu veux.'); return; } P.curBlank = null; }
-  VIEW = 'today'; render(); setTimeout(() => syncNow(false), 700);
+  VIEW = TAB = ME.arene ? 'arene' : 'today'; render(); setTimeout(() => syncNow(false), 700);
   if (P.mig.rl3 > 0 && !P.mig.rl3told) { P.mig.rl3told = 1; saveP(); setTimeout(() => toast(`Progression de l'ancienne appli reprise (${P.mig.rl3n || 0} notions).`, 4200), 400); }
 }
+/* « Qui révise ? » : choisir un compte. Le choix est gardé sur l'appareil ; chaque compte demande son code la première fois. */
+function comptesView() {
+  APP.innerHTML = `<div class="lock"><div><h1 style="font-size:26px;margin:0 0 6px">Qui révise ?</h1><p class="mut">Chaque compte a ses cours, son code et sa progression.</p><div class="comptes">${Object.keys(COMPTES).map(id => `<button class="compte c-${id}" data-act="compte" data-id="${id}"><span class="av" aria-hidden="true">${esc(COMPTES[id].nom[0])}</span><b>${esc(COMPTES[id].nom)}</b></button>`).join('')}</div></div></div>`;
+}
+function openCompte(id) { if (!COMPTES[id]) return; if (P && C) saveNow(); setLS(LSA, id); location.reload(); }
 function lockView(mode) {
   const off = mode === 'offline';
-  APP.innerHTML = `<div class="lock"><div><h1 style="font-size:26px;margin:0 0 6px">Révisions</h1><p class="mut">Tes cours, tes examens, ta progression. Tout reste sur cet appareil.</p>${off ? `<p class="err">Le contenu n'est pas encore sur cet appareil. Ouvre l'appli une première fois avec du réseau.</p><button class="btn wide" data-act="reload">Réessayer</button>` : `<label class="lab" for="code">Code d'accès</label><input id="code" class="field" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false"><p id="cerr" class="err" hidden></p><button class="btn wide" style="margin-top:12px" data-act="unlock">Ouvrir</button>`}</div></div>`;
+  APP.innerHTML = `<div class="lock"><div><h1 style="font-size:26px;margin:0 0 6px">Salut ${esc(ME.nom)}</h1><p class="mut">Tes cours, tes examens, ta progression. Tout reste sur cet appareil.</p>${off ? `<p class="err">Le contenu n'est pas encore sur cet appareil. Ouvre l'appli une première fois avec du réseau.</p><button class="btn wide" data-act="reload">Réessayer</button>` : `<label class="lab" for="code">Code d'accès</label><input id="code" class="field" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false"><p id="cerr" class="err" hidden></p><button class="btn wide" style="margin-top:12px" data-act="unlock">Ouvrir</button>`}<button class="btn quiet wide" style="margin-top:8px" data-act="comptes">Changer de compte</button></div></div>`;
   const inp = document.getElementById('code'); if (inp) { inp.focus(); inp.addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); }); }
 }
 async function unlock() {
   const v = (document.getElementById('code').value || '').trim(), er = document.getElementById('cerr'); if (!v) return;
-  try { BUILTIN = await decrypt(ENC, v); setLS(LSC, v); try { await IDB.put('kv', { h: ENC.h, data: BUILTIN }, 'builtin'); } catch (e) {} await loadUserData(); start(); }
+  try { BUILTIN = await decrypt(ENC, v); setLS(LSC, v); setLS(LSA, ACC); try { await IDB.put('kv', { h: ENC.h, data: BUILTIN }, kv('builtin')); } catch (e) {} await loadUserData(); start(); }
   catch (e) { er.hidden = false; er.textContent = e && e.message === 'nocrypto' ? 'Ce navigateur ne peut pas déchiffrer le contenu : ouvre l\'adresse en https.' : 'Code incorrect.'; }
 }
 
 /* ---------- Rendu général ---------- */
 const ICON = {
+  arene: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 8.6C8.2 4.6 6 3 3 4.2c2 .6 2.6 2.4 2.7 5M15.4 8.6c.4-4 2.6-5.6 5.6-4.4-2 .6-2.6 2.4-2.7 5"/><path d="M5.6 11.6C5.6 9.2 8.4 8 12 8s6.4 1.2 6.4 3.6S16 18.8 12 18.8 5.6 14 5.6 11.6z"/><path d="M9.6 12.4v.1M14.4 12.4v.1M12 18.8v2.4"/></svg>',
   today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   subjects: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M8 7h6"/></svg>',
   progress: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
 };
 function tabsHtml() {
-  const T4 = [['today', "Aujourd'hui"], ['subjects', 'Matières'], ['progress', 'Progrès'], ['settings', 'Réglages']];
+  const T4 = [...(ME.arene ? [['arene', 'Arène']] : []), ['today', "Aujourd'hui"], ['subjects', 'Matières'], ['progress', 'Progrès'], ['settings', 'Réglages']];
   return `<nav class="tabs" aria-label="Navigation"><div class="brand">Révisions</div><div class="in">${T4.map(([k, l]) => `<button data-tab="${k}" class="${TAB === k ? 'on' : ''}" ${TAB === k ? 'aria-current="page"' : ''}>${ICON[k]}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 const bar = (p, cls) => `<div class="bar ${cls || ''}" role="presentation"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
 function render() {
+  if (VIEW === 'jeu') return; /* un jeu gère lui-même son écran */
   if (VIEW === 'run') return paintRun();
   if (VIEW === 'blank') return paintBlank();
   let h = '';
   try {
     switch (VIEW) {
       case 'today': h = todayView(); break;
+      case 'arene': h = RVARENE.view(); break;
       case 'subjects': h = subjectsView(); break;
       case 'subject': h = subjectView(); break;
       case 'chapter': h = chapterView(); break;
@@ -305,6 +333,7 @@ function render() {
     }
   } catch (e) { console.error(e); h = `<p class="err">Erreur d'affichage : ${esc(e.message)}</p><button class="btn" data-tab="today">Accueil</button>`; }
   APP.innerHTML = `<div class="wrap hasnav">${h}</div>${tabsHtml()}${sheetHtml()}`;
+  if (VIEW === 'arene') RVARENE.monte();
 }
 
 /* ---------- Aujourd'hui ---------- */
@@ -328,9 +357,11 @@ function todayView() {
   const t = T(), ctx = ctxNow(), g = goal(), ds = E.dayStats(P, t), sec = todaySec(), cb = currentBloc(), na = E.nextActivity(cb ? Object.assign(ctxNow(), { only: cb.s }) : ctx, size());
   const acts = E.activeSubjects(ctx);
   let h = `<div class="top"><div><h1>${esc(name())}</h1><div class="sub">${cap(E.fmtDay(t, { weekday: 'long', month: 'long' }))}</div></div><div class="chips"><span class="chip">${pl(streak(), 'jour')} de suite</span>${winN() || (P.win && P.win.best) ? winChip(winN()) : ''}</div></div>`;
-  const ups = acts.filter(a => a.xd != null && a.xd >= t && !a.paused).sort((a, b) => a.xd - b.xd);
+  const ups = acts.filter(a => a.xd != null && a.xd >= t && !a.paused && !a.fini).sort((a, b) => a.xd - b.xd);
   if (ups.length) h += `<div class="row" style="margin-bottom:12px">${ups.map(a => `<span class="chip ${a.xd - t <= 3 ? 'ko' : a.xd - t <= 7 ? 'mid' : ''}">${esc(court(a.s))} · ${a.xd === t ? "aujourd'hui" : 'J-' + (a.xd - t)}</span>`).join('')}</div>`;
-  h += RVJUI.todayCard();
+  h += bloc60Card();
+  h += datesCard();
+  if (!ME.arene) h += RVJUI.todayCard();
   const bt = (P.sched || []).filter(x => E.dayOf(x.day) === t && C.byId[x.item] && !P.blanks.some(b => b.item === x.item && b.done && E.dayOf(b.day) === t));
   bt.forEach(x => { const it = C.byId[x.item]; h += `<div class="card"><div class="kind">Prévu aujourd'hui</div><h3>Examen blanc · ${esc(it.titre)}</h3><p class="small mut">${esc(court(it.s))} · ${fmtMin(it.duree * 60)} · sans support. Le sujet s'affiche quand le chrono démarre.</p><button class="btn wide" data-act="blankask" data-id="${esc(it.id)}">Commencer l'examen blanc</button></div>`; });
   const qDone = ds.q || 0, prodDone = k => Object.keys(ds.prod || {}).filter(x => x.endsWith(':' + k)).reduce((a, x) => a + ds.prod[x], 0), qs = qState();
@@ -349,13 +380,14 @@ function todayView() {
     ${lateTxt}<button class="btn big wide" data-act="next" id="primary">${esc(nextLabel(na.next))}</button>
     <button class="btn ghost wide" style="margin-top:8px" data-act="quick">Mode 5 minutes</button>
     <div class="row sb" style="margin-top:10px"><div class="seg" role="group" aria-label="Taille des rounds">${SIZES.map(z => `<button data-act="size" data-z="${z}" class="${z === size() ? 'on' : ''}" aria-pressed="${z === size()}">${z}</button>`).join('')}</div><span class="small mut">questions par round</span></div></div>`;
-  const rows = acts.filter(a => !a.paused && !a.past).map(a => { const st = E.subjectState(ctx, a); return { a, st }; }).filter(x => x.st.mem.length || Object.keys(x.st.prod).length);
+  const ctxJ = ctx.blocSubs ? Object.assign({}, ctx, { blocSubs: E.blocJour(ctx) }) : ctx; /* seules les matières qui ont un bloc aujourd'hui le remplissent */
+  const rows = acts.filter(a => !a.paused && !a.past).map(a => { const st = E.subjectState(ctxJ, a); return { a, st }; }).filter(x => x.st.mem.length || Object.keys(x.st.prod).length);
   if (rows.length) {
     h += `<h2>Par matière</h2><div class="list">`;
     rows.forEach(({ a, st }) => {
       const m = E.mastery(ctx, a.s, null, a.xd != null ? Math.max(t, a.xd) : t);
       const warn = paceWarn(a, st, ctx);
-      h += `<button class="item" data-act="subject" data-s="${esc(a.s)}"><div class="h"><b>${esc(subj(a.s).nom)}</b><span class="chip">${a.xd != null ? 'J-' + (a.xd - t) : ''}</span></div><span class="small mut">${a.ex && a.ex.label ? esc(a.ex.label) + ' · ' : ''}${pl(st.due.length, 'révision due', 'révisions dues')} · ${pl(st.newLeft, 'notion nouvelle', 'notions nouvelles')} aujourd'hui · ${st.unseen.length} jamais vues sur ${st.mem.length}</span>${bar(m.r * 100)}<span class="tiny soft">Maîtrise prévue le jour de l'examen : ${pct(m.r)} %</span>${warn ? `<span class="tiny" style="color:var(--mid)">${esc(warn)}</span>` : ''}</button>`;
+      h += `<button class="item" data-act="subject" data-s="${esc(a.s)}"><div class="h"><b>${esc(subj(a.s).nom)}</b><span class="chip">${a.xd != null ? 'J-' + (a.xd - t) : 'sans date'}</span></div><span class="small mut">${a.ex && a.ex.label ? esc(a.ex.label) + ' · ' : ''}${pl(st.due.length, 'révision due', 'révisions dues')} · ${pl(st.newLeft, 'notion nouvelle', 'notions nouvelles')} aujourd'hui · ${st.unseen.length} jamais vues sur ${st.mem.length}</span>${bar(m.r * 100)}<span class="tiny soft">Maîtrise prévue le jour de l'examen : ${pct(m.r)} %</span>${warn ? `<span class="tiny" style="color:var(--mid)">${esc(warn)}</span>` : ''}</button>`;
     });
     h += `</div>`;
   }
@@ -364,11 +396,11 @@ function todayView() {
   const wk = E.weakest(ctx);
   { const st0 = E.stepStats(P), arr = Object.keys(st0).filter(k => st0[k].n >= 3).map(k => ({ k, m: st0[k].sum / st0[k].n })).sort((a, b) => a.m - b.m); if (arr.length) h += `<p class="small" style="margin:14px 0 0">Étape de méthode la plus fragile : <b>${esc(FIELDN[arr[0].k] || arr[0].k)}</b> (${pct(arr[0].m)} % de réussite). Détail dans Progrès.</p>`; }
   h += `<h2>Autres séances</h2><div class="grid2">
-    ${Object.keys(C.seed.tensions || {}).filter(x => C.subjects[x] && !isArch(x)).map(x => `<button class="item" data-act="tensions" data-s="${esc(x)}"><b>Tensions · ${esc(court(x))}</b><span class="small mut">${x === 'cs' ? 'Pôles, sujets, ce que pense la prof.' : 'Les sept tensions et leurs règles.'}</span></button>`).join('')}
+    ${Object.keys(C.seed.tensions || {}).filter(x => C.subjects[x] && !isArch(x) && !isFini(x)).map(x => `<button class="item" data-act="tensions" data-s="${esc(x)}"><b>Tensions · ${esc(court(x))}</b><span class="small mut">${x === 'cs' ? 'Pôles, sujets, ce que pense la prof.' : 'Les sept tensions et leurs règles.'}</span></button>`).join('')}
     ${(() => { const ds0 = E.activeSubjects(ctx).filter(a => !a.paused && !a.past && a.ex && a.ex.format === 'dissertation').map(a => a.s)[0]; if (!ds0) return ''; const A = P.atelier && P.atelier.s === ds0 ? P.atelier : null; return `<button class="item" data-act="atelier" data-s="${esc(ds0)}"><b>Atelier dissertation</b><span class="small mut">${A && A.stage === 'write' ? 'Copie en cours : « ' + esc(A.suj) + ' »' : A && A.stage === 'sent' ? 'Correction de Claude à coller' : 'Sujet tiré, chrono, correction par Claude.'}</span></button>`; })()}
     ${E.activeSubjects(ctx).filter(a => !a.paused && !a.past && qcmOnly(a.s) && qcmPool(a.s).length >= 10).map(a => { const lq = lastQcmb(a.s); return `<button class="item" data-act="qcmbask" data-s="${esc(a.s)}"><b>QCM blanc · ${esc(court(a.s))}</b><span class="small mut">${lq ? 'Dernier : ' + fr(lq.note) + '/20 · ' : ''}Chronométré, corrigé à la fin, comme le jour J.</span></button>`; }).join('')}
-    <a class="item" href="${ATELIER_URL}" target="_blank" rel="noopener"><b>Atelier dans Claude</b><span class="small mut">Claude corrige ta copie dans la page, la note s'enregistre.</span></a>
-    <button class="item" data-act="corrpaste"><b>Coller une correction de Claude</b><span class="small mut">Ou les notes copiées depuis l'atelier : elles comptent dans ton estimation.</span></button>
+    ${ME.atelier ? `<a class="item" href="${ATELIER_URL}" target="_blank" rel="noopener"><b>Atelier dans Claude</b><span class="small mut">Claude corrige ta copie dans la page, la note s'enregistre.</span></a>` : ''}
+    ${ME.atelier ? `<button class="item" data-act="corrpaste"><b>Coller une correction de Claude</b><span class="small mut">Ou les notes copiées depuis l'atelier : elles comptent dans ton estimation.</span></button>` : ''}
     <button class="item" data-act="weak"><b>Round point faible</b><span class="small mut">${wk ? esc(court(wk.s) + ' · ' + chLabel(wk.s, wk.ch)) : 'Tes notions les moins sûres.'}</span></button>
     ${(() => { const gs = errorsBySubject(); return gs.length ? gs.map(g => `<button class="item" data-act="errors" data-s="${esc(g.s)}"><b>Mes erreurs · ${esc(court(g.s))}</b><span class="small mut">${pl(g.its.length, 'notion ratée', 'notions ratées')} à leur dernière question.</span></button>`).join('') : `<button class="item" data-act="errors"><b>Mes erreurs récentes</b><span class="small mut">Aucune pour le moment : ce bouton lance tes notions les moins sûres.</span></button>`; })()}</div>`;
   h += estCard();
@@ -392,7 +424,7 @@ function subjectsView() {
   act.forEach(sj => {
     const ex = P.exams[sj.id], xd = E.examDay(ex), m = E.mastery(ctx, sj.id, null, xd != null ? Math.max(t, xd) : t);
     const nP = itemsOf(sj.id, i => E.PROD[i.type]).length, nB = itemsOf(sj.id, i => i.type === 'examen').length;
-    h += `<button class="item" data-act="subject" data-s="${esc(sj.id)}"><div class="h"><b>${esc(sj.nom)}</b><span class="small mut">${xd != null ? (xd >= t ? 'J-' + (xd - t) : 'passé') : 'sans examen'}</span></div><span class="small mut">${ex && ex.label ? esc(ex.label) + ' · ' : ''}${m.seen}/${m.tot} notions vues${nP ? ' · ' + pl(nP, 'exercice') + ' de production' : ''}${nB ? ' · ' + pl(nB, 'examen blanc', 'examens blancs') : ''}</span>${bar(m.r * 100)}</button>`;
+    h += `<button class="item" data-act="subject" data-s="${esc(sj.id)}"><div class="h"><b>${esc(sj.nom)}</b><span class="small mut">${isFini(sj.id) ? 'finie' : xd != null ? (xd >= t ? 'J-' + (xd - t) : 'passé') : 'sans date'}</span></div><span class="small mut">${ex && ex.label ? esc(ex.label) + ' · ' : ''}${m.seen}/${m.tot} notions vues${nP ? ' · ' + pl(nP, 'exercice') + ' de production' : ''}${nB ? ' · ' + pl(nB, 'examen blanc', 'examens blancs') : ''}</span>${bar(m.r * 100)}</button>`;
   });
   h += `</div>`;
   h += estCard();
@@ -566,7 +598,7 @@ function atelierView() {
     h += `<h2>Tes corrections</h2><div class="card">${ns.slice(0, 8).map(n => `<div class="row sb small" style="padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap;align-items:flex-start;gap:10px"><span>${esc(n.day ? n.day.slice(8, 10) + '/' + n.day.slice(5, 7) : '')} · ${esc(CFMTL[n.fmt] || '')}${n.suj ? ' · « ' + esc(n.suj) + ' »' : ''}${(n.prio || []).length ? `<br><span class="tiny soft">${n.prio.map(k => esc(PRIO[k])).join(' · ')}</span>` : ''}</span><b>${fr(n.note)}/20</b></div>`).join('')}
       ${tk.length ? `<p class="small" style="margin:10px 0 0">Ce que je relève le plus : ${tk.slice(0, 3).map(k => `<b>${esc(PRIO[k])}</b> (${tally[k]})`).join(', ')}.</p>` : ''}</div>`;
   }
-  h += `<button class="btn quiet" data-act="corrpaste">Coller une correction faite ailleurs</button><p class="small" style="margin-top:10px">Pour une correction sans copier-coller : <a href="${ATELIER_URL}" target="_blank" rel="noopener">l'atelier dans Claude</a> corrige ta copie dans la page et garde tes notes.</p>`;
+  h += `<button class="btn quiet" data-act="corrpaste">Coller une correction faite ailleurs</button>${ME.atelier ? `<p class="small" style="margin-top:10px">Pour une correction sans copier-coller : <a href="${ATELIER_URL}" target="_blank" rel="noopener">l'atelier dans Claude</a> corrige ta copie dans la page et garde tes notes.</p>` : ''}`;
   return h;
 }
 function subjectView() {
@@ -603,7 +635,7 @@ function subjectView() {
   const srcs = SOURCES.filter(x => x.s === s);
   h += `<h2>Sources du cours</h2>${srcs.length ? `<div class="list">${srcs.map(x => `<div class="item" style="cursor:default"><div class="h"><b>${esc(x.name)}</b><span class="small mut">${x.size ? Math.max(1, Math.round(x.size / 1024)) + ' Ko' : ''}</span></div><div class="row"><button class="btn ghost" data-act="srcopen" data-id="${esc(x.id)}">Ouvrir</button><button class="btn quiet" data-act="srcdel" data-id="${esc(x.id)}">Retirer</button></div></div>`).join('')}</div>` : '<p class="small mut">Aucune source : ajoute tes PDF, Word, photos ou notes depuis « Ajouter un cours ».</p>'}`;
   const pk = C.packs[sj.pack];
-  h += `<h2>Gestion</h2><div class="card flat"><p class="small mut">${pk ? `Contenu : ${esc(pk.titre)} (${pk.source === 'builtin' ? 'intégré' : 'importé'})` : ''} · ${pl(itemsOf(s).length, 'élément')}</p><div class="row"><button class="btn ghost" data-act="export-subj">Exporter en pack</button><button class="btn ghost" data-act="claudepack">Préparer un pack avec Claude</button><button class="btn quiet" data-act="archive">Archiver la matière</button></div></div>`;
+  h += `<h2>Gestion</h2><div class="card flat"><p class="small mut">${pk ? `Contenu : ${esc(pk.titre)} (${pk.source === 'builtin' ? 'intégré' : 'importé'})` : ''} · ${pl(itemsOf(s).length, 'élément')}</p><div class="row"><button class="btn ghost" data-act="export-subj">Exporter en pack</button><button class="btn ghost" data-act="claudepack">Préparer un pack avec Claude</button>${isFini(s) ? `<button class="btn" data-act="pasfini">Remettre au programme</button>` : `<button class="btn ghost" data-act="fini">Matière finie : l'alléger</button>`}<button class="btn quiet" data-act="archive">Archiver la matière</button></div><p class="tiny soft" style="margin:8px 0 0">${isFini(s) ? 'Matière finie : plus de bloc, d\'objectif ni de notion nouvelle. Tu peux toujours lancer un round ici.' : 'Matière finie : elle sort des blocs, de l\'objectif du jour et des notions nouvelles, mais reste ouverte ici.'}</p></div>`;
   return h;
 }
 function chapterView() {
@@ -745,6 +777,7 @@ function estAdvice(ues, lo, hi) {
   return out;
 }
 function estCard() {
+  if (!ME.semestre) return '';
   const ues = estUEs(), lo = R1(ues.reduce((a, u) => a + u.lo, 0) / ues.length), hi = R1(ues.reduce((a, u) => a + u.hi, 0) / ues.length), adv = estAdvice(ues, lo, hi);
   const fld = (attr, v, ph) => `<input class="field" style="width:84px;text-align:center;flex:none" inputmode="decimal" ${attr} value="${v != null ? esc(String(v).replace('.', ',')) : ''}" placeholder="${esc(ph)}" aria-label="Ta note sur 20">`;
   let h = `<h2>Estimateur du semestre 5</h2><div class="card"><p class="small mut" style="margin:0 0 6px">L3 droit privé : 5 UE de même poids. Saisis ta note ou ton objectif matière par matière : elle remplace l'estimation de l'appli. Vide le champ pour revenir à l'appli.</p><div class="est" id="estsem">${fr(lo)} à ${fr(hi)}</div><p class="small" style="margin:2px 0 8px">${hi < 10 ? 'Sous 10 dans tes deux bornes.' : lo >= 10 ? 'Au-dessus de 10 dans tes deux bornes.' : 'Le 10 se joue dans la fourchette.'}</p>`;
@@ -800,16 +833,17 @@ function progressView() {
 /* ---------- Réglages ---------- */
 function settingsView() {
   let h = `<div class="top"><h1>Réglages</h1></div>`;
+  h += `<div class="card"><div class="row sb"><div><h3 style="margin:0">Compte ${esc(ME.nom)}</h3><span class="small mut">Ses cours, sa progression et sa synchro sont séparés des autres comptes.</span></div><button class="btn ghost" data-act="comptes">Changer de compte</button></div></div>`;
   h += `<div class="card"><label class="lab" for="sname">Ton nom</label><input id="sname" class="field" value="${esc(name())}" data-set="name">
     <label class="lab" for="sbud">Temps visé par jour dans l'appli <span class="soft">(minutes, facultatif)</span></label><input id="sbud" class="field" inputmode="numeric" value="${esc(P.settings.budget || '')}" placeholder="Ex. : 120" data-set="budget">
     <p class="tiny soft" style="margin-top:6px">Sert à te prévenir quand l'objectif du jour le dépasse.</p>
     <label class="lab" for="sqg">Objectif de questions par jour <span class="soft">(facultatif)</span></label><input id="sqg" class="field" inputmode="numeric" value="${esc(P.settings.qgoal || '')}" placeholder="Vide : le programme du jour décide" data-set="qgoal">
     <p class="tiny soft" style="margin-top:6px">Avec les exercices de méthode du jour, il valide la journée (un examen blanc suffit à lui seul). Il ne limite rien : au-delà, tu continues autant que tu veux.</p>
     <label class="lab" for="sone">Mode une main (iPhone)</label><select id="sone" class="field" data-set="onehand"><option value="">Non</option><option value="1" ${P.settings.onehand ? 'selected' : ''}>Oui : la question se place en bas, près du pouce</option></select>
-    <label class="lab" for="sbloc">Blocs par matière (majeures)</label><select id="sbloc" class="field" data-set="bloc">${[['90', '1 h 30 par matière, puis l\'autre'], ['120', '2 h par matière, puis l\'autre (conseillé)'], ['150', '2 h 30 par matière, puis l\'autre'], ['0', 'Désactivés : l\'appli alterne round par round']].map(([v, l]) => `<option value="${v}" ${String(+P.settings.bloc || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <p class="tiny soft" style="margin:4px 0 0">Pendant un bloc, « Continuer » ne propose que la matière du bloc ; si tu lances toi-même un round d'une autre matière, le bloc la suit. Le temps compté est le temps travaillé sur la matière du bloc.</p></div>`;
+    <label class="lab" for="sbloc">Blocs par matière</label><select id="sbloc" class="field" data-set="bloc">${[['60', '1 h par matière (conseillé si les examens sont rapprochés)'], ['90', '1 h 30 par matière'], ['120', '2 h par matière'], ['150', '2 h 30 par matière'], ['0', 'Désactivés : l\'appli alterne round par round']].map(([v, l]) => `<option value="${v}" ${String(+P.settings.bloc || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <p class="tiny soft" style="margin:4px 0 0">L'ordre des matières tient compte de leur poids dans la moyenne, de ce que tu ne sais pas encore, des jours restants et du temps déjà donné : toutes passent. Pendant un bloc, « Continuer » ne propose que la matière du bloc ; si tu lances toi-même un round d'une autre matière, le bloc la suit.</p></div>`;
   h += `<div class="card"><h3 style="margin-top:0">Approche des examens</h3><p class="small mut" style="margin:0 0 10px">${P.settings.adapt === false ? 'Désactivée : le programme du jour reste le même jusqu’à la veille.' : 'Activée : à J-3 et J-2, peu de cours nouveau et plus de méthode ; à J-1 et le jour même, plus de cours ni de rappels, seulement la forme de l’épreuve. Ce que tu as appris n’est jamais effacé.'}</p><button class="btn ghost" data-act="jr-adapt">${P.settings.adapt === false ? 'Activer l’adaptation' : 'Désactiver l’adaptation'}</button></div>`;
-  h += `<div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression à l'atelier.</p><div class="grid2"><button class="btn" data-act="atsync">Ouvrir l'atelier avec ma progression</button><button class="btn ghost" data-act="atpull">Récupérer les notes de l'atelier</button></div><p class="small mut" style="margin:8px 0 0">Un geste dans chaque sens : le premier bouton copie ta progression et ouvre l'atelier (colle-la dans le champ de la vue Progrès de l'atelier, elle s'importe seule). Après une correction, copie les notes dans l'atelier, puis appuie sur le second bouton ici.</p><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller des notes à la main</button></div>`;
+  if (ME.atelier) h += `<div class="card"><h3 style="margin-top:0">Atelier dans Claude</h3><p class="small mut" style="margin:0 0 10px">Copies corrigées directement par Claude, note et progression au même endroit. Pour y voir aussi ta mémoire du cours, envoie ta progression à l'atelier.</p><div class="grid2"><button class="btn" data-act="atsync">Ouvrir l'atelier avec ma progression</button><button class="btn ghost" data-act="atpull">Récupérer les notes de l'atelier</button></div><p class="small mut" style="margin:8px 0 0">Un geste dans chaque sens : le premier bouton copie ta progression et ouvre l'atelier (colle-la dans le champ de la vue Progrès de l'atelier, elle s'importe seule). Après une correction, copie les notes dans l'atelier, puis appuie sur le second bouton ici.</p><button class="btn quiet" style="margin-top:6px" data-act="corrpaste">Coller des notes à la main</button></div>`;
   h += `<div class="card"><h3>Synchroniser l'iPhone et le PC</h3>${GH() ? `<p class="small">Synchro active sur cet appareil${lastSyncTxt() ? ' · dernière : ' + esc(lastSyncTxt()) : ''}.</p>${syncMsg ? `<p class="err">${esc(syncMsg)}</p>` : ''}<div class="row"><button class="btn ghost" data-act="syncnow">Synchroniser maintenant</button><button class="btn quiet" data-act="syncoff">Désactiver sur cet appareil</button></div>` : `<p class="small mut">Ta progression passe par un fichier secret de ton compte GitHub (un « gist ») qui ne contient que tes chiffres de révision et tes cours importés, chiffrés avec ton code d'accès. Elle se met à jour seule à l'ouverture, à la fin de chaque séance et au retour du réseau ; sans réseau, l'appli marche et rattrape plus tard. À faire une fois sur chaque appareil : crée un jeton limité aux gists (choisis une durée longue, par exemple 90 jours), puis colle-le ici.</p><a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Revisions" target="_blank" rel="noopener">1. Créer le jeton sur GitHub</a><input id="tok" class="field" style="margin-top:8px" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2. Colle le jeton ici (ghp_…)"><button class="btn" style="margin-top:8px" data-act="syncon">3. Activer la synchro</button>`}</div>`;
   h += `<div class="card"><h3>Sauvegardes de l'appareil</h3><p class="small mut">Une copie par jour, gardée 7 jours sur cet appareil. « Récupérer » fusionne la copie avec ta progression : elle rajoute ce qui manque, elle n'efface rien. Si tu supprimes l'appli de l'iPhone, ces copies partent avec elle : la synchro et l'export restent les vraies protections.</p><button class="btn ghost" data-act="bklist">Voir les sauvegardes</button><div id="bklist" style="margin-top:8px"></div></div><div class="card"><h3>Sauvegarder et passer d'un appareil à l'autre</h3><p class="small mut">Sauvegarde manuelle, et solution de secours si la synchro n'est pas activée : exporte ici, importe sur l'autre appareil. Les deux progressions sont fusionnées : rien ne se perd.</p>
     <div class="row"><button class="btn ghost" data-act="pexport">Exporter (fichier)</button><button class="btn ghost" data-act="pcopy">Copier le code</button></div>
@@ -870,6 +904,8 @@ function sheetHtml() {
     const it = C.byId[SHEET.id]; b = `<h3>Corrigé · ${esc(it.titre)}</h3><div class="core">${clean(it.corrige)}</div><button class="btn" style="margin-top:12px" data-act="closesheet">Fermer</button>`;
   } else if (SHEET.k === 'src') {
     b = `<h3>${esc(SHEET.name)}</h3>${SHEET.html}<div class="row" style="margin-top:12px"><a class="btn ghost" href="${esc(SHEET.url)}" download="${esc(SHEET.name)}" target="_blank" rel="noopener">Ouvrir à part</a><button class="btn" data-act="closesheet">Fermer</button></div>`;
+  } else if (SHEET.k === 'dates') {
+    b = `<h3>Dates des partiels</h3><p class="small mut">Laisse vide si tu ne sais pas encore : tu pourras y revenir.</p>${subjectsSorted().filter(s => !isArch(s.id) && !isFini(s.id)).map(s => `<label class="lab" for="d-${esc(s.id)}">${esc(s.nom)}</label><input id="d-${esc(s.id)}" class="field" type="date" data-date="${esc(s.id)}" value="${esc((P.exams[s.id] || {}).date || '')}">`).join('')}<div class="row" style="margin-top:14px"><button class="btn" data-act="datesok">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'archive') {
     b = `<h3>Archiver « ${esc(subj(SUBJ).nom)} » ?</h3><p class="small mut">La matière disparaît du programme du jour. Ta progression et ton historique sont gardés ; tu peux la restaurer à tout moment depuis Matières.</p><div class="row"><button class="btn" data-act="archiveok">Archiver</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   }
@@ -961,7 +997,7 @@ let RECENT = [], LASTPRAC = null, ATL = new Set(); const BONUSW = new Set();
    Sinon, c'est toi qui l'as choisie : le bloc la suit et le bouton de fin de round la continue. */
 let AUTO = false;
 const byApp = fn => { AUTO = true; try { return fn(); } finally { AUTO = false; } };
-/* ---------- Blocs : une seule majeure pendant 1 h 30 ou 2 h, puis l'autre ---------- */
+/* ---------- Blocs : une seule matière pendant la durée choisie, puis la suivante ---------- */
 const blocMin = () => +P.settings.bloc || 0;
 const secOn = s => ((E.dayStats(P, T()).s || {})[s] || {}).sec || 0;
 function blocSubjects() {
@@ -974,27 +1010,28 @@ function openBloc(s, prevS, n, m, own) {
   const r = blocMap()[s];
   return r && secOn(s) - r.t0 < m * 60 ? { day: KEY(), s, t0: r.t0, n: own ? r.n : n, prev: prevS } : { day: KEY(), s, t0: secOn(s), n, prev: prevS };
 }
-function currentBloc(peek) {
+/* La matière qui suit « s » : la mieux placée (E.blocRank) parmi celles pas encore commencées aujourd'hui,
+   sinon celle quittée depuis le plus longtemps. « Changer de matière » fait ainsi le tour de toutes les matières. */
+function blocAfter(s, subs) {
+  const mp = P.blocMap && P.blocMap.day === KEY() ? P.blocMap.m : {};
+  const rank = E.blocRank(baseCtx(), subs).filter(x => x !== s);
+  return rank.find(x => !mp[x]) || rank.sort((a, b) => (mp[a].o || 0) - (mp[b].o || 0))[0];
+}
+function currentBloc() {
   const m = blocMin(); if (!m) return null;
   const subs = blocSubjects(); if (subs.length < 2) return null;
   const k = KEY();
   let b = P.bloc && P.bloc.day === k && subs.includes(P.bloc.s) ? P.bloc : null;
-  if (!b) {
-    const prevFirst = P.blocFirst && P.blocFirst.day !== k ? P.blocFirst.s : null;
-    const s0 = subs.find(x => x !== prevFirst) || subs[0];
-    b = { day: k, s: s0, t0: secOn(s0), n: 1 };
-    if (peek) return { s: b.s, el: 0, m, n: 1, back: null, next: subs[(subs.indexOf(s0) + 1) % subs.length] };
-    P.bloc = b; if (!P.blocFirst || P.blocFirst.day !== k) P.blocFirst = { day: k, s: s0 }; saveP();
-  }
-  if (secOn(b.s) - b.t0 >= m * 60 && !peek) {
-    const s1 = subs[(subs.indexOf(b.s) + 1) % subs.length];
+  if (!b) { const s0 = E.blocRank(baseCtx(), subs)[0]; b = P.bloc = { day: k, s: s0, t0: secOn(s0), n: 1 }; saveP(); }
+  if (secOn(b.s) - b.t0 >= m * 60) {
+    const s1 = blocAfter(b.s, subs);
     delete blocMap()[b.s];
     b = P.bloc = openBloc(s1, b.s, b.n + 1, m); saveP();
   }
   const mp = P.blocMap && P.blocMap.day === k ? P.blocMap.m : {};
   let back = null;
   subs.forEach(x => { if (x === b.s || !mp[x]) return; const el = secOn(x) - mp[x].t0; if (el >= 300 && el < m * 60 && (!back || el > back.el)) back = { s: x, el, n: mp[x].n }; });
-  return { s: b.s, el: Math.max(0, secOn(b.s) - b.t0), m, n: b.n, prev: b.prev || null, back, next: subs[(subs.indexOf(b.s) + 1) % subs.length] };
+  return { s: b.s, el: Math.max(0, secOn(b.s) - b.t0), m, n: b.n, prev: b.prev || null, back, next: blocAfter(b.s, subs) };
 }
 /* Lancer toi-même un round sur une autre matière y déplace le bloc ; le bloc laissé garde son temps (« Revenir » le reprend).
    Le QCM blanc est une épreuve, pas une séance : il ne déplace rien. */
@@ -1002,11 +1039,11 @@ function blocFollow(s, kind) {
   if (!blocMin() || !s || kind === 'qcmb') return;
   const subs = blocSubjects(); if (subs.length < 2 || !subs.includes(s)) return;
   const k = KEY();
-  if (!P.bloc || P.bloc.day !== k || !subs.includes(P.bloc.s)) { P.bloc = { day: k, s, t0: secOn(s), n: 1 }; if (!P.blocFirst || P.blocFirst.day !== k) P.blocFirst = { day: k, s }; saveP(); return; }
+  if (!P.bloc || P.bloc.day !== k || !subs.includes(P.bloc.s)) { P.bloc = { day: k, s, t0: secOn(s), n: 1 }; saveP(); return; }
   const cb = currentBloc(); if (cb && cb.s !== s) blocTo(s, cb);
 }
 function blocTo(s, cb) {
-  const mp = blocMap(); mp[cb.s] = { t0: P.bloc.t0, n: P.bloc.n };
+  const mp = blocMap(); mp[cb.s] = { t0: P.bloc.t0, n: P.bloc.n, o: (P.blocMap.seq = (P.blocMap.seq || 0) + 1) };
   const b = openBloc(s, cb.s, cb.el < 300 ? cb.n : cb.n + 1, cb.m, true);
   if (!(mp[s] && b.t0 === mp[s].t0) && cb.el < 300) b.prev = cb.prev;
   P.bloc = b; saveP();
@@ -1023,6 +1060,24 @@ function blocBack() {
   toast('Retour au bloc : ' + court(cb.back.s) + '.');
 }
 const ctxBloc = () => { const cb = currentBloc(); return cb ? Object.assign(ctxNow(), { only: cb.s }) : ctxNow(); };
+/* Matière proposée par défaut (journée type) : celle du bloc, sinon la mieux placée dans la répartition */
+function nextSubject() {
+  const cb = currentBloc(); if (cb) return cb.s;
+  const t = T(), ids = E.activeSubjects(baseCtx()).filter(a => !a.paused && !a.past && a.xd != null && a.xd >= t && itemsOf(a.s).length).map(a => a.s);
+  return ids.length ? E.blocRank(baseCtx(), ids)[0] : Object.keys(C.subjects)[0];
+}
+/* Sans date d'examen, impossible de répartir le temps ni de prévoir ce qui restera le jour J : on la demande */
+function datesCard() {
+  const l = E.activeSubjects(baseCtx()).filter(a => !a.fini && a.xd == null && itemsOf(a.s).length); if (!l.length) return '';
+  return `<div class="card"><b>Quand sont tes partiels ?</b><p class="small mut" style="margin:4px 0 10px">Sans date pour ${l.length > 1 ? `${l.length} matières` : court(l[0].s)}, l'appli ne peut pas répartir ton temps ni prévoir ce qui te restera le jour J.</p><button class="btn" data-act="dates">Mettre mes dates</button></div>`;
+}
+/* Blocs longs et plusieurs matières à voir avant des examens proches : on propose (sans l'imposer) des blocs d'1 h */
+function bloc60Card() {
+  if (blocMin() <= 60 || P.settings.bloc60no) return '';
+  const t = T(), subs = blocSubjects(), first = Math.min(...subs.map(s => E.examDay(P.exams[s])).filter(d => d != null && d >= t), Infinity);
+  if (subs.length < 3 || !(first - t <= 45)) return '';
+  return `<div class="card bloc60"><p class="small" style="margin:0 0 8px"><b>${subs.length} matières à voir avant tes examens.</b> Avec des blocs d'1 h au lieu de ${fmtMin(blocMin() * 60)}, tu en travailles deux fois plus par jour.</p><div class="row"><button class="btn" data-act="bloc60">Passer à des blocs d'1 h</button><button class="btn quiet" data-act="bloc60no">Garder mes blocs</button></div></div>`;
+}
 function practicePick(s, ch, n, excl, filt) {
   const t = T(), d = E.examDay(P.exams[s]), xd = d != null && d >= t ? d : t + 7;
   const its = itemsOf(s, i => E.MEMORY[i.type] && (!ch || i.ch === ch) && !(excl && excl.has(i.id)) && (!filt || filt(i)));
@@ -1085,7 +1140,7 @@ function startQcmBlanc(s, n, min, ch) {
 function startClasse(s, set) { const its = shuffle(itemsOf(s, i => i.type === 'classement' && i.set === set)).slice(0, 10); newRun({ kind: 'classe', s, label: set, q: its.map(it => entry(it)) }); go(); }
 /* Erreurs à reprendre, rangées par matière (examen le plus proche d'abord) */
 function errorsBySubject() {
-  const t = T(), acts = E.activeSubjects(ctxNow()).filter(a => !a.paused), act = new Set(acts.map(a => a.s)), by = {};
+  const t = T(), acts = E.activeSubjects(ctxNow()).filter(a => !a.paused && !a.fini), act = new Set(acts.map(a => a.s)), by = {};
   C.items.filter(i => E.MEMORY[i.type] && act.has(i.s) && P.cards[i.id] && P.cards[i.id].g === 1 && P.cards[i.id].last < t).forEach(i => { (by[i.s] = by[i.s] || []).push(i); });
   const xd = s => { const a = acts.find(x => x.s === s); return a && a.xd != null && a.xd >= t ? a.xd : 1e9; };
   return Object.keys(by).sort((a, b) => xd(a) - xd(b) || by[b].length - by[a].length).map(s => ({ s, its: by[s] }));
@@ -1454,12 +1509,13 @@ function onTick() {
   else if (VIEW === 'blank' && BL && !BL.paused && !BL.stage) { on = true; s = BL.s; }
   else if (VIEW === 'atelier' && P.atelier && P.atelier.stage === 'write' && P.atelier.run && !SHEET) { on = true; s = P.atelier.s; }
   else if (VIEW === 'jex' && RVJUI.tickSubject()) { on = Date.now() - lastAct < 180000; s = RVJUI.tickSubject(); }
+  else if (VIEW === 'jeu') { on = RVJEUX.actif() && Date.now() - lastAct < 90000; s = RVJEUX.matiere(); }
   else if (VIEW !== 'run' && VIEW !== 'blank' && VIEW !== 'atelier' && VIEW !== 'jex') return stopTick();
   if (on) {
     addSec(1, s);
     if (VIEW === 'run') { R.sec++; if (R.limit && !R.wall && R.sec >= R.limit) return endRun(false, true); }
     else if (VIEW === 'atelier') { P.atelier.tick = (P.atelier.tick || 0) + 1; }
-    else if (VIEW === 'jex') { /* temps compté par addSec */ }
+    else if (VIEW === 'jex' || VIEW === 'jeu') { /* temps compté par addSec */ }
     else { const now = Date.now(), d = BL.lt ? Math.max(1, Math.min(6 * 3600, Math.round((now - BL.lt) / 1000))) : 1; BL.lt = now; BL.sec += d; if (d > 1) addSec(d - 1, s); BL.u = now; const it = C.byId[BL.item]; if (it && BL.sec >= it.duree * 60 + 1800) { BL.paused = true; toast('Temps largement dépassé : chrono en pause.'); paintBlank(); } }
     if (BL && VIEW === 'blank' && Math.floor(BL.sec / 60) !== BLPM) { BLPM = Math.floor(BL.sec / 60); paintBlank(); }
     if (Date.now() - P.upd > 15000) saveP();
@@ -1474,8 +1530,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && P) 
 window.addEventListener('pagehide', () => { if (P) saveNow(); });
 
 /* ---------- Synchronisation iPhone et PC par un gist secret GitHub (même jeton que l'ancienne appli) ---------- */
-const API = getLS('rl3-api') || 'https://api.github.com', GFILE = 'revisions-progression-v2.json', GFILE1 = 'revisions-l3-progression.json', GPACKS = 'revisions-cours-importes.json';
-const GH = () => getLS('rl3-gh');
+/* Chaque compte a son jeton et ses fichiers : deux comptes sur le même GitHub ne se mélangent pas. */
+const LSG = 'rl3-gh' + SFX, LSGI = 'rl3-gist' + SFX, LSGA = 'rl3-sync-at' + SFX;
+const API = getLS('rl3-api') || 'https://api.github.com', GFILE = SFX ? `revisions-progression-${ACC}.json` : 'revisions-progression-v2.json', GFILE1 = SFX ? '' : 'revisions-l3-progression.json', GPACKS = SFX ? `revisions-cours-importes-${ACC}.json` : 'revisions-cours-importes.json';
+const GH = () => getLS(LSG);
 let syncing = false, syncAgain = false, syncMsg = '', syncTimer = 0;
 async function gh(path, opt) {
   opt = opt || {};
@@ -1486,11 +1544,11 @@ async function gh(path, opt) {
   return r.json();
 }
 async function findGist(fresh) {
-  const id = !fresh && getLS('rl3-gist'); if (id) return id;
+  const id = !fresh && getLS(LSGI); if (id) return id;
   for (let page = 1; page <= 3; page++) {
     const list = await gh(`/gists?per_page=100&page=${page}`);
-    const g = list.find(x => x.files && x.files[GFILE]) || list.find(x => x.files && x.files[GFILE1]);
-    if (g) { setLS('rl3-gist', g.id); return g.id; }
+    const g = list.find(x => x.files && x.files[GFILE]) || (GFILE1 && list.find(x => x.files && x.files[GFILE1]));
+    if (g) { setLS(LSGI, g.id); return g.id; }
     if (list.length < 100) break;
   }
   return null;
@@ -1508,7 +1566,7 @@ const PENC_IT = 250000; let PKEY = null;
 const b64e = u => { let x = ''; for (let i = 0; i < u.length; i += 0x8000) x += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(x); };
 const b64d = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 async function packKey(salt) {
-  const code = getLS(LSC) || getLS(OLD_C); if (!code || !window.crypto || !crypto.subtle) return null;
+  const code = getLS(LSC) || (SFX ? null : getLS(OLD_C)); if (!code || !window.crypto || !crypto.subtle) return null;
   const sk = b64e(salt); if (PKEY && PKEY.sk === sk && PKEY.code === code) return PKEY.key;
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: PENC_IT, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -1530,10 +1588,10 @@ async function packsDec(txt) {
 }
 /* Résumé écrit dans la synchro pour le widget de l'iPhone et le cockpit (E.summary). S'il échoue, la synchro part sans lui. */
 function syncView() {
-  try { return E.summary(ctxNow(), { qgoal: qgoal(), goal: P.goal && P.goal.v === 5 ? P.goal : null, ser: streak() }); }
+  try { return E.summary(ctxNow(), { qgoal: qgoal(), goal: P.goal && P.goal.v === 6 ? P.goal : null, ser: streak() }); }
   catch (e) { return undefined; }
 }
-const busy = () => VIEW === 'run' || VIEW === 'blank' || (VIEW === 'jex' && !!RVJUI.tickSubject());
+const busy = () => VIEW === 'run' || VIEW === 'blank' || VIEW === 'jeu' || (VIEW === 'jex' && !!RVJUI.tickSubject());
 async function syncNow(manual) {
   if (!GH() || !P || !C) return;
   if (syncing || busy()) { syncAgain = true; return; }
@@ -1541,13 +1599,13 @@ async function syncNow(manual) {
   syncing = true; let pulled = false;
   try {
     let id = await findGist(), g = null;
-    if (id) { try { g = await gh('/gists/' + id); } catch (e) { if (e.status === 404) { delLS('rl3-gist'); id = await findGist(true); if (id) g = await gh('/gists/' + id); } else throw e; } }
+    if (id) { try { g = await gh('/gists/' + id); } catch (e) { if (e.status === 404) { delLS(LSGI); id = await findGist(true); if (id) g = await gh('/gists/' + id); } else throw e; } }
     const read = async f => (!f ? null : f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content);
     let remote = null, old = null, rpTxt = null;
     if (g) {
       try { remote = JSON.parse((await read(g.files[GFILE])) || 'null'); } catch (e) { remote = null; }
       try { rpTxt = await read(g.files[GPACKS]); } catch (e) { rpTxt = null; }
-      if (!P.mig.gist1 && g.files[GFILE1]) { try { old = JSON.parse((await read(g.files[GFILE1])) || 'null'); } catch (e) { old = null; } }
+      if (GFILE1 && !P.mig.gist1 && g.files[GFILE1]) { try { old = JSON.parse((await read(g.files[GFILE1])) || 'null'); } catch (e) { old = null; } }
     }
     if (busy()) { syncAgain = true; return; }
     if (old && old.v === 1 && old.cards) { P = E.merge(P, fromV1(old)); pulled = true; }
@@ -1566,28 +1624,28 @@ async function syncNow(manual) {
     const body = JSON.stringify(out);
     const files = { [GFILE]: { content: body } };
     if (!packsLocked && (mergedPacks.length || rpTxt) && (mpTxt !== rpPlain || !rpEnc)) { const enc = await packsEnc(mpTxt); files[GPACKS] = { content: enc || mpTxt }; }
-    if (!id) { const ng = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: 'Révisions : progression (synchro iPhone et PC)', public: false, files }) }); setLS('rl3-gist', ng.id); }
+    if (!id) { const ng = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: `Révisions : progression${SFX ? ' de ' + ME.nom : ''} (synchro iPhone et PC)`, public: false, files }) }); setLS(LSGI, ng.id); }
     else await gh('/gists/' + id, { method: 'PATCH', body: JSON.stringify({ files }) });
-    setLS('rl3-sync-at', String(Date.now())); syncMsg = packsLocked ? 'cours importés chiffrés avec un autre code : ils ne sont pas synchronisés.' : '';
+    setLS(LSGA, String(Date.now())); syncMsg = packsLocked ? 'cours importés chiffrés avec un autre code : ils ne sont pas synchronisés.' : '';
     if (manual) toast('Synchronisé.');
   } catch (e) {
     syncMsg = e.status === 401 ? 'Jeton refusé : vérifie-le, ou crée-en un nouveau.' : (e.status === 403 || e.status === 404) ? 'Jeton sans le droit « gist » : recrée-le en cochant « gist ».' : 'Synchro impossible pour le moment : nouvel essai plus tard.';
     if (manual) toast(syncMsg, 4000);
   } finally {
     syncing = false;
-    if (!busy() && ((pulled && /^(today|progress|subjects|subject|chapter|end|blanks)$/.test(VIEW)) || (manual && VIEW === 'settings'))) render();
+    if (!busy() && ((pulled && /^(arene|today|progress|subjects|subject|chapter|end|blanks)$/.test(VIEW)) || (manual && VIEW === 'settings'))) render();
     else { const el = document.getElementById('syncst'); if (el) el.textContent = syncLine(); }
     if (syncAgain) { syncAgain = false; syncSoon(); }
   }
 }
 function syncSoon(ms) { if (!GH()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), ms || 1500); }
 window.addEventListener('online', () => syncSoon(500));
-document.addEventListener('visibilitychange', () => { if (!document.hidden && P && Date.now() - (+getLS('rl3-sync-at') || 0) > 60000) syncSoon(800); });
-function lastSyncTxt() { const t = +getLS('rl3-sync-at'); if (!t) return ''; const d = new Date(t); return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && P && Date.now() - (+getLS(LSGA) || 0) > 60000) syncSoon(800); });
+function lastSyncTxt() { const t = +getLS(LSGA); if (!t) return ''; const d = new Date(t); return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
 function syncLine() {
   if (!GH()) return 'Synchro iPhone et PC désactivée : Réglages.';
   if (syncMsg) return 'Synchro : ' + syncMsg;
-  const t = +getLS('rl3-sync-at'); if (!t) return 'Synchro : en attente.';
+  const t = +getLS(LSGA); if (!t) return 'Synchro : en attente.';
   const m = Math.round((Date.now() - t) / 60000);
   return 'Synchronisé ' + (m < 1 ? "à l'instant" : m < 60 ? 'il y a ' + m + ' min' : 'le ' + lastSyncTxt()) + '.';
 }
@@ -1640,7 +1698,7 @@ function importProgress(text) {
 async function addSources(files, s) {
   let n = 0;
   for (const f of files) {
-    const rec = { id: uid('src'), s, name: f.name, type: f.type || '', size: f.size, at: Date.now(), blob: f };
+    const rec = { id: uid('src'), s, name: f.name, type: f.type || '', size: f.size, at: Date.now(), blob: f, compte: ACC };
     try { await IDB.put('sources', rec); SOURCES.push(rec); n++; } catch (e) { toast('Impossible de ranger « ' + f.name + ' » : stockage refusé.', 4000); }
   }
   if (n) toast(pl(n, 'source rangée', 'sources rangées') + '.');
@@ -1672,6 +1730,8 @@ async function openSource(id) {
 
 /* ---------- Événements ---------- */
 APP.addEventListener('click', async ev => {
+  const jb = ev.target.closest('[data-j]'); if (jb) { lastAct = Date.now(); return RVJEUX.clic(jb); }
+  const ab = ev.target.closest('[data-ar]'); if (ab) { lastAct = Date.now(); return RVARENE.clic(ab); }
   const tb = ev.target.closest('[data-tab]');
   if (tb) { TAB = tb.dataset.tab; VIEW = TAB; SHEET = null; IMP = null; window.scrollTo(0, 0); return render(); }
   const t = ev.target.closest('[data-act]'); if (!t) return;
@@ -1746,23 +1806,31 @@ APP.addEventListener('click', async ev => {
     case 'srcopen': return openSource(t.dataset.id);
     case 'srcdel': { try { await IDB.del('sources', t.dataset.id); } catch (e) {} SOURCES = SOURCES.filter(x => x.id !== t.dataset.id); toast('Source retirée.'); return render(); }
     case 'packdel': { P.gone['pack:' + t.dataset.id] = Date.now(); USERPACKS = USERPACKS.filter(p => p.id !== t.dataset.id); await saveUserPacks(); buildContent(); P.goal = null; saveP(); syncSoon(); toast('Pack retiré.'); return render(); }
-    case 'syncon': { const v = (document.getElementById('tok').value || '').trim(); if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(v)) return toast('Ce n\'est pas un jeton GitHub : il commence par ghp_.'); setLS('rl3-gh', v); syncMsg = ''; toast('Synchro en cours…'); render(); return syncNow(true); }
+    case 'syncon': { const v = (document.getElementById('tok').value || '').trim(); if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(v)) return toast('Ce n\'est pas un jeton GitHub : il commence par ghp_.'); setLS(LSG, v); syncMsg = ''; toast('Synchro en cours…'); render(); return syncNow(true); }
     case 'syncnow': return syncNow(true);
-    case 'syncoff': delLS('rl3-gh'); delLS('rl3-gist'); delLS('rl3-sync-at'); syncMsg = ''; render(); return toast('Synchro désactivée sur cet appareil.');
-    case 'bklist': { let b = {}; try { b = (await IDB.get('kv', 'backups')) || {}; } catch (e) {} const ks = Object.keys(b).sort().reverse(), box = document.getElementById('bklist'); if (box) box.innerHTML = ks.length ? ks.map(k => `<div class="row sb small" style="padding:4px 0"><span>${esc(E.fmtDay(E.dayOf(k), { weekday: 'long', month: 'long' }))}</span><button class="btn ghost" data-act="bkrestore" data-d="${esc(k)}">Récupérer</button></div>`).join('') : '<p class="small mut">Aucune sauvegarde pour l\'instant : la première est faite 6 secondes après l\'ouverture de l\'appli.</p>'; return; }
-    case 'bkrestore': { let b = {}; try { b = (await IDB.get('kv', 'backups')) || {}; } catch (e) {} return importProgress(b[t.dataset.d]); }
+    case 'syncoff': delLS(LSG); delLS(LSGI); delLS(LSGA); syncMsg = ''; render(); return toast('Synchro désactivée sur cet appareil.');
+    case 'bklist': { let b = {}; try { b = (await IDB.get('kv', kv('backups'))) || {}; } catch (e) {} const ks = Object.keys(b).sort().reverse(), box = document.getElementById('bklist'); if (box) box.innerHTML = ks.length ? ks.map(k => `<div class="row sb small" style="padding:4px 0"><span>${esc(E.fmtDay(E.dayOf(k), { weekday: 'long', month: 'long' }))}</span><button class="btn ghost" data-act="bkrestore" data-d="${esc(k)}">Récupérer</button></div>`).join('') : '<p class="small mut">Aucune sauvegarde pour l\'instant : la première est faite 6 secondes après l\'ouverture de l\'appli.</p>'; return; }
+    case 'bkrestore': { let b = {}; try { b = (await IDB.get('kv', kv('backups'))) || {}; } catch (e) {} return importProgress(b[t.dataset.d]); }
     case 'pexport': download(`revisions-progression-${KEY()}.json`, exportProgress()); return toast('Progression exportée.');
     case 'pcopy': return copyText(btoa(unescape(encodeURIComponent(exportProgress()))), 'Code copié : colle-le sur l\'autre appareil.');
     case 'pimp': return importProgress(document.getElementById('pimp').value);
-    case 'lock': delLS(LSC); delLS(OLD_C); try { await IDB.del('kv', 'builtin'); } catch (e) {} return location.reload();
+    case 'lock': delLS(LSC); if (!SFX) delLS(OLD_C); try { await IDB.del('kv', kv('builtin')); } catch (e) {} return location.reload();
+    case 'dates': SHEET = { k: 'dates' }; return render();
+    case 'datesok': { APP.querySelectorAll('[data-date]').forEach(i => { const s = i.dataset.date, ex = P.exams[s] || {}; if ((ex.date || '') !== i.value) P.exams[s] = Object.assign({}, subj(s).examen || {}, ex, { date: i.value, u: Date.now() }); }); syncGroupDates(); P.goal = null; saveP(); syncSoon(); SHEET = null; toast('Dates enregistrées : le programme est recalculé.'); return render(); }
+    case 'compte': return openCompte(t.dataset.id);
+    case 'comptes': if (P && C) saveNow(); return comptesView();
+    case 'fini': P.fini[SUBJ] = Date.now(); P.goal = null; saveP(); syncSoon(); toast(`${court(SUBJ)} : finie, elle sort du programme.`); return render();
+    case 'pasfini': P.fini[t.dataset.s || SUBJ] = -Date.now(); P.goal = null; saveP(); syncSoon(); toast('Remise au programme.'); return render();
     case 'reset1': document.getElementById('r1').classList.add('hide'); document.getElementById('r2').classList.remove('hide'); return;
-    case 'reset2': { const keep = P.settings, gist1 = P.mig && P.mig.gist1; P = E.blankP(); P.epoch = Date.now(); P.settings = keep; P.mig = { rl3: -1, n10: 1, notes: 1, sched: 1, gist1: gist1 || 1 }; Object.values(C.subjects).forEach(sj => { const ex = (C.seed.exams && C.seed.exams[sj.id]) || sj.examen; if (ex) P.exams[sj.id] = Object.assign({ u: 0 }, JSON.parse(JSON.stringify(ex))); }); saveNow(); toast('Progression effacée.'); VIEW = 'today'; TAB = 'today'; return render(); }
+    case 'reset2': { const keep = P.settings, gist1 = P.mig && P.mig.gist1; const fini = P.fini || {}; P = E.blankP(); P.epoch = Date.now(); P.settings = keep; P.fini = fini; P.mig = { rl3: -1, n10: 1, notes: 1, sched: 1, gist1: gist1 || 1, fini35: 1 }; Object.values(C.subjects).forEach(sj => { const ex = (C.seed.exams && C.seed.exams[sj.id]) || sj.examen; if (ex) P.exams[sj.id] = Object.assign({ u: 0 }, JSON.parse(JSON.stringify(ex))); }); saveNow(); toast('Progression effacée.'); VIEW = 'today'; TAB = 'today'; return render(); }
     case 'closesheet': unSheet(); return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render();
     case 'closesheet-bg': if (ev.target === t) { unSheet(); return VIEW === 'run' ? paintRun() : VIEW === 'blank' ? paintBlank() : render(); } return;
     /* séance */
     case 'quick': return startQuick();
     case 'blocswitch': blocSwitch(); if (VIEW === 'end' && LASTEND && P.bloc) LASTEND.blocN = P.bloc.n; return render();
     case 'blocback': blocBack(); return render();
+    case 'bloc60': P.settings.bloc = 60; P.goal = null; saveP(); syncSoon(); toast('Blocs d\'1 h.'); return render();
+    case 'bloc60no': P.settings.bloc60no = 1; saveP(); return render();
     case 'tensions': SUBJ = t.dataset.s; VIEW = 'tensions'; TAB = 'subjects'; window.scrollTo(0, 0); return render();
     case 'tensround': return startTensions(t.dataset.s, t.dataset.ch || null);
     case 'atelier': SUBJ = t.dataset.s || SUBJ || 'cs'; VIEW = 'atelier'; TAB = 'subjects'; window.scrollTo(0, 0); render(); return startTick();
@@ -1843,7 +1911,7 @@ APP.addEventListener('change', async ev => {
     else { const [sx, jx] = t.dataset.semc.split(':'), ex = P.exams[sx]; if (ex && ex.compo) { ex.compo = ex.compo.map(c => Object.assign({}, c)); ex.compo[+jx].note = v; ex.u = Date.now(); saveP(); syncSoon(); } }
     render(); window.scrollTo(0, y); return;
   }
-  if (t.dataset.set) { const k = t.dataset.set; let v = t.value.trim(); if (k === 'budget') v = +v || ''; if (k === 'qgoal') v = Math.min(2000, Math.max(0, Math.round(+v || 0))) || ''; if (k === 'name') v = v || 'PLATINI'; P.settings[k] = v; saveP(); syncSoon(); toast('Enregistré.'); }
+  if (t.dataset.set) { const k = t.dataset.set; let v = t.value.trim(); if (k === 'budget') v = +v || ''; if (k === 'qgoal') v = Math.min(2000, Math.max(0, Math.round(+v || 0))) || ''; if (k === 'name') v = v || ME.nom.toUpperCase(); P.settings[k] = v; saveP(); syncSoon(); toast('Enregistré.'); }
 });
 APP.addEventListener('input', ev => {
   const t = ev.target; lastAct = Date.now();
@@ -1857,6 +1925,7 @@ APP.addEventListener('input', ev => {
 });
 document.addEventListener('keydown', ev => {
   lastAct = Date.now();
+  if (VIEW === 'jeu') { if (!ev.metaKey && !ev.ctrlKey && !ev.altKey) RVJEUX.touche(ev); return; }
   if (VIEW === 'jex') { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { const b = document.getElementById('primary'); if (b) { ev.preventDefault(); b.click(); } } return; }
   if (VIEW === 'end' && ev.key === 'Enter') { const b = document.getElementById('primary'); if (b) { ev.preventDefault(); b.click(); } return; }
   if (VIEW === 'run' && R && SHEET && !ev.altKey && !ev.metaKey && !ev.ctrlKey && (SHEET.k === 'pause' || SHEET.k === 'prev')) {
@@ -1889,9 +1958,41 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && !busy()) { reloaded = true; if (P) saveNow(); location.reload(); } });
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
-window.__rv = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN, atDraw, atPrompt, parseCorr, subj };
-RVJUI.init({ get P() { return P; }, get C() { return C; }, get R() { return R; }, esc, KEY, T, saveP, syncSoon, itemsOf, ctxNow, errorsBySubject, qcmOnly, court, subj, bar, pct, uid, FMTN, cap, toast, paintRun, startReview, startLearn, startWrite, startProd, startErrors, size, setView: v => { VIEW = v; }, render, startTick, fmtClock, copyText });
+window.__rv = { get ACC() { return ACC; }, jeuChoisir, isFini, get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN, atDraw, atPrompt, parseCorr, subj };
+RVJUI.init({ get P() { return P; }, get C() { return C; }, get R() { return R; }, nextSubject, esc, KEY, T, saveP, syncSoon, itemsOf, ctxNow, errorsBySubject, qcmOnly, court, subj, bar, pct, uid, FMTN, cap, toast, paintRun, startReview, startLearn, startWrite, startProd, startErrors, size, setView: v => { VIEW = v; }, render, startTick, fmtClock, copyText });
+/* ---------- Arène : jeux, vidéos, podcasts (comptes avec « arene ») ---------- */
+const jeuMatieres = () => subjectsSorted().filter(s => !isArch(s.id) && !isFini(s.id) && itemsOf(s.id, i => E.MEMORY[i.type]).length).map(s => ({ id: s.id, court: s.court }));
+/* Questions d'un jeu : mêmes priorités que l'entraînement (erreurs, notions fragiles, nouvelles, puis le reste) ; « tout » alterne les matières */
+function jeuChoisir(s, n, excl, filt) {
+  const subs = s === 'tout' ? jeuMatieres().map(x => x.id) : [s], ls = subs.map(x => practicePick(x, null, Math.ceil(n / subs.length) + 1, excl, filt)), out = [];
+  for (let i = 0; out.length < n && ls.some(l => l[i]); i++) ls.forEach(l => { if (l[i] && out.length < n) out.push(l[i]); });
+  return out;
+}
+/* Réponse donnée dans un jeu : même mémoire que dans un round. Une notion trouvée au premier passage parmi 2 ou 3 choix compte à moitié : c'est peut-être un hasard. */
+function jeuNoter(it, g) {
+  const c = P.cards[it.id]; P.cards[it.id] = E.review(c, g === 3 && !(c && c.n) ? 2 : g, T(), E.RET);
+  winHit(g); dayAdd(it.s, g === 3); RECENT.push(it.id); if (RECENT.length > 80) RECENT.shift(); lastAct = Date.now(); saveP();
+}
+const tenue = () => (P.settings.tenue && P.tenues && P.tenues[P.settings.tenue] ? P.settings.tenue : ''), record = id => (P.rec.best && P.rec.best['jeu:' + id]) || 0;
+RVJEUX.init({
+  app: APP, esc, toast, matieres: jeuMatieres, choisir: jeuChoisir, noter: jeuNoter, tenue, record,
+  defaut: () => { const s = nextSubject(), l = jeuMatieres(); return l.some(x => x.id === s) ? s : (l[0] || {}).id; },
+  trefles: n => { const d = day(); d.tr = (d.tr || 0) + n; saveP(); },
+  son: () => P.settings.son !== 0, basculeSon: () => { P.settings.son = P.settings.son === 0 ? 1 : 0; saveP(); },
+  zen: v => { if (v !== undefined) { P.settings.zen = v ? 1 : 0; saveP(); } return !!P.settings.zen; },
+  finJeu: (id, sc) => { const d = day(); d.jx = d.jx || {}; d.jx[id] = (d.jx[id] || 0) + 1; P.rec.best['jeu:' + id] = Math.max(record(id), sc); snapEst(); saveNow(); syncSoon(); },
+  reviser: ids => { VIEW = 'arene'; startReview(ids.slice(0, 20), 'Mes erreurs en jeu'); }, arene: () => { VIEW = TAB = 'arene'; stopTick(); render(); if (syncAgain) syncSoon(); }
+});
+RVARENE.init({
+  get P() { return P; }, get media() { return BUILTIN && BUILTIN.media; }, T, esc, toast, render, saveP, syncSoon, court, tenue, record, ctx: ctxNow, nom: name, matieres: jeuMatieres,
+  dates: datesCard, suite: () => nextLabel(E.nextActivity(ctxBloc(), size()).next), enArene: () => VIEW === 'arene',
+  quete: (id, n) => { const d = day(); d.qs = d.qs || {}; d.qs[id] = 1; d.tr = (d.tr || 0) + n; saveP(); syncSoon(); },
+  ecoute: (n, s) => { const d = day(); d.md = (d.md || 0) + n; addSec(n, s); saveP(); },
+  jeu: id => { VIEW = 'jeu'; lastAct = Date.now(); RVJEUX.depart(id); startTick(); },
+  quiz: (s, ch, t) => { if (!itemsOf(s).length) return toast('Pas de question sur ce chapitre.'); TAB = 'arene'; startMix(s, ch, 10, 'Test · ' + t); }
+});
+{ const r = document.documentElement; if (ME.theme) r.dataset.theme = ME.theme; else delete r.dataset.theme; if (ME.theme === 'rose') document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = '#0b080d'; }); }
 boot();
-async function dailyBackup() { try { const b = (await IDB.get('kv', 'backups')) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, 'backups'); } } catch (e) {} }
+async function dailyBackup() { try { const b = (await IDB.get('kv', kv('backups'))) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, kv('backups')); } } catch (e) {} }
 setTimeout(dailyBackup, 6000);
 })();

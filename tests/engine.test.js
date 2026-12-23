@@ -482,3 +482,57 @@ test('summary : la fusion garde la progression, le résumé est refait à chaque
   const A = E.blankP(), B = E.blankP(); B.cards.x = { n: 1, s: 2, last: T0 }; B.vue = { v: 1 };
   const m = E.merge(A, B); assert.ok(m.cards.x); assert.equal(m.vue, undefined, "le résumé d'un autre appareil n'entre pas dans la progression");
 });
+
+/* ---------- Répartition du temps entre les matières ---------- */
+const five = () => {
+  const items = ['a', 'b', 'c', 'd', 'e'].flatMap(s => mkItems(20, s));
+  const exams = {}; [['a', 10], ['b', 10], ['c', 11], ['d', 12], ['e', 12]].forEach(([s, j]) => { exams[s] = { date: E.keyOf(T0 + j) }; });
+  return Object.assign(ctxOf(items, E.blankP(), exams), { weights: { a: 1, b: 1, c: 0.5, d: 0.5, e: 0.4 } });
+};
+const work = (ctx, s, sec, day) => { const k = E.keyOf(day), d = (ctx.P.ddev.x = ctx.P.ddev.x || {}), o = d[k] || (d[k] = { q: 0, ok: 0, s: {}, prod: {} }); (o.s[s] = o.s[s] || { q: 0, ok: 0, sec: 0 }).sec += sec; };
+
+test('répartition : toutes les matières passent, les plus lourdes plus souvent', () => {
+  const ctx = five(), subs = ['a', 'b', 'c', 'd', 'e'], seq = [];
+  for (let i = 0; i < 14; i++) { const day = T0 + Math.floor(i / 2), s = E.blocRank(Object.assign({}, ctx, { today: day }), subs)[0]; seq.push(s); work(ctx, s, 3600, day); }
+  assert.deepEqual([...new Set(seq.slice(0, 7))].sort(), subs, `7 blocs d'1 h suffisent à voir les 5 matières : ${seq.join(' ')}`);
+  const n = s => seq.filter(x => x === s).length;
+  assert.ok(n('a') > n('c') && n('b') > n('e'), `le poids compte : ${seq.join(' ')}`);
+});
+
+test('répartition : une matière déjà travaillée ou déjà sue descend', () => {
+  const ctx = five();
+  work(ctx, 'a', 7200, T0);
+  assert.equal(E.blocRank(ctx, ['a', 'b'])[0], 'b');
+  assert.equal(E.blocRank(ctx, ['a', 'b'])[1], 'a');
+  work(ctx, 'b', 7200, T0 - 8);
+  assert.equal(E.blocRank(ctx, ['a', 'b'])[0], 'b', 'au-delà de 7 jours, le temps passé ne compte plus');
+  const c3 = five(); work(c3, 'a', 3600, T0 - 5); work(c3, 'b', 3600, T0); work(c3, 'b', 36000, T0 - 2);
+  assert.equal(E.blocRank(c3, ['b', 'a'])[0], 'a', 'pas touchée depuis 5 jours : elle repasse devant');
+  const c2 = five();
+  c2.items.filter(i => i.s === 'a').forEach(i => { c2.P.cards[i.id] = { s: 60, d: 3, n: 5, g: 3, f: T0 - 3, last: T0 - 1, due: T0 + 40 }; });
+  assert.equal(E.blocRank(c2, ['a', 'b'])[0], 'b', 'ce qui est déjà sûr pour le jour J passe après');
+});
+
+test("répartition : à J-2 et moins, l'examen qui arrive passe devant", () => {
+  const ctx = five();
+  ctx.P.exams.a = { date: E.keyOf(T0 + 2) };
+  work(ctx, 'a', 7200, T0);
+  assert.equal(E.blocRank(ctx, ['b', 'c', 'a'])[0], 'a');
+});
+
+test('répartition : sans blocs, les notions nouvelles ne restent pas sur les deux premiers examens', () => {
+  const ctx = five();
+  ['a', 'b'].forEach(s => work(ctx, s, 7200, T0));
+  assert.ok(['c', 'd', 'e'].includes(E.nextActivity(ctx, 10).next.s));
+});
+
+test("objectif du jour : seules les matières qui auront un bloc aujourd'hui le remplissent", () => {
+  const ctx = Object.assign(five(), { blocSubs: ['a', 'b', 'c', 'd', 'e'], blocQ: 20 });
+  const plein = E.computeGoal(ctx).q, jour = E.computeGoal(Object.assign({}, ctx, { blocDay: 1 }));
+  assert.equal(plein, 100, 'sans blocDay : un bloc par matière');
+  assert.equal(jour.per.a.q, 20, 'la première matière de la répartition remplit son bloc');
+  assert.ok(jour.per.b.q < 20 && jour.q < 40, `objectif ${jour.q}`);
+  work(ctx, 'c', 1200, T0);
+  const apres = E.computeGoal(Object.assign({}, ctx, { blocDay: 1 }));
+  assert.equal(apres.per.c.q, 20, "une matière déjà travaillée aujourd'hui garde sa place"); assert.ok(apres.per.a.q < 20);
+});

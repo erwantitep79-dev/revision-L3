@@ -168,6 +168,8 @@ E.normItem = function (x, packId) {
     const vf = x.vf; if (vf && typeof vf === 'object') { o.vf = str(vf.enonce); o.vfv = !!vf.vrai; } else if (x.vf) { o.vf = str(x.vf); o.vfv = !!x.vfv; }
     const tr = x.trou; if (tr && typeof tr === 'object') { o.tr = str(tr.phrase); o.trA = list(tr.reponses, 'trou.reponses', `notion ${id}`).map(str); } else if (x.tr) { o.tr = str(x.tr); o.trA = list(x.trA, 'trA', `notion ${id}`).map(str); }
     o.kw = x.mots_cles || x.kw || null;
+    /* Question courte des jeux (facultative) : { q, a, l: [leurre, leurre] } */
+    const mn = x.mini || x.j; if (mn && typeof mn === 'object' && mn.q && mn.a) o.j = { q: str(mn.q), a: str(mn.a), l: list(mn.l || mn.leurres, 'mini.l', `notion ${id}`).map(str).filter(Boolean) };
     if (!o.q || !o.a) throw new Error(`notion ${id} : question ou réponse manquante`);
     if (o.l.length < 2) throw new Error(`notion ${id} : il faut au moins 2 leurres`);
     if (o.tr && !/_{3,}/.test(o.tr)) throw new Error(`notion ${id} : la phrase à trou doit contenir « ___ »`);
@@ -206,7 +208,7 @@ E.normSubject = function (m, packId) {
     examen: m.examen || null, ordre: m.ordre != null ? +m.ordre : 99
   };
 };
-E.FORMATS = ['cas', 'dissertation', 'commentaire', 'qcm', 'oral'];
+E.FORMATS = ['cas', 'dissertation', 'commentaire', 'qcm', 'oral', 'cours'];
 /* Mots absolus : s'ils n'apparaissent que dans les leurres, ils servent d'indice pour deviner */
 const ABSOLUTE = ['toujours', 'jamais', 'seulement', 'uniquement', 'exclusivement', 'systematiquement', 'automatiquement', 'necessairement', 'obligatoirement', 'en aucun cas', 'dans tous les cas', 'quel que soit', 'quelle que soit'];
 const absWords = s => { const w = ' ' + words(s).join(' ') + ' '; return ABSOLUTE.filter(a => w.indexOf(' ' + a + ' ') >= 0); };
@@ -295,10 +297,12 @@ E.activeSubjects = function (ctx) {
   return Object.keys(ctx.subjects).filter(s => !(P.archived && P.archived[s] > 0) && (!ctx.only || s === ctx.only)).map(s => {
     const ex = (P.exams && P.exams[s]) || null, xd = E.examDay(ex);
     const debut = ex && ex.debut ? E.dayOr(ex.debut, null) : null;
-    return { s, ex, xd, paused: debut != null && t < debut, debut, past: xd != null && xd < t };
+    /* Matière finie (P.fini) : traitée comme un examen passé, donc hors du programme, des blocs et de l'objectif ; elle reste ouverte à la main */
+    const fini = !!(P.fini && P.fini[s] > 0);
+    return { s, ex, xd, paused: debut != null && t < debut, debut, fini, past: fini || (xd != null && xd < t) };
   });
 };
-const PROD_QUOTA = { cas: { squelette: 3, conditions: 4 }, dissertation: { plan: 2, conditions: 4 }, commentaire: { conditions: 3 }, qcm: {}, oral: { conditions: 3 } };
+const PROD_QUOTA = { cas: { squelette: 3, conditions: 4 }, dissertation: { plan: 2, conditions: 4 }, commentaire: { conditions: 3 }, qcm: {}, oral: { conditions: 3 }, cours: { conditions: 4 } };
 E.PROD_QUOTA = PROD_QUOTA;
 const PROD_SEC = { squelette: 330, conditions: 120, plan: 780 };
 /* ---------- Phases d'approche de l'examen (V3.0) ----------
@@ -310,14 +314,14 @@ E.PHASE = {
   2: { n: 2, nom: 'Préparation méthodologique intensive', court: 'Méthode intensive', d: 'Très peu de cours, presque plus de notions nouvelles : mises en situation, plans, qualification, problèmes de droit, structure du raisonnement.' },
   3: { n: 3, nom: 'Préparation finale', court: 'Préparation finale', d: 'Plus de cours : la forme de l’épreuve seulement. Le droit ne sert que dans les exercices de méthode.' }
 };
-/* Phase 2 : au plus 5 notions nouvelles et 20 rappels par jour (les plus fragiles) ; phase 3 : ni l'un ni l'autre, sauf quand l'épreuve est elle-même une restitution (QCM, oral). */
+/* Phase 2 : au plus 5 notions nouvelles et 20 rappels par jour (les plus fragiles) ; phase 3 : ni l'un ni l'autre, sauf quand l'épreuve est elle-même une restitution (QCM, oral, questions de cours). */
 E.PHASE_CAP = { 2: { nw: 5, due: 20 }, 3: { nw: 0, due: 0 } };
 const PROD_PHASE = {
-  2: { cas: { squelette: 4, conditions: 2 }, dissertation: { plan: 3, conditions: 2 }, commentaire: { conditions: 2 }, qcm: {}, oral: { conditions: 4 } },
-  3: { cas: { squelette: 4 }, dissertation: { plan: 2 }, commentaire: {}, qcm: {}, oral: { conditions: 4 } }
+  2: { cas: { squelette: 4, conditions: 2 }, dissertation: { plan: 3, conditions: 2 }, commentaire: { conditions: 2 }, qcm: {}, oral: { conditions: 4 }, cours: { conditions: 5 } },
+  3: { cas: { squelette: 4 }, dissertation: { plan: 2 }, commentaire: {}, qcm: {}, oral: { conditions: 4 }, cours: { conditions: 3 } }
 };
 E.PROD_PHASE = PROD_PHASE;
-const restit = f => f === 'qcm' || f === 'oral';
+const restit = f => f === 'qcm' || f === 'oral' || f === 'cours';
 E.subjectState = function (ctx, a) {
   const P = ctx.P, t = ctx.today, its = ctx.items.filter(i => i.s === a.s);
   const mem = its.filter(i => E.MEMORY[i.type]);
@@ -380,11 +384,26 @@ E.dayStats = (P, t) => {
   add(P.days && P.days[k]);
   return o;
 };
+/* Arène : trèfles (tr), secondes d'écoute (md), parties jouées (jx), quêtes encaissées (qs), rangés dans la journée de chaque appareil */
+E.jourArene = function (P, t) {
+  const k = E.keyOf(t), o = { tr: 0, md: 0, jx: {}, qs: {} };
+  Object.values(P.ddev || {}).forEach(dv => { const d = dv[k]; if (!d) return; o.tr += d.tr || 0; o.md += d.md || 0; Object.keys(d.jx || {}).forEach(j => { o.jx[j] = (o.jx[j] || 0) + d.jx[j]; }); Object.assign(o.qs, d.qs || {}); });
+  return o;
+};
+E.trefles = P => Object.values(P.ddev || {}).reduce((a, dv) => a + Object.values(dv).reduce((b, d) => b + (d.tr || 0), 0), 0);
 E.dayKeys = P => { const s = new Set(Object.keys(P.days || {})); Object.values(P.ddev || {}).forEach(dv => Object.keys(dv).forEach(k => s.add(k))); return [...s]; };
+/* Matières qui ont un bloc aujourd'hui : celles déjà travaillées (15 min), puis les mieux placées, autant que la journée en contient (ctx.blocDay) */
+E.blocJour = function (ctx) {
+  if (!ctx.blocDay) return ctx.blocSubs;
+  const ds = E.dayStats(ctx.P, ctx.today).s, fait = ctx.blocSubs.filter(s => ((ds[s] || {}).sec || 0) >= 900);
+  return fait.concat(E.blocRank(ctx, ctx.blocSubs.filter(s => !fait.includes(s)))).slice(0, Math.max(fait.length, ctx.blocDay));
+};
 /* Objectif du jour, figé à la première ouverture (P.goal) */
 E.computeGoal = function (ctx) {
   const t = ctx.today, pace = ctx.pace || 30, per = {};
   let q = 0, sec = 0; const prod = {};
+  /* Seules les matières qui auront un bloc aujourd'hui (ctx.blocDay blocs dans la journée) le remplissent : pas un bloc entier par matière */
+  if (ctx.blocSubs && ctx.blocDay) ctx = Object.assign({}, ctx, { blocSubs: E.blocJour(ctx) });
   E.activeSubjects(ctx).forEach(a => {
     if (a.paused || a.past) return;
     const st = E.subjectState(ctx, a), done = (E.dayStats(ctx.P, t).s[a.s] || {}).q || 0;
@@ -393,7 +412,7 @@ E.computeGoal = function (ctx) {
     q += need; sec += need * pace;
     Object.keys(st.prod).forEach(k => { prod[k] = (prod[k] || 0) + st.prod[k]; sec += st.prod[k] * PROD_SEC[k]; });
   });
-  return { v: 5, day: t, q, prod, per, sec: Math.round(sec) };
+  return { v: 6, day: t, q, prod, per, sec: Math.round(sec) };
 };
 /* Exercices de méthode prévus le jour t, matière par matière : { 'matière:type': nombre } (mêmes clés que dayStats().prod).
    Même calcul que le programme du jour (phases d'approche comprises), refait pour la date t. */
@@ -445,6 +464,8 @@ E.nextActivity = function (ctx, size) {
   const lastKind = P.lastKind && P.lastKind.day === t ? P.lastKind.k : null;
   const memRoundsSinceProd = P.lastKind && P.lastKind.day === t ? (P.lastKind.mem || 0) : 0;
   const cands = sts.filter(st => st.newLeft > 0 && left(st) > 0), lastS = P.lastLearn && P.lastLearn.day === t ? P.lastLearn.s : null;
+  /* Sans cela, les notions nouvelles n'alternent qu'entre les deux examens les plus proches */
+  if (ctx.weights && cands.length > 1) { const order = E.blocRank(ctx, cands.map(st => st.s)); cands.sort((a, b) => order.indexOf(a.s) - order.indexOf(b.s)); }
   const learnSt = cands.find(st => st.s !== lastS) || cands[0];
   const out = { review: dueTot, learn: learnSt ? learnSt.s : null, prod: prodLeft, sts };
   if (prodLeft.length && (memRoundsSinceProd >= 2 || (!dueTot && !learnSt))) { out.next = { k: 'prod', s: prodLeft[0].s, type: prodLeft[0].k, n: Math.min(prodLeft[0].k === 'plan' ? 1 : 3, prodLeft[0].n) }; return out; }
@@ -476,7 +497,7 @@ E.prodPick = function (ctx, s, type, n) {
 E.weakest = function (ctx) {
   let best = null; const t = ctx.today;
   E.activeSubjects(ctx).forEach(a => {
-    const subj = ctx.subjects[a.s]; if (!subj || a.paused) return;
+    const subj = ctx.subjects[a.s]; if (!subj || a.paused || a.fini) return;
     subj.chapters.forEach(ch => {
       const mem = ctx.items.filter(i => i.s === a.s && i.ch === ch.id && E.MEMORY[i.type]); if (!mem.length) return;
       const seen = mem.filter(i => ctx.P.cards[i.id] && ctx.P.cards[i.id].n); if (seen.length * 2 < mem.length) return;
@@ -496,6 +517,33 @@ E.mastery = function (ctx, s, ch, day) {
   let r = 0, seen = 0, acq = 0;
   mem.forEach(i => { const c = ctx.P.cards[i.id]; if (c && c.n) { seen++; const x = E.recallAt(c, day); r += x; if (x >= 0.9) acq++; } });
   return { r: r / mem.length, seen, tot: mem.length, acq };
+};
+/* Répartition du temps entre les matières (V3.5). Dans l'ordre :
+   1. une matière dont l'examen est à J-2 ou moins ;
+   2. une matière qui n'a pas reçu 15 minutes sur les 5 derniers jours : aucune n'est oubliée ;
+   3. les autres. À égalité de groupe : poids dans la moyenne × part pas encore sûre le jour de l'examen ÷ jours restants
+      ÷ (temps des 7 derniers jours + 1 h) : chaque heure donnée à une matière la fait descendre.
+   ctx.weights = { matière: poids } (0,5 si absent). Renvoie les identifiants, la matière à travailler en premier. */
+E.blocRank = function (ctx, subs) {
+  const P = ctx.P, t = ctx.today, W = ctx.weights || {}, secs = {}, recent = {};
+  for (let d = t - 6; d <= t; d++) { const x = E.dayStats(P, d).s; Object.keys(x).forEach(s => { const v = x[s].sec || 0; secs[s] = (secs[s] || 0) + v; if (d > t - 5) recent[s] = (recent[s] || 0) + v; }); }
+  return subs.map((s, i) => {
+    const xd = E.examDay(P.exams && P.exams[s]), days = xd != null ? Math.max(1, xd - t) : 30;
+    const m = E.mastery(ctx, s, null, xd != null ? Math.max(t, xd) : t), gap = m.tot ? Math.max(0.15, 1 - m.r) : 0.5;
+    const tier = xd != null && xd >= t && xd - t <= 2 ? 0 : (recent[s] || 0) < 900 ? 1 : 2;
+    return { s, i, tier, score: (W[s] != null ? W[s] : 0.5) * gap / days / ((secs[s] || 0) + 3600) };
+  }).sort((a, b) => a.tier - b.tier || b.score - a.score || a.i - b.i).map(x => x.s);
+};
+/* Rang du compte (arène) : la maîtrise réelle, pas le temps passé. GOAT = 80 % prévus le jour de l'examen dans chaque matière. */
+E.RANGS = [['Chevreau', 0], ['Cabri', 0.1], ['Chamois', 0.25], ['Bouquetin', 0.45], ['Bouc royal', 0.65], ['GOAT', 0.8]];
+E.rang = function (ctx) {
+  const t = ctx.today, by = {};
+  E.activeSubjects(ctx).filter(a => !a.fini).forEach(a => { const m = E.mastery(ctx, a.s, null, a.xd != null ? Math.max(t, a.xd) : t); if (m.tot) by[a.s] = m.r; });
+  const v = Object.values(by), moy = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0, min = v.length ? Math.min.apply(null, v) : 0;
+  let i = 0; E.RANGS.forEach((r, k) => { if (moy >= r[1]) i = k; });
+  const goat = E.RANGS.length - 1; if (i === goat && min < E.RANGS[goat][1]) i = goat - 1;
+  const nx = E.RANGS[i + 1] || null, base = E.RANGS[i][1];
+  return { i, nom: E.RANGS[i][0], moy, min, by, next: nx ? nx[0] : null, p: nx ? Math.min(0.99, Math.max(0, (moy - base) / (nx[1] - base))) : 1 };
 };
 E.prodScore = function (P, s, n) {
   const L = (P.prod || []).filter(x => x.s === s).sort((a, b) => b.at - a.at).slice(0, n || 12);
@@ -549,7 +597,7 @@ E.needed = function (ex, target) {
 };
 
 /* ---------- Fusion de deux progressions (export d'un autre appareil) ---------- */
-E.blankP = () => ({ v: 2, epoch: 0, flags: [], estH: {}, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, win: { n: 0, best: 0, u: 0 }, settings: {}, mig: {}, upd: 0 });
+E.blankP = () => ({ v: 2, epoch: 0, flags: [], estH: {}, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, fini: {}, vus: {}, tenues: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, win: { n: 0, best: 0, u: 0 }, settings: {}, mig: {}, upd: 0 });
 /* La fusion est une union (rien ne se perd) ; seule exception, la remise à zéro : P.epoch en garde la date,
    et tout ce qui vient d'une progression plus ancienne que cette date est écarté (sauf ses réglages). */
 E.merge = function (A, B) {
@@ -566,7 +614,7 @@ E.merge = function (A, B) {
   [B.tdev || {}, A.tdev || {}].forEach(src => Object.keys(src).forEach(dv => { const d = o.tdev[dv] || (o.tdev[dv] = {}); Object.keys(src[dv]).forEach(k => { d[k] = Math.max(n(d[k]), n(src[dv][k])); }); }));
   const uni = (a, b, key) => { const m = {}; (b || []).concat(a || []).forEach(x => { const k = key(x); if (!m[k] || n(x.u) >= n(m[k].u)) m[k] = x; }); return Object.values(m); };
   o.ddev = {};
-  const dsz = d => (d ? (d.q || 0) + Object.values(d.prod || {}).reduce((a, x) => a + x, 0) + (d.at || 0) : -1); // d.at : secondes de l'atelier, qui ne font que croître
+  const dsz = d => (d ? (d.q || 0) + Object.values(d.prod || {}).reduce((a, x) => a + x, 0) + (d.at || 0) + (d.tr || 0) + (d.md || 0) : -1); // d.at : secondes de l'atelier, qui ne font que croître
   [B.ddev || {}, A.ddev || {}].forEach(src => Object.keys(src).forEach(dv => { const d = o.ddev[dv] || (o.ddev[dv] = {}); Object.keys(src[dv]).forEach(k => { if (dsz(src[dv][k]) >= dsz(d[k])) d[k] = src[dv][k]; }); }));
   o.gone = Object.assign({}, B.gone || {}); Object.keys(A.gone || {}).forEach(k => { o.gone[k] = Math.max(n(o.gone[k]), n(A.gone[k])); });
   const alive = x => !o.gone[x.id];
@@ -582,6 +630,10 @@ E.merge = function (A, B) {
   o.sched = uni(A.sched, B.sched, x => x.id).filter(alive);
   o.exams = Object.assign({}, B.exams || {}); Object.keys(A.exams || {}).forEach(s => { const a = A.exams[s], b = o.exams[s]; if (!b || n(a.u) >= n(b.u)) o.exams[s] = a; });
   o.archived = Object.assign({}, B.archived || {}); Object.keys(A.archived || {}).forEach(s => { if (Math.abs(n(A.archived[s])) >= Math.abs(n(o.archived[s]))) o.archived[s] = A.archived[s]; });
+  o.fini = Object.assign({}, B.fini || {}); Object.keys(A.fini || {}).forEach(s => { if (Math.abs(n(A.fini[s])) >= Math.abs(n(o.fini[s]))) o.fini[s] = A.fini[s]; });
+  /* Vidéos et podcasts : où on en est, le plus récent gagne ; terminé un jour = terminé. Tenues : union. */
+  o.vus = Object.assign({}, B.vus || {}); Object.keys(A.vus || {}).forEach(k => { const a = A.vus[k], b = o.vus[k]; o.vus[k] = !b ? a : Object.assign({}, n(a.u) >= n(b.u) ? a : b, { fin: Math.max(n(a.fin), n(b.fin)) }); });
+  o.tenues = Object.assign({}, B.tenues || {}, A.tenues || {});
   o.coreSeen = Object.assign({}, B.coreSeen || {}, A.coreSeen || {});
   const ra = A.rec || {}, rb = B.rec || {};
   o.rec = { best: Object.assign({}, rb.best || {}), perfect: Math.max(n(ra.perfect), n(rb.perfect)), streakBest: Math.max(n(ra.streakBest), n(rb.streakBest)) };

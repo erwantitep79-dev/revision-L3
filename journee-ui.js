@@ -15,7 +15,7 @@ const mat = s => ({ pool: J.pool({ sujets: bankOf(s), plans: A.itemsOf(s, i => i
 const stats = () => J.stats(P().meth || [], P().notes || []);
 const stOf = s => { const a = E.activeSubjects(A.ctxNow()).find(x => x.s === s); return a ? E.subjectState(A.ctxNow(), a) : null; };
 const avail = s => { const st = stOf(s), its = A.itemsOf(s); const er = (A.errorsBySubject().find(g => g.s === s) || { its: [] }).its.length; return { due: st ? st.due.length : 0, unseen: st ? st.newLeft || 0 : 0, write: A.qcmOnly(s) ? 0 : its.filter(i => i.type === 'notion' && i.kw).length, cond: its.filter(i => i.type === 'conditions').length, plan: its.filter(i => i.type === 'plan').length, squelette: its.filter(i => i.type === 'squelette').length, errors: er }; };
-const defaultSubject = () => { const t = A.T(), acts = E.activeSubjects(A.ctxNow()).filter(a => !a.paused && !a.past && a.xd != null && a.xd >= t).sort((a, b) => a.xd - b.xd); return acts.length ? acts[0].s : Object.keys(A.C.subjects)[0]; };
+const defaultSubject = () => A.nextSubject();
 const fmtH = d => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
 /* ---------- Programme ---------- */
