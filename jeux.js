@@ -215,13 +215,13 @@ function beton() {
     majTete(); return n;
   }
   function verifie() {
-    if (G.fini) return; if (!G.pieces.some(Boolean)) livre();
+    if (G.fini || G.q) return; if (!G.pieces.some(Boolean)) livre();
     outils(); if (G.pieces.some(p => p && place(p.f))) return;
     if (G.dyn) { G.mode = 'dyn'; outils(); return A.toast('Plus de place : fais sauter un coin avec ta dynamite.'); }
     const g = Object.keys(G.fis)[0]; if (g) { A.toast('Plus de place : dernière chance, répare un bloc.'); return setTimeout(() => G && !G.fini && repare(g, true), 500); }
     fin('Chantier bouché : plus aucune pièce ne passe.');
   }
-  function demande(i) { const p = G.pieces[i], q = suivante(); if (!q) return; SON.clic(); panneau(q, { titre: 'Pièce à gagner', suite: ok => { p.et = ok ? 'ok' : 'fis'; p.it = q.it; if (ok && G.serie && G.serie % 5 === 0) { G.dyn++; volant('+1 DYNAMITE', G.W / 2, G.ty, { s: 18, col: OR }); } outils(); } }); }
+  function demande(i) { const p = G.pieces[i], q = suivante(); if (!q) return; SON.clic(); panneau(q, { titre: 'Pièce à gagner', suite: ok => { p.et = ok ? 'ok' : 'fis'; p.it = q.it; if (ok && G.serie && G.serie % 5 === 0) { G.dyn++; volant('+1 DYNAMITE', G.W / 2, G.ty, { s: 18, col: OR }); } outils(); setTimeout(() => { if (G && !G.fini && !G.q) verifie(); }, 60); } }); } /* la pièce gagnée peut ne passer nulle part : on revérifie, sinon la partie resterait figée */
   function repare(gid, force) {
     const f = G.fis[gid]; if (!f || G.q) return; if (!force && G.poses < f.cool) return A.toast('Pose d\'abord une pièce, puis reviens réparer ce bloc.');
     panneau(carte(f.it), { titre: 'Réparer le bloc', suite: ok => { if (ok) { delete G.fis[gid]; G.gr.forEach((l, y) => l.forEach((c, x) => { if (c && c.g === +gid) { c.k = 'ok'; c.tt = rnd(4); const [px, py] = casePx(x, y); eclats(px + G.c / 2, py + G.c / 2, 5, OR); } })); G.score += 15; volant('RÉPARÉ !', G.W / 2, G.by + G.bw / 2, { s: 24, col: OR }); setTimeout(() => { if (G && !G.fini) { coule(); verifie(); } }, 200); } else { f.cool = G.poses + 1; if (force) { delete G.fis[gid]; f.mort = true; } verifie(); } } });
@@ -244,7 +244,7 @@ function beton() {
   const lache = () => { if (!G || !G.drag) return; const d = G.drag, c = cible(); G.drag = null; if (c) pose(d.i, c[0], c[1]); else { d.p.ret = 1; } };
   cv.addEventListener('pointerup', lache); cv.addEventListener('pointercancel', () => { if (G) G.drag = null; });
   G.api = { pose, demande, libre, repare, boom, pleines }; /* pour les tests */
-  G.dynamite = () => { if (!G.dyn) return; G.mode = G.mode === 'dyn' ? '' : 'dyn'; outils(); };
+  G.dynamite = () => { if (!G.dyn) return; G.mode = G.mode === 'dyn' && G.pieces.some(p => p && place(p.f)) ? '' : 'dyn'; outils(); };
   G.image = dt => {
     const g = G.g, c = G.c; g.fillStyle = '#17111b'; rr(g, G.bx - 7, G.by - 7, G.bw + 14, G.bw + 14, 16); g.fill();
     const ci = G.drag ? cible() : null, vu = ci ? G.gr.map(l => l.slice()) : null; if (ci) G.drag.p.f.c.forEach(([a, b]) => { vu[ci[1] + b][ci[0] + a] = { k: G.drag.p.et === 'fis' ? 'fis' : 'ok' }; });
