@@ -45,7 +45,7 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
   - Deux progressions se fusionnent par union : rien ne se perd d'un appareil à l'autre.
   - Seule exception, la remise à zéro : `epoch` en garde la date, et la fusion écarte tout ce qui la précède. Un import volontaire (fichier, code, sauvegarde) passe outre : c'est le moyen d'annuler une remise à zéro.
 - **Contenu déchiffré, packs importés et sources** : dans IndexedDB (`revisions`).
-- **Résumé** (`E.summary`, champ `vue` de la progression synchronisée) : écrit à chaque synchro pour le widget de l'iPhone et le brief du matin du cockpit. Il contient les chiffres affichés par l'appli (maîtrise prévue le jour de l'examen, avec 5 décimales, questions vues et solides, note estimée, objectif, série, programme des jours suivants), aucun texte de cours. Un champ renommé ou retiré casse ces deux lecteurs : augmenter `v` dans ce cas.
+- **Résumé** (`E.summary`, champ `vue` de la progression synchronisée) : écrit à chaque synchro pour le widget de l'iPhone et le brief du matin du cockpit. Il contient les chiffres affichés par l'appli (maîtrise prévue le jour de l'examen, avec 7 décimales, questions vues et solides, note estimée, objectif, série, programme des jours suivants), aucun texte de cours. Un champ renommé ou retiré casse ces deux lecteurs : augmenter `v` dans ce cas.
 - **Synchronisation iPhone et PC** : par un gist secret GitHub, avec un jeton saisi dans Réglages et gardé sur l'appareil. Le gist contient la progression et les cours importés ; ces derniers sont chiffrés avec le code d'accès (même méthode que `data.enc`). Un fichier de cours encore en clair (ancienne version) est relu, puis réécrit chiffré.
 
 ## Tests

@@ -456,10 +456,10 @@ test("summary : les chiffres de l'appli par matière, une matière sans contenu 
   P.ddev = { pc: { [E.keyOf(T0)]: { q: 7, ok: 5, s: { a: { q: 7, ok: 5 } } } } }; P.tdev = { pc: { [E.keyOf(T0)]: 700, [E.keyOf(T0 - 1)]: 650 } };
   const v = E.summary(ctx, { at: 1 }), a = v.s.find(x => x.id === 'a'), b = v.s.find(x => x.id === 'b'), h = v.s.find(x => x.id === 'h');
   assert.deepEqual(v.s.map(x => x.id), ['b', 'a', 'h'], "par date d'examen puis par ordre, sans la matière archivée");
-  const r = d => Math.round(E.mastery(ctx, 'a', null, d).r * 1e5) / 1e5;
+  const r = d => Math.round(E.mastery(ctx, 'a', null, d).r * 1e7) / 1e7;
   assert.deepEqual([a.r, a.r0, a.t, a.v, a.a, a.x, a.N, a.n], [r(T0 + 10), r(T0), 10, 4, 2, E.keyOf(T0 + 10), 'Droit A', 'A'], "maîtrise le jour de l'examen, exercices non comptés");
   assert.ok(a.r < a.r0, "la prévision est plus basse qu'aujourd'hui");
-  assert.ok(Math.abs(a.r - E.mastery(ctx, 'a', null, T0 + 10).r) <= 5e-6 && Math.abs(a.r * 1000 - Math.round(a.r * 1000)) > 1e-3, 'assez de décimales pour afficher des centièmes de pour cent');
+  assert.ok(Math.abs(a.r - E.mastery(ctx, 'a', null, T0 + 10).r) <= 5e-8 && Math.abs(a.r * 1000 - Math.round(a.r * 1000)) > 1e-3, 'assez de décimales pour afficher des centièmes de pour cent');
   assert.equal(b.r, b.r0, "examen passé : maîtrise d'aujourd'hui");
   assert.deepEqual([h.r, h.t, h.v, h.e, h.N], [0, 0, 0, null, 'Histoire'], 'matière sans contenu : présente, à zéro');
   assert.deepEqual([v.v, v.day, v.at, v.q, v.ok, v.sec, v.done, v.ser], [1, E.keyOf(T0), 1, 7, 5, 700, 1, 2]);
