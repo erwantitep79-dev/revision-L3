@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 test('les scripts du navigateur se compilent', () => {
-  for (const f of ['engine.js', 'app.js', 'sw.js']) assert.doesNotThrow(() => new vm.Script(read(f), { filename: f }), f);
+  for (const f of ['engine.js', 'app.js', 'sw.js', 'bix.js', 'jeux.js', 'arene.js']) assert.doesNotThrow(() => new vm.Script(read(f), { filename: f }), f);
 });
 
 test('le service worker met en cache des fichiers qui existent', () => {
@@ -32,13 +32,13 @@ test("tout ce que charge la page est mis en cache (sinon l'appli casse hors lign
   const files = JSON.parse(read('sw.js').match(/const FILES = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
   const refs = [...read('index.html').matchAll(/(?:src|href)="([^"#:]+)"/g)].map(x => x[1]);
   const icons = JSON.parse(read('manifest.webmanifest')).icons.map(i => i.src);
-  refs.concat(icons, ['data.enc']).forEach(f => assert.ok(files.includes(f), `${f} absent de FILES dans sw.js`));
+  const police = [...read('arene.css').matchAll(/url\(([^)]+)\)/g)].map(x => x[1]);
+  refs.concat(icons, police, ['data.enc', 'bixente.enc']).forEach(f => assert.ok(files.includes(f), `${f} absent de FILES dans sw.js`));
 });
 
 test('manifest et contenu chiffré lisibles', () => {
   const mf = JSON.parse(read('manifest.webmanifest'));
   assert.equal(mf.start_url, './');
   mf.icons.forEach(i => assert.ok(fs.existsSync(path.join(ROOT, i.src)), i.src));
-  const enc = JSON.parse(read('data.enc'));
-  ['v', 'it', 's', 'i', 'c', 'h'].forEach(k => assert.ok(k in enc, `data.enc : champ ${k}`));
+  for (const f of ['data.enc', 'bixente.enc']) { const enc = JSON.parse(read(f)); ['v', 'it', 's', 'i', 'c', 'h'].forEach(k => assert.ok(k in enc, `${f} : champ ${k}`)); assert.ok(enc.it >= 250000, `${f} : clé trop facile à deviner`); }
 });

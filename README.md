@@ -2,7 +2,7 @@
 
 Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FSRS), exercices de méthode (squelettes de cas pratique, conditions complètes, plans express), examens blancs minutés, QCM blancs, programme du jour recalculé selon les dates d'examen.
 
-- Contenu intégré chiffré (`data.enc`) ; progression, cours importés et sources restent sur l'appareil.
+- Deux comptes, Platini et Bixente : chacun a son contenu chiffré (`data.enc`, `bixente.enc`), son code, sa progression et sa synchro. Tout reste sur l'appareil.
 - Ajouter un cours : un pack JSON au format décrit dans `FORMAT_PACK.md`, vérifiable avant l'import par `node tools/check-pack.js mon-pack.json`.
 - Journées types (`journee.js` pour la logique, `journee-ui.js` pour l'affichage) : séquences d'exercices courts de méthode (dissertation, plans et problématiques à la chaîne sans limite, cas pratique, précolle), corrigées une question à la fois, avec un profil d'erreurs qui oriente les exercices suivants. Les révisions changent de priorité à l'approche de l'examen : à J-3 et J-2, peu de cours et beaucoup de méthode ; à J-1 et le jour même, seulement la forme de l'épreuve. Réglage « Approche des examens » pour revenir à l'ancien programme.
 
@@ -12,7 +12,13 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
 - **QCM blanc** (matières dont l'examen est un QCM) : sur la matière, 40 questions en 42 min ou 86 en 1 h 30, tirées au hasard ; sur un chapitre (par exemple un QCM blanc préparé en pack), toutes ses questions, 86 au plus, au même rythme. Pas de correction avant la fin, 1 point par bonne réponse et 0 sinon ; chrono à l'heure réelle. La note compte comme un examen blanc ; elle valide la journée à partir de 40 questions.
 - **Épreuves communes** (`GROUPS` dans `app.js`) : UE3 (droit du travail, procédure civile) et UE4 (droit des assurances, histoire du droit des contrats). Une seule date pour les deux matières ; examens blancs communs de 2 h quand les deux matières en ont. L'histoire du droit des contrats existe même avant l'import de son pack (`STUBS`).
 - **Signaler une erreur** : après chaque correction, et dans le bilan du QCM blanc. La liste (Réglages) se copie pour Claude, qui propose la correction du pack.
-- **Blocs** (Réglages, activés par défaut) : une matière à la fois pendant 2 h, examen le plus proche d'abord. Lancer soi-même un round d'une autre matière y déplace le bloc ; le bouton de fin de round continue la matière qu'on vient de choisir.
+- **Blocs** (Réglages, activés par défaut) : une matière à la fois, pendant 1 h à 2 h 30. Lancer soi-même un round d'une autre matière y déplace le bloc ; le bouton de fin de round continue la matière qu'on vient de choisir.
+- **Répartition entre les matières** (`E.blocRank`) : d'abord un examen à J-2 ou moins, puis une matière pas travaillée depuis 5 jours, puis les autres selon leur poids dans la moyenne, ce qui n'est pas encore sûr le jour de l'examen, les jours restants et le temps déjà donné. L'objectif du jour ne compte que les blocs qui tiennent dans la journée.
+- **Matière finie** (page de la matière) : plus de bloc, d'objectif ni de notion nouvelle ; elle reste ouverte à la main.
+- **Arène** (compte de Bixente) : rang fondé sur la maîtrise prévue (GOAT = 80 % dans chaque matière), quêtes du jour, tenues de la mascotte, vidéos, podcasts et trois jeux originaux. Une réponse donnée en jeu compte dans la mémorisation comme dans un round. Aucune mise ni argent.
+  - BÉTON : chaque pièce se gagne avec une bonne réponse ; une erreur livre un bloc fissuré, à réparer plus tard en répondant juste.
+  - CAPRA : sauter sur la dalle qui porte la bonne réponse ; à chaque refuge, mettre sa cagnotte à l'abri ou la laisser en jeu.
+  - LE VIDEUR : trier les cartes des séries « classement » contre la montre.
 - **Examens blancs** : le chrono suit l'heure réelle, écran verrouillé compris.
 
 ## Fichiers
@@ -22,15 +28,20 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
 | `index.html`, `app.css` | Page unique et styles (thème clair et sombre ; barre latérale sur PC, barre du bas sur téléphone). |
 | `engine.js` | Moteur sans interface : correction par mots-clés, FSRS, contrôle des packs, programme du jour, journée validée et série, estimation de note, fusion des progressions. Le même fichier sert au navigateur et à Node (tests, outil). |
 | `journee.js`, `journee-ui.js` | Journées types : logique et affichage. |
-| `app.js` | Interface : écrans, rounds, QCM et examens blancs, synchronisation, import et export. |
+| `app.js` | Interface : comptes (`COMPTES`), écrans, rounds, QCM et examens blancs, synchronisation, import et export. |
+| `arene.js`, `jeux.js`, `bix.js`, `arene.css` | Arène : écran et lecteur ; les trois jeux ; la mascotte (dessin vectoriel) ; thème noir et rose et styles. |
+| `polices/` | Police des titres de l'arène (Unbounded, licence OFL jointe). |
 | `sw.js` | Service worker : tout est mis en cache au premier lancement, puis l'appli marche sans réseau. |
-| `data.enc` | Contenu intégré chiffré : AES-GCM, clé tirée du code d'accès par PBKDF2-SHA-256. |
+| `data.enc`, `bixente.enc` | Contenu de chaque compte, chiffré : AES-GCM, clé tirée du code d'accès par PBKDF2-SHA-256. |
+| `bx/` | Vidéos et podcasts de Bixente, chiffrés avec une clé rangée dans `bixente.enc`. |
 | `tools/check-pack.js` | Vérifie un pack avec les règles de l'appli. |
+| `tools/chiffrer.js` | Chiffre ou relit le contenu d'un compte, chiffre un média. Le code passe par une variable d'environnement, jamais dans le dépôt. |
 | `tests/` | Tests du moteur, de l'outil et du site ; parcours complet dans un vrai navigateur dans `tests/e2e/`. |
 
 ## Données
 
 - **Progression** : dans le `localStorage` (`rv-progress-v2`) : cartes FSRS, journées par appareil, exercices, examens blancs, notes, questions signalées.
+  - Chaque compte a ses clés : celles d'origine pour Platini, suffixées `@bixente` pour Bixente (progression, code, cours importés, sauvegardes, jeton). Les fichiers de synchro sont séparés aussi.
   - Deux progressions se fusionnent par union : rien ne se perd d'un appareil à l'autre.
   - Seule exception, la remise à zéro : `epoch` en garde la date, et la fusion écarte tout ce qui la précède. Un import volontaire (fichier, code, sauvegarde) passe outre : c'est le moyen d'annuler une remise à zéro.
 - **Contenu déchiffré, packs importés et sources** : dans IndexedDB (`revisions`).
@@ -47,9 +58,15 @@ node tools/check-pack.js mon-pack.json    # vérifier un pack (--strict : échou
 node tests/e2e/smoke.js                   # parcours complet dans Chromium (Playwright requis, il n'est pas une dépendance du dépôt)
 ```
 
-Le parcours dans le navigateur construit un site de test avec un contenu fictif chiffré par le code « test », et un faux GitHub pour la synchro. Il ne touche ni au vrai `data.enc`, ni à une progression réelle, ni à GitHub. Il vérifie notamment : le déverrouillage, un round, l'objectif de questions et la journée validée, le QCM blanc et son chrono (matière et chapitre), le signalement, l'épreuve commune et l'examen d'histoire, l'examen blanc écran verrouillé, un pack piégé, le chiffrement des cours dans la synchro entre deux appareils, la remise à zéro qui tient malgré la synchro, la barre latérale sur PC.
+Le parcours dans le navigateur construit un site de test avec un contenu fictif chiffré par le code « test », et un faux GitHub pour la synchro. Il ne touche ni au vrai `data.enc`, ni à une progression réelle, ni à GitHub. Il vérifie notamment : le déverrouillage, un round, l'objectif de questions et la journée validée, le QCM blanc et son chrono (matière et chapitre), le signalement, l'épreuve commune et l'examen d'histoire, l'examen blanc écran verrouillé, un pack piégé, le chiffrement des cours dans la synchro entre deux appareils, la remise à zéro qui tient malgré la synchro, la barre latérale sur PC, la répartition entre les matières, les matières finies, la séparation des deux comptes, les trois jeux et le lecteur de podcasts.
 
 Les deux suites tournent sur GitHub Actions à chaque push (`.github/workflows/tests.yml`).
+
+## Mettre à jour le contenu d'un compte
+
+1. Relire le contenu : `RV_CODE=… node tools/chiffrer.js --lire bixente.enc contenu.json` (hors du dépôt).
+2. Modifier `contenu.json` (`packs`, `media.items`) et vérifier le pack avec `tools/check-pack.js`. Garder les `id` : la progression en dépend.
+3. Rechiffrer : `RV_CODE=… node tools/chiffrer.js contenu.json bixente.enc`. Un nouveau média se chiffre avec `--media` et prend un nouveau nom dans `bx/`.
 
 ## Publier une version
 

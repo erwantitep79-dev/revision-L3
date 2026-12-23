@@ -63,7 +63,7 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   const click = (sel, pg = page) => pg.click(sel);
   const tab = (k, pg = page) => pg.click(`nav.tabs [data-tab=${k}]`);
   const rv = (fn, arg, pg = page) => pg.evaluate(fn, arg);
-  const unlock = async pg => { await pg.goto(URL0); await pg.fill('#code', 'test'); await pg.click('[data-act=unlock]'); await pg.waitForSelector('nav.tabs'); };
+  const unlock = async (pg, id = 'platini', code = 'test') => { await pg.goto(URL0); await pg.click(`[data-act=compte][data-id=${id}]`); await pg.waitForSelector('#code'); await pg.fill('#code', code); await pg.click('[data-act=unlock]'); await pg.waitForSelector('nav.tabs'); };
   /* Répond juste à tout ce qui se présente, jusqu'au bilan */
   const playRun = async (pg = page, wrong = () => false) => {
     let guard = 0, n = 0;
@@ -86,6 +86,8 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
 
   /* Déverrouillage */
   await page.goto(URL0);
+  await page.waitForSelector('[data-act=compte]'); check(/Qui révise/.test(await text()) && /Platini/.test(await text()) && /Bixente/.test(await text()), 'appareil neuf : on choisit son compte');
+  await click('[data-id=platini]'); await page.waitForSelector('#code');
   await page.fill('#code', 'faux'); await click('[data-act=unlock]');
   await page.waitForSelector('#cerr:not([hidden])'); check(/Code incorrect/.test(await text()), 'mauvais code refusé');
   await page.fill('#code', 'test'); await click('[data-act=unlock]');
@@ -296,6 +298,59 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   g = await gros();
   check(g.s === 'qx' && /QCM/.test(g.txt) && g.bloc === null, `blocs désactivés : après un round choisi, le gros bouton reste sur sa matière (${g.txt})`);
   await clean('Bilan après un round choisi', p3);
+
+
+  /* ---------- V3.5 : programme réparti, matières finies ---------- */
+  const p4 = await device(); await unlock(p4);
+  const prog4 = await rv(() => [...document.querySelectorAll('.list [data-act=subject]')].map(x => x.dataset.s).join(), null, p4); check(prog4 === 'tst,qx,as', `contrats spéciaux et sociétés, finis, ne sont plus dans le programme du jour (${prog4})`);
+  const vus4 = new Set([await rv(() => window.__rv.currentBloc().s, null, p4)]);
+  for (let i = 0; i < 2; i++) { await click('[data-act=blocswitch]', p4); vus4.add(await rv(() => window.__rv.currentBloc().s, null, p4)); }
+  check(vus4.size === 3 && !vus4.has('cs') && !vus4.has('soc'), `« Changer de matière » fait le tour des 3 matières (${[...vus4].join(', ')})`);
+  check(await p4.$('[data-act=bloc60]'), 'blocs de 2 h et plusieurs matières : l\'appli propose des blocs d\'1 h'); await click('[data-act=bloc60]', p4);
+  check(await rv(() => window.__rv.P.settings.bloc === 60 && !document.querySelector('[data-act=bloc60]'), null, p4), 'un geste passe les blocs à 1 h');
+  await tab('subjects', p4); check(/finie/.test(await text(p4)), 'la matière finie est signalée dans Matières'); await click('[data-act=subject][data-s=cs]', p4);
+  await click('[data-act=pasfini]', p4); check(await rv(() => !window.__rv.isFini('cs') && window.__rv.E.activeSubjects(window.__rv.ctxNow()).some(a => a.s === 'cs' && !a.past), null, p4), 'une matière finie se remet au programme');
+  await p4.reload(); await p4.waitForSelector('nav.tabs'); check(await rv(() => !window.__rv.isFini('cs') && window.__rv.isFini('soc'), null, p4), 'le choix tient après rechargement');
+
+  /* ---------- V3.5 : compte de Bixente, arène, jeux, podcast ---------- */
+  const b = await device({ width: 390, height: 844 }, { isMobile: true, hasTouch: true });
+  await b.goto(URL0); await click('[data-id=bixente]', b); await b.waitForSelector('#code'); await b.fill('#code', 'test'); await click('[data-act=unlock]', b); await b.waitForSelector('#cerr:not([hidden])'); check(true, 'le code de Platini n\'ouvre pas le compte de Bixente');
+  await b.fill('#code', 'chevre'); await click('[data-act=unlock]', b); await b.waitForSelector('.ah');
+  check(/BIXENTE/.test(await text(b)) && /Chevreau/.test(await text(b)) && await rv(() => document.documentElement.dataset.theme === 'rose' && Object.keys(window.__rv.C.subjects).join() === 'ba,bb,bc', null, b), 'Bixente a son arène, son thème et ses seules matières'); await clean('arène', b);
+  await click('[data-act=dates]', b); const j20 = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10); for (const s of ['ba', 'bb', 'bc']) await b.fill(`[data-date=${s}]`, j20); await click('[data-act=datesok]', b);
+  check(await rv(d => Object.values(window.__rv.P.exams).every(e => e.date === d) && !document.querySelector('[data-act=dates]'), j20, b), 'les dates des partiels se règlent en une fois');
+  const etat = f => b.evaluate(f), repond = ok => b.evaluate(ok => { const G = window.RVJEUX.etat(), i = G.q.opts.findIndex(o => o && !!o.ok === ok); G.rep(i); }, ok), dors = ms => b.waitForTimeout(ms);
+  const jeu = async (id, s) => { await click(`[data-ar=jeu][data-id=${id}]`, b); await click(`[data-j=mat][data-s=${s}]`, b); await click('[data-j=jouer]', b); await b.waitForFunction(() => window.RVJEUX.actif()); };
+  /* CAPRA */
+  await jeu('capra', 'ba'); for (let i = 0; i < 5; i++) { await b.waitForFunction(() => window.RVJEUX.etat().ph === 'choix' && window.RVJEUX.etat().rep); await repond(true); } await b.waitForSelector('[data-j=abri]');
+  const cag = await etat(() => window.RVJEUX.etat().cag); await click('[data-j=abri]', b); check(cag > 0 && await etat(() => window.RVJEUX.etat().score) === cag, `CAPRA : 5 sauts justes, puis la cagnotte (${cag}) est mise à l'abri`);
+  await b.waitForFunction(() => window.RVJEUX.etat().ph === 'choix' && window.RVJEUX.etat().rep); await repond(false); await b.waitForSelector('[data-j=suite]'); check(await etat(() => window.RVJEUX.etat().vies === 2 && window.RVJEUX.etat().rate.length === 1) && /Parce que|Porte/.test(await text(b)), 'CAPRA : une mauvaise dalle coûte une vie et montre la réponse');
+  await click('[data-j=suite]', b); await click('.jh [data-j=quitter]', b); await b.waitForSelector('[data-j=rejouer]'); check(await rv(() => window.__rv.P.rec.best['jeu:capra'] > 0 && window.__rv.E.dayStats(window.__rv.P, window.__rv.E.today()).q === 6 && Object.keys(window.__rv.P.cards).length >= 5, null, b), 'les réponses du jeu comptent dans la mémoire et la journée'); await clean('fin de partie', b);
+  await click('[data-j=arene]', b); await b.waitForSelector('.ah');
+  /* BÉTON */
+  await jeu('beton', 'bb'); await b.evaluate(() => window.RVJEUX.etat().api.demande(0)); await repond(false); await click('[data-j=suite]', b); check(await etat(() => window.RVJEUX.etat().pieces[0].et === 'fis'), 'BÉTON : mauvaise réponse, le bloc est fissuré');
+  const pose = i => b.evaluate(i => { const G = window.RVJEUX.etat(), f = G.pieces[i].f; for (let y = 0; y < G.N; y++) for (let x = 0; x < G.N; x++) if (G.api.libre(f, x, y)) return G.api.pose(i, x, y); }, i);
+  await pose(0); await dors(250); for (const i of [1, 2]) { await b.evaluate(i => window.RVJEUX.etat().api.demande(i), i); await repond(true); await b.waitForFunction(() => !window.RVJEUX.etat().q); await pose(i); await dors(250); }
+  const gid = await etat(() => Object.keys(window.RVJEUX.etat().fis)[0]); await b.evaluate(g => window.RVJEUX.etat().api.repare(g), gid); await repond(true); await b.waitForFunction(() => !window.RVJEUX.etat().q); await dors(300);
+  check(await etat(() => Object.keys(window.RVJEUX.etat().fis).length === 0 && window.RVJEUX.etat().gr.flat().filter(Boolean).every(c => c.k === 'ok')), 'BÉTON : la bonne réponse répare le bloc');
+  /* glisser une vraie pièce au doigt (souris) */
+  await b.waitForFunction(() => window.RVJEUX.etat().pieces.some(Boolean)); await b.evaluate(() => window.RVJEUX.etat().api.demande(0)); await repond(true); await b.waitForFunction(() => !window.RVJEUX.etat().q); const av = await etat(() => window.RVJEUX.etat().poses);
+  const dep = await etat(() => { const G = window.RVJEUX.etat(), r = document.getElementById('jcv').getBoundingClientRect(), f = G.pieces[0].f; for (let y = 0; y < G.N; y++) for (let x = 0; x < G.N; x++) if (G.api.libre(f, x, y)) return { de: [r.left + G.tx + G.tw / 2, r.top + G.ty + G.th / 2], a: [r.left + G.bx + (x + f.w / 2) * G.c, r.top + G.by + (y + f.h / 2) * G.c] }; });
+  await b.mouse.move(...dep.de); await b.mouse.down(); await b.mouse.move(...dep.a, { steps: 6 }); await b.mouse.up(); check(await etat(() => window.RVJEUX.etat().poses) === av + 1, 'BÉTON : une pièce se glisse sur la grille');
+  await click('.jh [data-j=quitter]', b); await b.waitForSelector('[data-j=rejouer]'); await click('[data-j=arene]', b);
+  /* LE VIDEUR */
+  await jeu('videur', 'bc'); await b.waitForFunction(() => window.RVJEUX.etat().rep); await b.evaluate(() => { const G = window.RVJEUX.etat(); G.rep(G.q.it.c); }); await b.waitForFunction(() => window.RVJEUX.etat().n === 1 && window.RVJEUX.etat().rep); const tps = await etat(() => window.RVJEUX.etat().tps);
+  await b.evaluate(() => { const G = window.RVJEUX.etat(); G.rep(1 - G.q.it.c); }); check(await etat(() => window.RVJEUX.etat().tps) < tps - 2 && await etat(() => window.RVJEUX.etat().ok) === 1, 'LE VIDEUR : bonne porte comptée, mauvaise porte pénalisée');
+  await b.evaluate(() => { window.RVJEUX.etat().tps = 0.05; }); await b.waitForSelector('[data-j=rejouer]', { timeout: 9000 }); check(/temps écoulé/.test(await text(b)), 'LE VIDEUR : la partie s\'arrête au bout du temps'); await click('[data-j=arene]', b);
+  /* Podcast chiffré, puis test sur le chapitre */
+  await click('[data-ar=lire][data-id=p1]', b); await b.waitForSelector('#lecteur .ltx'); check(/Nina/.test(await b.innerText('#lecteur')), 'podcast : déchiffré, avec son texte'); await b.waitForSelector('[data-l=quiz].jgo', { timeout: 15000 });
+  check(await rv(() => window.__rv.P.vus.p1.fin > 0, null, b), 'podcast terminé : noté'); await click('[data-l=quiz].jgo', b); await b.waitForSelector('.run'); check(/ba|B1|Test/.test(await text(b)), 'fin du podcast : 10 questions sur le chapitre'); await click('[data-act=quit]', b); await click('[data-act=quitok]', b); await b.waitForSelector('nav.tabs');
+  /* Synchro séparée, puis changement de compte */
+  await tab('settings', b); await b.fill('#tok', 'ghp_' + 'b'.repeat(36)); await click('[data-act=syncon]', b); for (let i = 0; i < 40 && !Object.values(GISTS).some(g => g.files['revisions-progression-bixente.json']); i++) await dors(150);
+  const gb = Object.values(GISTS).find(g => g.files['revisions-progression-bixente.json']); check(gb && !gb.files['revisions-progression-v2.json'], 'synchro : Bixente a son propre fichier, à part de celui de Platini');
+  const cartesB = await rv(() => Object.keys(window.__rv.P.cards).length, null, b); await tab('settings', b); await click('[data-act=comptes]', b); await click('[data-id=platini]', b); await b.waitForSelector('#code'); await b.fill('#code', 'test'); await click('[data-act=unlock]', b); await b.waitForSelector('nav.tabs');
+  check(/PLATINI/.test(await text(b)) && await rv(() => Object.keys(window.__rv.P.cards).length === 0 && !document.querySelector('nav.tabs [data-tab=arene]') && !document.documentElement.dataset.theme && !localStorage.getItem('rl3-gh'), null, b), 'sur le même appareil, Platini retrouve ses cours : rien ne se mélange');
+  await tab('settings', b); await click('[data-act=comptes]', b); await click('[data-id=bixente]', b); await b.waitForSelector('.ah'); check(await rv(() => Object.keys(window.__rv.P.cards).length, null, b) === cartesB, 'retour chez Bixente sans code, progression intacte');
 
   check(!errors.length, 'aucune erreur JavaScript' + (errors.length ? ' : ' + errors.slice(0, 4).join(' | ') : ''));
   await browser.close(); server.close(); ghServer.close();

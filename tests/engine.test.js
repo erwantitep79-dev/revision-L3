@@ -536,3 +536,27 @@ test("objectif du jour : seules les matières qui auront un bloc aujourd'hui le 
   const apres = E.computeGoal(Object.assign({}, ctx, { blocDay: 1 }));
   assert.equal(apres.per.c.q, 20, "une matière déjà travaillée aujourd'hui garde sa place"); assert.ok(apres.per.a.q < 20);
 });
+
+/* ---------- Comptes et arène ---------- */
+test('matière finie : hors programme, objectif et point faible, mais ses cartes restent', () => {
+  const ctx = five(); ctx.P.fini = { a: 1000 };
+  assert.ok(E.activeSubjects(ctx).find(x => x.s === 'a').past); assert.equal(E.computeGoal(ctx).per.a, undefined); assert.notEqual(E.nextActivity(ctx, 10).next.s, 'a');
+  ctx.P.fini.a = -2000; assert.equal(E.activeSubjects(ctx).find(x => x.s === 'a').past, false, 'remise au programme');
+});
+test('fusion : matière finie, vidéos vues et tenues', () => {
+  const A = Object.assign(E.blankP(), { fini: { a: 1000 }, vus: { v1: { t: 30, fin: 0, u: 5 }, v2: { t: 0, fin: 9, u: 9 } }, tenues: { casque: 1 } });
+  const B = Object.assign(E.blankP(), { fini: { a: -2000 }, vus: { v1: { t: 80, fin: 0, u: 8 }, v2: { t: 12, fin: 0, u: 12 } }, tenues: { chaine: 2 } });
+  [E.merge(A, B), E.merge(B, A)].forEach(m => { assert.equal(m.fini.a, -2000, 'le choix le plus récent'); assert.equal(m.vus.v1.t, 80); assert.equal(m.vus.v2.fin, 9, 'vue un jour = vue'); assert.deepEqual(Object.keys(m.tenues).sort(), ['casque', 'chaine']); });
+});
+test('rang : la maîtrise réelle, et GOAT seulement si chaque matière est à 80 %', () => {
+  const ctx = five(), su = s => ctx.items.filter(i => i.s === s).forEach(i => { ctx.P.cards[i.id] = { s: 400, d: 3, n: 6, g: 3, f: T0 - 9, last: T0, due: T0 + 90 }; });
+  assert.equal(E.rang(ctx).nom, 'Chevreau'); ['a', 'b', 'c', 'd'].forEach(su); assert.notEqual(E.rang(ctx).nom, 'GOAT', 'une matière à zéro : pas de GOAT'); su('e'); assert.equal(E.rang(ctx).nom, 'GOAT'); assert.equal(E.rang(ctx).next, null);
+});
+test("arène : trèfles, écoute et quêtes s'additionnent entre appareils", () => {
+  const P = E.blankP(), k = E.keyOf(T0); P.ddev = { x: { [k]: { q: 1, s: {}, tr: 5, md: 60, jx: { capra: 1 }, qs: { b: 1 } } }, y: { [k]: { q: 2, s: {}, tr: 7, jx: { capra: 2, beton: 1 } }, '2026-01-01': { tr: 3 } } };
+  const j = E.jourArene(P, T0); assert.equal(j.tr, 12); assert.equal(j.md, 60); assert.deepEqual(j.jx, { capra: 3, beton: 1 }); assert.ok(j.qs.b); assert.equal(E.trefles(P), 15);
+});
+test('question courte des jeux et format « cours »', () => {
+  const it = E.normItem({ id: 'x.1', matiere: 'x', question: 'Q ?', reponse: 'R', leurres: ['a', 'b', 'c'], mini: { q: 'q ?', a: 'r', l: ['s', 't'] } }); assert.deepEqual(it.j, { q: 'q ?', a: 'r', l: ['s', 't'] });
+  assert.ok(E.FORMATS.includes('cours')); assert.deepEqual(E.PROD_QUOTA.cours, { conditions: 4 });
+});

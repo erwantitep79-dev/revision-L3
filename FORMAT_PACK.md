@@ -30,7 +30,7 @@ Les questions sont reliées à la progression par leur `id` : réimporter un pac
 - `id` du pack : unique, en minuscules, sans espace. Les `id` des contenus intégrés (`l3-majeures`, `l3-mineures`, `mode-colle-majeures`, `l3-mineures-blancs`) sont réservés.
 - `matieres[].id` : court et stable. Les items s'y rattachent par `"matiere"`.
 - `chapitres[].id` : unique dans la matière. `noyau`, `pieges` : HTML simple (listes, gras, tableaux), facultatifs. Le noyau s'affiche au premier contact avec le chapitre.
-- `examen.format` : `cas`, `dissertation`, `commentaire`, `qcm` ou `oral`. Il décide des exercices de production proposés chaque jour.
+- `examen.format` : `cas`, `dissertation`, `commentaire`, `qcm`, `oral` ou `cours` (questions de cours). Il décide des exercices de production proposés chaque jour.
 
 ## Les six types d'items
 
@@ -54,6 +54,7 @@ Champs communs : `id` (unique dans tous les packs : préfixe par la matière, ex
 
 - `leurres` : **3**, plausibles, **de même longueur** que la bonne réponse ; aucun mot absolu (« toujours », « jamais ») réservé aux leurres. L'appli mélange l'ordre à chaque affichage.
 - `vf` et `trou` : facultatifs mais très utiles (formats plus durs quand la notion progresse). La phrase à trou contient `___`.
+- `mini` (facultatif) : question courte pour les jeux de l'arène, `{ "q": "Taux normal de l'IS ?", "a": "25 %", "l": ["15 %", "33 %"] }`. Réponses de 25 caractères au plus.
 - `mots_cles` : liste de **groupes** ; chaque groupe doit être trouvé dans la réponse écrite ; dans un groupe, les **variantes** sont acceptées. Mettre des débuts de mots sans accents (`"requalif"` accepte « requalifier », « requalification »). Pour une réponse qui commence par oui ou non : `["+", [..], [..]]` (oui attendu) ou `["-", ...]` (non attendu).
 
 ### 2. `classement` (défis : ranger une situation dans une catégorie)
