@@ -49,7 +49,7 @@
 .jmat button{flex:none;min-height:40px;padding:8px 15px;border-radius:99px;border:1.5px solid #463354;background:transparent;color:#fff3f9;font-weight:650;font-size:14.5px;cursor:pointer}
 .jmat button[aria-pressed=true]{background:#ff4fa3;border-color:#ff4fa3;color:#1a0510}
 .af{margin-top:26px}.af+.at{margin-top:14px}
-.av{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px 6px;scroll-snap-type:x proximity;scrollbar-width:none}.av::-webkit-scrollbar{display:none}
+.av{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px 6px;scroll-snap-type:x proximity;scrollbar-width:none}.av::-webkit-scrollbar{display:none}
 .avc{flex:0 0 132px;scroll-snap-align:start;scroll-margin-left:16px;border:0;background:transparent;padding:0;text-align:left;cursor:pointer;color:inherit}
 .avc b{display:block;font-size:13.5px;line-height:1.28;margin-top:8px;font-weight:650}
 .avp{position:relative;display:block;height:235px;border-radius:16px;overflow:hidden;background:#2a0f24 center/cover}

@@ -1528,8 +1528,8 @@ function onTick() {
   const d = document.getElementById('tday'); if (d) d.textContent = "Aujourd'hui " + fmtMin(todaySec());
   const ac = document.getElementById('atclock'); if (ac && P.atelier) { ac.textContent = atClockTxt(P.atelier); ac.classList.toggle('warn2', atEl(P.atelier) > AFMT[P.atelier.fmt].m * 60000); }
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && P) saveNow(); });
-window.addEventListener('pagehide', () => { if (P) saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && P && C) saveNow(); }); /* rien à garder tant qu'aucun compte n'est ouvert */
+window.addEventListener('pagehide', () => { if (P && C) saveNow(); });
 
 /* ---------- Synchronisation iPhone et PC par un gist secret GitHub (même jeton que l'ancienne appli) ---------- */
 /* Chaque compte a son jeton et ses fichiers : deux comptes sur le même GitHub ne se mélangent pas. */
@@ -1957,7 +1957,7 @@ document.addEventListener('keydown', ev => {
 /* ---------- Mises à jour : la nouvelle version se charge d'elle-même, sauf en pleine séance ---------- */
 if ('serviceWorker' in navigator) {
   const hadCtl = !!navigator.serviceWorker.controller; let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && !busy()) { reloaded = true; if (P) saveNow(); location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded && !busy()) { reloaded = true; if (P && C) saveNow(); location.reload(); } });
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
 window.__rv = { get ACC() { return ACC; }, jeuChoisir, isFini, get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN, atDraw, atPrompt, parseCorr, subj };
@@ -1995,6 +1995,6 @@ RVARENE.init({
 });
 { const r = document.documentElement; if (ME.theme) r.dataset.theme = ME.theme; else delete r.dataset.theme; if (ME.theme === 'rose') document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = '#0b080d'; }); }
 boot();
-async function dailyBackup() { try { const b = (await IDB.get('kv', kv('backups'))) || {}, k = KEY(); if (!b[k] && P) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, kv('backups')); } } catch (e) {} }
+async function dailyBackup() { try { const b = (await IDB.get('kv', kv('backups'))) || {}, k = KEY(); if (!b[k] && P && C) { b[k] = JSON.stringify(P); Object.keys(b).sort().slice(0, -7).forEach(x => delete b[x]); await IDB.put('kv', b, kv('backups')); } } catch (e) {} }
 setTimeout(dailyBackup, 6000);
 })();
