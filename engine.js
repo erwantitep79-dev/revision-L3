@@ -660,13 +660,13 @@ E.timeByDay = P => { const o = {}; Object.values(P.tdev || {}).forEach(d => Obje
        p : programme d'aujourd'hui et des 3 jours suivants (tel qu'il sera si rien n'est fait d'ici là), [{ day, q, sec, per : { matière : [questions, révisions dues] }, prod }] } */
 E.summary = function (ctx, opt) {
   opt = opt || {};
-  const P = ctx.P, t = ctx.today, k = E.keyOf(t), qg = opt.qgoal > 0 ? opt.qgoal : 0, r3 = x => Math.round((x || 0) * 1000) / 1000, ds = E.dayStats(P, t);
+  const P = ctx.P, t = ctx.today, k = E.keyOf(t), qg = opt.qgoal > 0 ? opt.qgoal : 0, r5 = x => Math.round((x || 0) * 1e5) / 1e5, ds = E.dayStats(P, t); /* 5 décimales : le widget et le cockpit affichent des centièmes de pour cent */
   const prog = (g, d) => { const per = {}; Object.keys(g.per || {}).forEach(s => { const x = g.per[s]; if (x.q || x.due) per[s] = [x.q || 0, x.due || 0]; }); return { day: E.keyOf(d), q: g.q || 0, sec: g.sec || 0, per, prod: g.prod || {} }; };
   const p = [0, 1, 2, 3].map(i => prog(i === 0 && opt.goal && opt.goal.day === t ? opt.goal : E.computeGoal(Object.assign({}, ctx, { today: t + i })), t + i));
   const ordre = s => (ctx.subjects[s] && ctx.subjects[s].ordre) || 0;
   const s = E.activeSubjects(ctx).sort((a, b) => (a.xd == null ? 9e9 : a.xd) - (b.xd == null ? 9e9 : b.xd) || ordre(a.s) - ordre(b.s)).map(a => {
     const sj = ctx.subjects[a.s] || {}, m = E.mastery(ctx, a.s, null, a.xd != null ? Math.max(t, a.xd) : t), es = E.estimate(ctx, a.s);
-    return { id: a.s, n: sj.court || sj.nom || a.s, N: sj.nom || a.s, x: a.xd != null ? E.keyOf(a.xd) : '', r: r3(m.r), r0: r3(E.mastery(ctx, a.s, null, t).r), t: m.tot, v: m.seen, a: m.acq, e: es && !es.none && Number.isFinite(es.c) ? [es.c, es.lo, es.hi] : null };
+    return { id: a.s, n: sj.court || sj.nom || a.s, N: sj.nom || a.s, x: a.xd != null ? E.keyOf(a.xd) : '', r: r5(m.r), r0: r5(E.mastery(ctx, a.s, null, t).r), t: m.tot, v: m.seen, a: m.acq, e: es && !es.none && Number.isFinite(es.c) ? [es.c, es.lo, es.hi] : null };
   });
   return { v: 1, day: k, at: opt.at || Date.now(), g: qg || p[0].q, mine: qg ? 1 : 0, q: ds.q || 0, ok: ds.ok || 0, sec: E.timeByDay(P)[k] || 0, done: E.dayValid(P, t, qg, { ctx }) ? 1 : 0, ser: opt.ser != null ? opt.ser : E.streak(P, t, qg, ctx), s, p };
 };

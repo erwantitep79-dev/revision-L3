@@ -1,6 +1,6 @@
 /* Révisions : tout est mis en cache au premier lancement, puis l'appli marche sans réseau.
    Changer V à chaque mise à jour : l'appli se recharge d'elle-même à l'ouverture (sauf en pleine séance). */
-const V = 'rv-2026-12-23-b';
+const V = 'rv-2026-12-23-c';
 /* Vidéos et podcasts (dossier bx) : gardés à part, ils survivent aux mises à jour de l'appli. Leur nom change avec leur contenu. */
 const MEDIA = 'rv-media-1';
 const FILES = ['./', 'index.html', 'app.css', 'engine.js', 'journee.js', 'journee-ui.js', 'app.js', 'arene.css', 'bix.js', 'jeux.js', 'arene.js', 'polices/unbounded.woff2', 'data.enc', 'bixente.enc', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-bix-180.png', 'icon-bix-512.png', 'FORMAT_PACK.md'];
