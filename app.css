@@ -220,7 +220,7 @@ span.dfb{cursor:default;min-width:0;gap:6px}.dfb.ok{background:var(--ok2);border
 .dfr b{font-size:16px;font-weight:750;font-variant-numeric:tabular-nums}
 .dfh{display:flex;gap:14px;align-items:center;margin-bottom:12px}.dfh h3,.dfh p{margin:0}
 .dfc.du{border-color:var(--acc)}
-.dfn{display:flex;align-items:center;gap:14px}.dfn canvas{width:120px;height:130px;flex:none}.dfn p{margin:0 0 6px;color:var(--mut)}
+.dfn{display:flex;align-items:center;gap:14px}.dfn canvas{width:120px;height:130px;flex:none}.dfn p{margin:0 0 6px;color:var(--mut)}.dfn>div{min-width:0}.dfn .chip{white-space:normal;line-height:1.35;border-radius:14px}
 .dfg{display:block;font-size:46px;font-weight:800;letter-spacing:-.04em;line-height:1}.dfg small{font-size:20px;font-weight:650;color:var(--mut);letter-spacing:0}
 .dfn.ok .dfg{color:var(--ok)}:root[data-theme=rose] .dfg{font-family:Unbounded,var(--font)}
 .dfx .dfa{margin:8px 0}.dfx p.small{margin:6px 0}
