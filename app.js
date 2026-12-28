@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '3.5.1 (23 déc. 2026)';
+const VERSION = '3.6 (28 déc. 2026)';
 /* ---------- Comptes (V3.5) ----------
    Un compte = un contenu chiffré et un code. Platini garde les clés de stockage d'origine ; les autres comptes ont les leurs (suffixe « @compte »).
    Rien n'est partagé : code, progression, cours importés, sources, sauvegardes, jeton et fichiers de synchro. */
@@ -18,8 +18,8 @@ const kv = k => k + SFX;
 const SIZES = [10, 15, 20];
 /* Les exercices « conditions » servent de questions de cours quand l'épreuve en est faite (compte de Bixente) */
 const COURS = !!SFX;
-const PRODN = { squelette: 'Squelettes de cas pratique', conditions: COURS ? 'Questions de cours' : 'Conditions complètes', plan: 'Plan express' };
-const PROD1 = { squelette: 'squelette', conditions: COURS ? 'questions de cours' : 'conditions complètes', plan: 'plan express' };
+const PRODN = { squelette: 'Squelettes de cas pratique', conditions: COURS ? 'Questions de cours' : 'Conditions complètes', plan: 'Plan express', calcul: 'Atelier de calcul' };
+const PROD1 = { squelette: 'squelette', conditions: COURS ? 'questions de cours' : 'conditions complètes', plan: 'plan express', calcul: 'calculs' };
 const FMTN = { cas: 'Cas pratique', dissertation: 'Dissertation', commentaire: "Commentaire d'arrêt", qcm: 'QCM', oral: 'Oral', cours: 'Questions de cours' };
 /* Épreuves communes : une seule épreuve de 2 h pour deux matières (livret L3 droit privé 2026-2027). La date est la même pour les deux.
    Une matière d'une épreuve commune existe même sans contenu (STUBS) : son examen compte, et son pack s'y range dès l'import. */
@@ -27,7 +27,7 @@ const GROUPS = SFX ? [] : [{ id: 'ue3', nom: 'UE3', s: ['trav', 'pc'], duree: 12
 const STUBS = { hdc: { nom: 'Histoire du droit des contrats', court: 'Hist. contrats', examen: { format: 'dissertation', duree: 60, label: 'UE4 · épreuve commune de 2 h avec le droit des assurances : une question (5 pts) et une problématique avec plan en deux parties (15 pts)' } } };
 const groupOf = s => GROUPS.find(g => g.s.includes(s)) || null;
 const partners = s => { const g = groupOf(s); return g ? g.s.filter(x => x !== s && C.subjects[x]) : []; };
-const FIELDN = { forme: 'Forme sociale et risque des associés', date: 'Date des faits et régime applicable', probleme: 'Problème de droit (une question)', regle: 'Règle et texte (article, arrêt)', conditions: "Conditions d'application", exception: "Exception ou limite (l'argument adverse)", conclusion: 'Solution' };
+const FIELDN = { forme: 'Forme sociale et risque des associés', date: 'Date des faits et régime applicable', probleme: 'Problème de droit (une question)', regle: 'Règle et texte (article, arrêt)', conditions: "Conditions d'application", exception: "Exception ou limite (l'argument adverse)", conclusion: 'Solution', calcul: 'Calculs' };
 const FIELDW = { forme: 10, date: 5, probleme: 20, regle: 20, conditions: 25, exception: 15, conclusion: 10 };
 const PLANF = [['pb', 'Problématique'], ['I', 'I.'], ['IA', 'A.'], ['IB', 'B.'], ['II', 'II.'], ['IIA', 'A.'], ['IIB', 'B.'], ['refs', 'Ce que tu mettrais dedans : articles, arrêts, idées (en vrac)']];
 const PLAN_GRID = ['Ma problématique est une vraie question, à laquelle mon plan répond.', 'Mes titres répondent au sujet : ce ne sont pas des thèmes de cours.', 'Le I et le II avancent une idée chacun (pas « règle / exception » plaqué).', "Chaque partie contient une règle et sa limite ou son exception.", 'Mes titres sont courts, sans verbe conjugué, et parallèles.', 'Je n\'ai rien mis hors sujet (vérifie la délimitation).'];
@@ -118,7 +118,8 @@ function qState() {
   const g = goal(), t = T(), ctx = ctxNow(), done = E.dayStats(P, t).q || 0, mine = qgoal(), target = mine || g.q;
   return { auto: g.q, mine, target, done, reached: done >= target, valid: E.dayValid(P, t, mine, { ctx }), left: mine ? E.prodLeft(P, t, ctx) : null, blank: E.blankDone(P, t) };
 }
-const PRODC = { squelette: ['squelette de cas pratique', 'squelettes de cas pratique'], conditions: COURS ? ['question de cours', 'questions de cours'] : ['exercice de conditions', 'exercices de conditions'], plan: ['plan express', 'plans express'] };
+const PRODC = { squelette: ['squelette de cas pratique', 'squelettes de cas pratique'], conditions: COURS ? ['question de cours', 'questions de cours'] : ['exercice de conditions', 'exercices de conditions'], plan: ['plan express', 'plans express'], calcul: ['calcul', 'calculs'] };
+const PRODS = ['conditions', 'calcul', 'squelette', 'plan'], prodN = k => (k === 'plan' ? 1 : k === 'calcul' ? 2 : 3);
 const prodTxt = left => { const a = Object.keys(left).map(k => pl(left[k], (PRODC[k] || [k])[0], (PRODC[k] || [k, k + 's'])[1])); return a.length > 1 ? a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1] : (a[0] || ''); };
 function setQGoal(v) {
   v = Math.min(2000, Math.max(0, Math.round(+v || 0)));
@@ -336,6 +337,7 @@ function render() {
   } catch (e) { console.error(e); h = `<p class="err">Erreur d'affichage : ${esc(e.message)}</p><button class="btn" data-tab="today">Accueil</button>`; }
   APP.innerHTML = `<div class="wrap hasnav">${h}</div>${tabsHtml()}${sheetHtml()}`;
   if (VIEW === 'arene') RVARENE.monte();
+  if (VIEW === 'end' && LASTEND && LASTEND.kind === 'defb') RVDEFS.monte(LASTEND);
 }
 
 /* ---------- Aujourd'hui ---------- */
@@ -344,6 +346,7 @@ function nextLabel(nx) {
   if (nx.k === 'review') { const ss = [...new Set(nx.ids.map(id => C.byId[id] && C.byId[id].s))].filter(Boolean).map(court); return `Réviser · ${pl(nx.n, 'question')}${ss.length ? ' · ' + ss.join(', ') : ''}`; }
   if (nx.k === 'learn') return `Apprendre · ${court(nx.s)} · ${pl(nx.n, 'notion nouvelle', 'notions nouvelles')}`;
   if (nx.k === 'prod') return `${cap(PROD1[nx.type])} · ${court(nx.s)} · ${nx.n}`;
+  if (nx.k === 'defs') return `Contrôle de définitions · ${court(nx.s)}`;
   if (qgoal() && (E.dayStats(P, T()).q || 0) < qgoal()) return `Continuer · ${pl(size(), 'question')} · objectif ${qgoal()}`;
   return 'Objectif atteint · round bonus';
 }
@@ -367,8 +370,8 @@ function todayView() {
   const bt = (P.sched || []).filter(x => E.dayOf(x.day) === t && C.byId[x.item] && !P.blanks.some(b => b.item === x.item && b.done && E.dayOf(b.day) === t));
   bt.forEach(x => { const it = C.byId[x.item]; h += `<div class="card"><div class="kind">Prévu aujourd'hui</div><h3>Examen blanc · ${esc(it.titre)}</h3><p class="small mut">${esc(court(it.s))} · ${fmtMin(it.duree * 60)} · sans support. Le sujet s'affiche quand le chrono démarre.</p><button class="btn wide" data-act="blankask" data-id="${esc(it.id)}">Commencer l'examen blanc</button></div>`; });
   const qDone = ds.q || 0, prodDone = k => Object.keys(ds.prod || {}).filter(x => x.endsWith(':' + k)).reduce((a, x) => a + ds.prod[x], 0), qs = qState();
-  const progDone = !(na.next && ['review', 'learn', 'prod'].includes(na.next.k));
-  const remQ = Math.max(0, qs.target - qDone), remSec = remQ * ctx.pace + Object.keys(g.prod).reduce((a, k) => a + Math.max(0, g.prod[k] - prodDone(k)) * ({ squelette: 330, conditions: 120, plan: 780 }[k] || 120), 0);
+  const progDone = !(na.next && ['review', 'learn', 'prod', 'defs'].includes(na.next.k));
+  const remQ = Math.max(0, qs.target - qDone), remSec = remQ * ctx.pace + Object.keys(g.prod).reduce((a, k) => a + Math.max(0, g.prod[k] - prodDone(k)) * (E.PROD_SEC[k] || 120), 0);
   const remRounds = Math.ceil(remQ / size()) + Object.keys(g.prod).reduce((a, k) => a + Math.ceil(Math.max(0, g.prod[k] - prodDone(k)) / (k === 'plan' ? 1 : 3)), 0);
   const totSec = Object.values(E.timeByDay(P)).reduce((a, x) => a + x, 0);
   let lateTxt = ''; { const bud = +P.settings.budget || 0, tbd = E.timeByDay(P); if (bud && Object.keys(tbd).length >= 3) { const avg = [1, 2, 3].reduce((a, i) => a + (tbd[E.keyOf(t - i)] || 0), 0) / 3; if (avg < bud * 60 * 0.7) lateTxt = `<p class="small" style="color:var(--ko);margin:0 0 10px"><b>En retard sur ton temps visé :</b> ${fmtMin(avg)} par jour ces 3 derniers jours, contre ${bud} min visées.</p>`; } }
@@ -621,7 +624,7 @@ function subjectView() {
   h += `<div class="card"><div class="row sb small"><span>Notions vues</span><b>${m.seen} / ${m.tot}</b></div>${bar(m.tot ? m.seen / m.tot * 100 : 0)}<div class="row sb small" style="margin-top:8px"><span>Maîtrise prévue ${xd != null ? 'le jour de l\'examen' : 'aujourd\'hui'}</span><b>${pct(m.r)} %</b></div>${bar(m.r * 100, 'ok')}
     <div class="grid2" style="margin-top:12px"><button class="btn" data-act="subjround" ${itemsOf(s, i => E.MEMORY[i.type]).length ? '' : 'disabled'}>Réviser la matière</button>${qcmOnly(s) ? `<button class="btn ghost" data-act="qcmbask" data-s="${esc(s)}" ${qcmPool(s).length >= 10 ? '' : 'disabled'}>QCM blanc chronométré</button>` : `<button class="btn ghost" data-act="subjwrite" ${itemsOf(s, i => i.type === 'notion' && i.kw && E.specGroups(i.kw).length).length ? '' : 'disabled'}>Écrire des réponses</button>`}</div>${(C.seed.tensions || {})[s] ? `<button class="btn ghost wide" style="margin-top:8px" data-act="tensions" data-s="${esc(s)}">Tensions de la matière</button>` : ''}${(P.exams[s] || {}).format === 'dissertation' ? `<button class="btn ghost wide" style="margin-top:8px" data-act="atelier" data-s="${esc(s)}">Atelier dissertation</button>` : ''}</div>`;
   h += `<button class="btn ghost wide" style="margin-top:10px" data-act="jr-setup" data-force="1" data-s="${esc(s)}">Journée type pour cette matière</button>`;
-  const types = ['squelette', 'conditions', 'plan'].filter(k => itemsOf(s, i => i.type === k).length);
+  const types = PRODS.filter(k => itemsOf(s, i => i.type === k).length);
   const nB = blanksOf(s).length;
   if (types.length || nB) {
     h += `<h2>Méthode et production</h2><div class="grid2">${types.map(k => { const its = itemsOf(s, i => i.type === k), done = its.filter(i => P.cards[i.id] && P.cards[i.id].n).length; return `<button class="item" data-act="prodstart" data-k="${k}"><b>${PRODN[k]}</b><span class="small mut">${done}/${its.length} faits</span></button>`; }).join('')}${nB ? `<button class="item" data-act="blanks"><b>Examens blancs</b><span class="small mut">${pl(nB, 'sujet')} · ${P.blanks.filter(b => b.s === s && b.done).length} fait(s)</span></button>` : ''}</div>`;
@@ -633,7 +636,7 @@ function subjectView() {
     const mm = E.mastery(ctx, s, c.id, xd != null ? Math.max(t, xd) : t); if (!mm.tot && !itemsOf(s, i => i.ch === c.id).length && !c.noyau) return;
     h += `<button class="item" data-act="chapter" data-ch="${esc(c.id)}"><div class="h"><b>${esc(c.code ? c.code + ' · ' + c.t : c.t)}</b><span class="small mut">${mm.seen}/${mm.tot}</span></div>${bar(mm.r * 100)}</button>`;
   });
-  h += `</div>`;
+  h += `</div>${RVDEFS.section(s)}`;
   const srcs = SOURCES.filter(x => x.s === s);
   h += `<h2>Sources du cours</h2>${srcs.length ? `<div class="list">${srcs.map(x => `<div class="item" style="cursor:default"><div class="h"><b>${esc(x.name)}</b><span class="small mut">${x.size ? Math.max(1, Math.round(x.size / 1024)) + ' Ko' : ''}</span></div><div class="row"><button class="btn ghost" data-act="srcopen" data-id="${esc(x.id)}">Ouvrir</button><button class="btn quiet" data-act="srcdel" data-id="${esc(x.id)}">Retirer</button></div></div>`).join('')}</div>` : '<p class="small mut">Aucune source : ajoute tes PDF, Word, photos ou notes depuis « Ajouter un cours ».</p>'}`;
   const pk = C.packs[sj.pack];
@@ -643,7 +646,7 @@ function subjectView() {
 function chapterView() {
   const s = SUBJ, c = subj(s).chapters.find(x => x.id === CHAP); if (!c) { VIEW = 'subject'; return subjectView(); }
   const its = itemsOf(s, i => i.ch === c.id), mem = its.filter(i => E.MEMORY[i.type]), kw = mem.filter(i => i.kw && E.specGroups(i.kw).length);
-  const pr = ['squelette', 'conditions', 'plan'].map(k => [k, its.filter(i => i.type === k)]).filter(x => x[1].length);
+  const pr = PRODS.map(k => [k, its.filter(i => i.type === k)]).filter(x => x[1].length);
   let h = `<button class="btn quiet" data-act="subject" data-s="${esc(s)}">← ${esc(subj(s).nom)}</button><div class="top"><h1 style="font-size:21px">${esc((c.code ? c.code + ' · ' : '') + c.t)}</h1></div>`;
   h += `<div class="grid2" style="margin-bottom:14px"><button class="btn" data-act="chround" ${mem.length ? '' : 'disabled'}>Réviser le chapitre</button>${qcmOnly(s) ? '' : `<button class="btn ghost" data-act="chwrite" ${kw.length ? '' : 'disabled'}>Écrire (${kw.length})</button>`}<button class="btn ghost" data-act="chtest" ${mem.length >= 8 ? '' : 'disabled'}>Test chrono · 20 questions en 10 min</button>${qcmOnly(s) ? (n2 => `<button class="btn ghost" data-act="qcmbask" data-s="${esc(s)}" data-ch="${esc(c.id)}" ${n2 >= 10 ? '' : 'disabled'}>QCM blanc · ${pl(n2, 'question')} · ${fmtMin(qcmbLimit(n2))}</button>`)(qcmbChN(s, c.id)) : ''}${pr.map(([k, l]) => `<button class="btn ghost" data-act="chprod" data-k="${k}">${PRODN[k]} (${l.length})</button>`).join('')}</div>`;
   if (c.noyau) h += `<div class="card"><h3>Le noyau</h3><div class="core">${c.noyau}</div></div>`;
@@ -819,7 +822,7 @@ function progressView() {
     h += `<div class="row sb small" style="margin-top:12px"><span>Maîtrise prévue ${xd != null ? "le jour de l'examen" : "aujourd'hui"}</span><b>${pct(m.r)} %</b></div>${bar(m.r * 100, 'ok')}<p class="tiny soft" style="margin:4px 0 0">${m.seen}/${m.tot} notions vues · ${m.acq} solides (au moins 9 chances sur 10 de t'en souvenir ce jour-là)</p>`;
     h += `<details><summary>Par chapitre</summary><div class="col" style="margin-top:8px">${sj.chapters.map(c => { const mm = E.mastery(ctx, s, c.id, dd); return mm.tot ? `<div><div class="row sb tiny"><span>${esc((c.code ? c.code + ' · ' : '') + c.t)}</span><span>${pct(mm.r)} %</span></div>${bar(mm.r * 100)}</div>` : ''; }).join('')}</div></details>`;
     if (Object.keys(st).length) {
-      const order = ['probleme', 'regle', 'conditions', 'exception', 'conclusion', 'forme', 'date', 'grille', 'notions', 'liste', 'blanc'];
+      const order = ['probleme', 'regle', 'conditions', 'exception', 'conclusion', 'forme', 'date', 'grille', 'notions', 'liste', 'calcul', 'blanc'];
       const lab = Object.assign({}, FIELDN, { grille: 'Plan : grille de contrôle', notions: 'Plan : notions attendues', liste: 'Conditions citées', blanc: 'Examen blanc : grille cochée' });
       h += `<h3 style="margin-top:14px">Réussite par étape du raisonnement</h3>${order.filter(k => st[k]).map(k => `<div class="row sb tiny" style="margin-top:6px"><span>${esc(lab[k] || k)}</span><span>${pct(st[k].sum / st[k].n)} % · ${st[k].n} fois</span></div>${bar(st[k].sum / st[k].n * 100)}`).join('')}`;
     }
@@ -885,7 +888,7 @@ function sheetHtml() {
       <div class="col" style="margin-top:10px">${ch2 ? `<button class="btn" data-act="qcmbgo" data-s="${esc(s2)}" data-ch="${esc(ch2)}" ${k2 < 10 ? 'disabled' : ''}>Commencer · ${pl(k2, 'question')} · ${fmtMin(qcmbLimit(k2))}</button>` : QCMB.map(o => { const k = Math.min(o.n, n); return `<button class="btn ${o.n === 86 ? '' : 'ghost'}" data-act="qcmbgo" data-s="${esc(s2)}" data-n="${o.n}" data-min="${o.min}" ${k < 10 ? 'disabled' : ''}>${o.l} · ${pl(k, 'question')} · ${fmtMin(Math.round(o.min * 60 * k / o.n))}</button>`; }).join('')}<button class="btn quiet" data-act="closesheet">Plus tard</button></div>${ch2 ? `<p class="tiny soft" style="margin-top:8px">${n > 86 ? `86 questions tirées parmi les ${n} du chapitre` : 'Toutes les questions du chapitre, dans le désordre'}, au rythme de l'épreuve (86 en 1 h 30).${k2 < 40 ? ' Moins de 40 questions : la note compte, mais ne valide pas la journée à elle seule.' : ''}</p>` : n < 86 ? `<p class="tiny soft" style="margin-top:8px">${pl(n, 'QCM disponible', 'QCM disponibles')} dans cette matière : le temps est réduit à proportion.</p>` : ''}`;
   } else if (SHEET.k === 'flag') {
     const it = C.byId[SHEET.id];
-    b = `<h3>Signaler une erreur</h3><p class="small mut" style="margin:0 0 8px">${esc(it ? (it.q || it.x || it.sujet || it.titre || it.id) : SHEET.id)}</p>${Object.keys(FLAGW).map((k, i) => `<label class="chk"><input type="radio" name="flagw" value="${k}" ${i ? '' : 'checked'}><span>${esc(FLAGW[k])}</span></label>`).join('')}<label class="lab" for="flagt">Ce qui ne va pas <span class="soft">(facultatif)</span></label><textarea id="flagt" class="field" rows="3" placeholder="Ex. : l'article cité est le 1855, pas le 1853"></textarea><div class="row" style="margin-top:12px"><button class="btn" data-act="flagsave">Signaler</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
+    b = `<h3>Signaler une erreur</h3><p class="small mut" style="margin:0 0 8px">${esc(it ? (it.q || it.x || it.sujet || it.titre || it.t || it.id) : SHEET.id)}</p>${Object.keys(FLAGW).map((k, i) => `<label class="chk"><input type="radio" name="flagw" value="${k}" ${i ? '' : 'checked'}><span>${esc(FLAGW[k])}</span></label>`).join('')}<label class="lab" for="flagt">Ce qui ne va pas <span class="soft">(facultatif)</span></label><textarea id="flagt" class="field" rows="3" placeholder="Ex. : l'article cité est le 1855, pas le 1853"></textarea><div class="row" style="margin-top:12px"><button class="btn" data-act="flagsave">Signaler</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'noteadd') {
     b = `<h3>Ajouter une note · ${esc(subj(SHEET.s).nom)}</h3><label class="lab" for="nl">Intitulé</label><input id="nl" class="field" placeholder="Ex. : Examen blanc du 9 décembre"><div class="grid2"><div><label class="lab" for="nn">Note sur 20</label><input id="nn" class="field" inputmode="decimal"></div><div><label class="lab" for="nk">Type</label><select id="nk" class="field"><option value="reelle">Note réelle (même épreuve)</option><option value="reelle2">Note réelle (autre exercice)</option><option value="blanc">Examen blanc noté</option></select></div></div><div class="row" style="margin-top:14px"><button class="btn" data-act="notesave">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   } else if (SHEET.k === 'blankask') {
@@ -908,6 +911,8 @@ function sheetHtml() {
     b = `<h3>${esc(SHEET.name)}</h3>${SHEET.html}<div class="row" style="margin-top:12px"><a class="btn ghost" href="${esc(SHEET.url)}" download="${esc(SHEET.name)}" target="_blank" rel="noopener">Ouvrir à part</a><button class="btn" data-act="closesheet">Fermer</button></div>`;
   } else if (SHEET.k === 'dates') {
     b = `<h3>Dates des partiels</h3><p class="small mut">Laisse vide si tu ne sais pas encore : tu pourras y revenir.</p>${subjectsSorted().filter(s => !isArch(s.id) && !isFini(s.id)).map(s => `<label class="lab" for="d-${esc(s.id)}">${esc(s.nom)}</label><input id="d-${esc(s.id)}" class="field" type="date" data-date="${esc(s.id)}" value="${esc((P.exams[s.id] || {}).date || '')}">`).join('')}<div class="row" style="margin-top:14px"><button class="btn" data-act="datesok">Enregistrer</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
+  } else if (SHEET.k === 'defask') {
+    b = RVDEFS.depart(SHEET.s);
   } else if (SHEET.k === 'archive') {
     b = `<h3>Archiver « ${esc(subj(SUBJ).nom)} » ?</h3><p class="small mut">La matière disparaît du programme du jour. Ta progression et ton historique sont gardés ; tu peux la restaurer à tout moment depuis Matières.</p><div class="row"><button class="btn" data-act="archiveok">Archiver</button><button class="btn ghost" data-act="closesheet">Annuler</button></div>`;
   }
@@ -928,6 +933,8 @@ function flagItemTxt(it) {
   if (it.type === 'conditions') return `Question : ${it.q}\nConditions attendues : ${it.conds.map(c => c.t).join(' ; ')}${it.exc ? '\nException : ' + it.exc.t : ''}\nExplication : ${it.e || ''}`;
   if (it.type === 'squelette') return `Faits : ${it.faits}\nQuestion : ${it.q}\nCorrigé : ${it.fields.map(f => f.k + ' : ' + f.a).join(' ; ')}`;
   if (it.type === 'plan') return `Sujet : ${it.sujet}\nProblématique : ${it.ref.pb}\nI. ${it.ref.I} (A. ${it.ref.IA} ; B. ${it.ref.IB})\nII. ${it.ref.II} (A. ${it.ref.IIA} ; B. ${it.ref.IIB})`;
+  if (it.type === 'definition') return RVDEFS.texte(it);
+  if (it.type === 'calcul') return RVCALC.texte(it);
   return `${it.titre || ''}\n${it.sujet || ''}`;
 }
 function flagPrompt() {
@@ -968,7 +975,7 @@ function fmtVar(it, forced) {
 }
 const entry = (it, forced) => { const e = { it, f: fmtVar(it, forced), st: {} }; if (e.f === 'rappel' && it.type === 'notion' && it.a && it.q && Math.random() < 0.3) e.inv = true; return e; };
 function newRun(o) { if (!AUTO) blocFollow(o.s, o.kind); R = Object.assign({ auto: AUTO, id: uid('r'), q: [], qi: 0, re: [], reCount: {}, n: 0, N: 0, ok: 0, streak: 0, best: 0, w0: winN(), pos: 0, sec: 0, log: [], cur: null, paused: false, hist: [], blocN: (P.bloc && P.bloc.day === KEY()) ? P.bloc.n : 0 }, o); R.N = R.q.filter(e => e.f !== 'core').length; }
-function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); RVARENE.pause(); startTick(); paintRun(); }
+function go() { if (!R.N) { const s0 = R.s || null, ch0 = R.ch || null, k0 = R.kind; R = null; if (k0 !== 'practice') return startPractice(s0, ch0); toast('Aucune question dans l\'appli : ajoute un cours depuis Matières.'); return render(); } VIEW = 'run'; SHEET = null; R.cur = nextEntry(); lastAct = Date.now(); RVARENE.pause(); startTick(); paintRun('top'); }
 function nextEntry() {
   const k = R.re.findIndex(x => x.at <= R.pos);
   if (k >= 0) { const x = R.re.splice(k, 1)[0]; return { it: x.it, f: x.f, st: {}, re: true }; }
@@ -1181,6 +1188,7 @@ function nextRun(cx) {
   if (nx.k === 'review') return startReview(nx.ids, 'Réviser · ' + court(nx.s));
   if (nx.k === 'learn') return startLearn(nx.s, nx.n);
   if (nx.k === 'prod') return startProd(nx.s, nx.type, nx.n);
+  if (nx.k === 'defs') { SHEET = { k: 'defask', s: nx.s }; return render(); } /* 25 minutes d'épreuve : on demande avant de lancer le chrono */
   const w = E.weakest(cx), wkey = w ? T() + ':' + w.s + ':' + w.ch : '';
   if (w && !BONUSW.has(wkey)) { BONUSW.add(wkey); return startMix(w.s, w.ch, size(), 'Bonus · point faible · ' + chLabel(w.s, w.ch)); }
   const t = T(), acts = E.activeSubjects(cx).filter(a => !a.paused && !a.past).sort((a, b) => (a.xd == null ? 1e9 : a.xd) - (b.xd == null ? 1e9 : b.xd));
@@ -1251,12 +1259,15 @@ function endRun(quit, timeout) {
   if (R.kind === 'qcmb' && !quit) P.notes.push(Object.assign({ id: uid('n'), s: R.s, label: R.ch ? `${qcmbName(R.s, R.ch)} · ${pl(R.N, 'question')}` : `QCM blanc · ${pl(R.N, 'question')}`, note: Math.round(200 * R.ok / Math.max(1, R.N)) / 10, kind: 'blanc', qb: true, nq: R.N, w: R.N >= 80 ? 1.5 : R.N >= 40 ? 0.75 : 0.4, date: KEY(), u: Date.now() }, R.ch ? { ch: R.ch } : {}));
   if (R.kind === 'learn') P.lastLearn = { day: t, s: R.s };
   if (R.jseq) RVJUI.onRunEnd(R, quit);
-  LASTEND = { w0: R.w0 || 0, blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s, jseq: R.jseq || null, auto: !!R.auto, qids: R.kind === 'qcmb' ? R.q.map(e => e.it && e.it.id).filter(Boolean) : null, ch: R.ch || null };
+  LASTEND = { w0: R.w0 || 0, blocN: R.blocN || 0, label: R.label, n: R.n, N: R.N, ok: R.ok, best: R.best, sec: R.sec, quit: !!quit, timeout: !!timeout, kind: R.kind, test: !!R.test, log: R.log.slice(), s: R.s, jseq: R.jseq || null, auto: !!R.auto, qids: R.kind === 'qcmb' || R.kind === 'defb' ? R.q.map(e => e.it && e.it.id).filter(Boolean) : null, ch: R.ch || null };
+  RVDEFS.clore(R, LASTEND, quit);
   const js = R.jseq; snapEst(); saveNow(); R = null; VIEW = quit ? (js ? 'journee' : ME.arene && TAB === 'arene' ? 'arene' : 'today') : 'end'; if (quit) TAB = VIEW === 'arene' ? 'arene' : 'today'; render(); syncSoon();
 }
 function endView() {
   const L = LASTEND || { n: 0, N: 0, ok: 0 };
   if (L.kind === 'qcmb') return qcmbEndView(L);
+  if (L.kind === 'defb') return RVDEFS.bilan(L);
+  if (L.kind === 'defs') return RVDEFS.finEntrainement(L);
   const errs = [...new Set(L.log.filter(x => x.g === 1 && !x.re).map(x => x.id))].map(id => C.byId[id]).filter(Boolean);
   const prod = L.log.filter(x => x.score != null);
   let h = `<div class="top"><h1>${L.timeout ? 'Temps écoulé' : 'Bilan du round'}</h1></div><div class="card"><p class="small mut" style="margin:0 0 8px">${esc(L.label)}</p><div class="kpis">`;
@@ -1331,6 +1342,8 @@ function fbBox(g, title, ans, ex, src) {
 }
 function entryHtml(en) {
   const it = en.it, st = en.st;
+  if (RVDEFS.FORMATS[en.f]) return RVDEFS.html(en);
+  if (en.f === 'calcul') return RVCALC.html(en);
   if (en.f === 'core') { const c = en.core; return `<div class="kind">Avant de commencer · ${esc(court(en.s))}</div><h2 style="margin-top:0">${esc((c.code ? c.code + ' · ' : '') + c.t)}</h2><div class="card"><div class="core">${c.noyau}</div></div>${c.pieges ? `<div class="card"><h3>Pièges</h3><div class="core">${c.pieges}</div></div>` : ''}<p class="tiny soft">Lis-le une fois, sans t'attarder : les questions qui suivent font le travail.</p>`; }
   const ref = [it.t, it.src].filter(Boolean).join(' · ');
   if (en.f === 'qcm') {
@@ -1478,6 +1491,8 @@ function claudePrompt0(en) {
 }
 function footHtml(en) {
   const it = en.it;
+  if (RVDEFS.FORMATS[en.f]) return RVDEFS.pied(en);
+  if (en.f === 'calcul') return RVCALC.pied(en);
   const cont = `<button class="btn sc" data-act="next1" id="primary">Continuer <kbd>Entrée</kbd></button>`;
   if (en.f === 'core') return `<button class="btn sc" data-act="coreok" id="primary">J'ai lu, je commence</button>`;
   if (en.done) {
@@ -1734,6 +1749,8 @@ async function openSource(id) {
 APP.addEventListener('click', async ev => {
   const jb = ev.target.closest('[data-j]'); if (jb) { lastAct = Date.now(); return RVJEUX.clic(jb); }
   const ab = ev.target.closest('[data-ar]'); if (ab) { lastAct = Date.now(); return RVARENE.clic(ab); }
+  const db = ev.target.closest('[data-df]'); if (db) { lastAct = Date.now(); return RVDEFS.clic(db); }
+  const cb = ev.target.closest('[data-ca]'); if (cb) { lastAct = Date.now(); return RVCALC.clic(cb); }
   const tb = ev.target.closest('[data-tab]');
   if (tb) { TAB = tb.dataset.tab; VIEW = TAB; SHEET = null; IMP = null; window.scrollTo(0, 0); return render(); }
   const t = ev.target.closest('[data-act]'); if (!t) return;
@@ -1765,8 +1782,8 @@ APP.addEventListener('click', async ev => {
     case 'chround': return startMix(SUBJ, CHAP, size(), 'Chapitre · ' + chLabel(SUBJ, CHAP));
     case 'chwrite': return startWrite(SUBJ, CHAP);
     case 'chtest': return startTest(SUBJ, CHAP);
-    case 'chprod': return startProd(SUBJ, t.dataset.k, t.dataset.k === 'plan' ? 1 : 3, CHAP);
-    case 'prodstart': return startProd(t.dataset.s || SUBJ, t.dataset.k, t.dataset.k === 'plan' ? 1 : 3);
+    case 'chprod': return startProd(SUBJ, t.dataset.k, prodN(t.dataset.k), CHAP);
+    case 'prodstart': return startProd(t.dataset.s || SUBJ, t.dataset.k, prodN(t.dataset.k));
     case 'classe': return startClasse(SUBJ, t.dataset.set);
     case 'blanks': VIEW = 'blanks'; return render();
     case 'blankask': SHEET = { k: 'blankask', id: t.dataset.id }; return render();
@@ -1920,7 +1937,7 @@ APP.addEventListener('input', ev => {
   if (VIEW === 'jex') return RVJUI.input(t);
   if (t.dataset.afld && P.atelier) { P.atelier.v[t.dataset.afld] = t.value; P.atelier.u = Date.now(); const er = document.getElementById('aterr'); if (er) er.textContent = ''; return saveP(); }
   if (t.dataset.agrid != null && P.atelier) { P.atelier.grid[+t.dataset.agrid] = t.checked; return saveP(); }
-  if (!R || !R.cur) return;
+  if (!R || !R.cur || RVCALC.saisie(t)) return;
   if (t.id === 'ans') R.cur.st.draft = t.value;
   if (t.dataset.fld) R.cur.st.v[t.dataset.fld] = t.value;
   if (t.dataset.pfld) R.cur.st.v[t.dataset.pfld] = t.value;
@@ -1943,7 +1960,7 @@ document.addEventListener('keydown', ev => {
   if (VIEW !== 'run' || !R || !R.cur || SHEET || ev.altKey) return;
   const en = R.cur, k = ev.key.toLowerCase(), inField = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
   if (k === 'enter' && (ev.metaKey || ev.ctrlKey)) { const b = document.getElementById('primary'); if (b) { ev.preventDefault(); b.click(); } return; }
-  if (inField) { if (k === 'enter' && document.activeElement.tagName === 'INPUT' && !en.done && (en.f === 'trou')) { ev.preventDefault(); validTyped(); } return; }
+  if (inField) { if (k === 'enter' && document.activeElement.tagName === 'INPUT' && !en.done) { if (en.f === 'trou') { ev.preventDefault(); validTyped(); } else if (en.f === 'calcul') { ev.preventDefault(); document.getElementById('primary').click(); } } return; }
   if (ev.metaKey || ev.ctrlKey) return;
   if (k === 'enter' || k === ' ') { const b = document.getElementById('primary') || APP.querySelector('.rfoot .btn.sc'); if (b) { ev.preventDefault(); b.click(); } return; }
   if (k === 'p') { ev.preventDefault(); SHEET = { k: 'pause', at: Date.now() }; return paintRun(); }
@@ -1962,6 +1979,10 @@ if ('serviceWorker' in navigator) {
 }
 window.__rv = { get ACC() { return ACC; }, jeuChoisir, isFini, get P() { return P; }, get C() { return C; }, get R() { return R; }, get VIEW() { return VIEW; }, E, ctxNow, currentBloc, goal, estUEs, blocSwitch, blocBack, winHit, winN, atDraw, atPrompt, parseCorr, subj };
 RVJUI.init({ get P() { return P; }, get C() { return C; }, get R() { return R; }, nextSubject, esc, KEY, T, saveP, syncSoon, itemsOf, ctxNow, errorsBySubject, qcmOnly, court, subj, bar, pct, uid, FMTN, cap, toast, paintRun, startReview, startLearn, startWrite, startProd, startErrors, size, setView: v => { VIEW = v; }, render, startTick, fmtClock, copyText });
+const tenue = () => (P.settings.tenue && P.tenues && P.tenues[P.settings.tenue] ? P.settings.tenue : ''), record = id => (P.rec.best && P.rec.best['jeu:' + id]) || 0;
+const plusTrefles = n => { const d = day(); d.tr = (d.tr || 0) + n; saveP(); };
+/* ---------- Définitions (defs.js) et calculs (calcul.js) ---------- */
+{ const api = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get fin() { return LASTEND; }, arene: !!ME.arene, ctx: ctxNow, esc, clean, pl, bar, fmtMin, toast, court, subj, chLabel, KEY, uid, dayAdd, winHit, tenue, trefles: plusTrefles, newRun, go, nextStep, answerProd, saveP, syncSoon, render, paintRun, active: s => !isArch(s) && !isFini(s), feuille: (x, muet) => { SHEET = x; if (!muet) render(); } }; RVDEFS.init(api); RVCALC.init(api); }
 /* ---------- Arène : jeux, vidéos, podcasts (comptes avec « arene ») ---------- */
 const jeuMatieres = () => subjectsSorted().filter(s => !isArch(s.id) && !isFini(s.id) && itemsOf(s.id, i => E.MEMORY[i.type]).length).map(s => ({ id: s.id, court: s.court }));
 /* Questions d'un jeu : mêmes priorités que l'entraînement (erreurs, notions fragiles, nouvelles, puis le reste) ; « tout » alterne les matières */
@@ -1975,22 +1996,24 @@ function jeuNoter(it, g) {
   const c = P.cards[it.id]; P.cards[it.id] = E.review(c, g === 3 && !(c && c.n) ? 2 : g, T(), E.RET);
   winHit(g); dayAdd(it.s, g === 3); RECENT.push(it.id); if (RECENT.length > 80) RECENT.shift(); lastAct = Date.now(); saveP();
 }
-const tenue = () => (P.settings.tenue && P.tenues && P.tenues[P.settings.tenue] ? P.settings.tenue : ''), record = id => (P.rec.best && P.rec.best['jeu:' + id]) || 0;
 RVJEUX.init({
   app: APP, esc, toast, matieres: jeuMatieres, choisir: jeuChoisir, noter: jeuNoter, tenue, record,
   defaut: () => { const s = nextSubject(), l = jeuMatieres(); return l.some(x => x.id === s) ? s : (l[0] || {}).id; },
-  trefles: n => { const d = day(); d.tr = (d.tr || 0) + n; saveP(); },
+  trefles: plusTrefles,
   son: () => P.settings.son !== 0, basculeSon: () => { P.settings.son = P.settings.son === 0 ? 1 : 0; saveP(); },
   zen: v => { if (v !== undefined) { P.settings.zen = v ? 1 : 0; saveP(); } return !!P.settings.zen; },
   finJeu: (id, sc) => { const d = day(); d.jx = d.jx || {}; d.jx[id] = (d.jx[id] || 0) + 1; P.rec.best['jeu:' + id] = Math.max(record(id), sc); snapEst(); saveNow(); syncSoon(); },
+  defs: (s, n, excl) => RVDEFS.pourJeu(s, n, excl), suivants: RVDEFS.suivants, voisines: RVDEFS.voisines, noterDef: (it, ok) => { RVDEFS.jeu(it, ok); lastAct = Date.now(); },
+  reviserDefs: ids => { VIEW = 'arene'; const it = C.byId[ids[0]]; RVDEFS.entraine(it.s, null, ids.filter(i => C.byId[i].s === it.s).slice(0, 5)); },
   reviser: ids => { VIEW = 'arene'; startReview(ids.slice(0, 20), 'Mes erreurs en jeu'); }, arene: () => { VIEW = TAB = 'arene'; stopTick(); render(); if (syncAgain) syncSoon(); }
 });
 RVARENE.init({
   get P() { return P; }, get media() { return BUILTIN && BUILTIN.media; }, T, esc, toast, render, saveP, syncSoon, court, tenue, record, ctx: ctxNow, nom: name, matieres: jeuMatieres,
-  dates: datesCard, duree: m => fmtMin(m * 60), jourJ: () => jeuMatieres().map(m => ({ s: m.id, court: m.court, q: itemsOf(m.id, i => i.type === 'conditions').length, ex: itemsOf(m.id, i => i.type === 'examen').map(i => ({ id: i.id, t: i.titre, min: i.duree, fait: P.blanks.some(b => b.item === i.id && b.done) })) })), suite: () => nextLabel(E.nextActivity(ctxBloc(), size()).next), enArene: () => VIEW === 'arene',
+  get defs() { return C.items.some(i => i.type === 'definition'); }, suivante: nextSubject, dates: datesCard, duree: m => fmtMin(m * 60), jourJ: () => jeuMatieres().map(m => ({ s: m.id, court: m.court, nom: subj(m.id).nom, def: RVDEFS.carte(m.id), du: E.defDu(ctxNow(), m.id), ok: (P.rec.best['def:' + m.id] || 0) >= E.DEF.ok, q: itemsOf(m.id, i => i.type === 'conditions').length, k: itemsOf(m.id, i => i.type === 'calcul').length, ex: itemsOf(m.id, i => i.type === 'examen').map(i => ({ id: i.id, t: i.titre, min: i.duree, fait: P.blanks.some(b => b.item === i.id && b.done) })) })), suite: () => nextLabel(E.nextActivity(ctxBloc(), size()).next), enArene: () => VIEW === 'arene',
   quete: (id, n) => { const d = day(); d.qs = d.qs || {}; d.qs[id] = 1; d.tr = (d.tr || 0) + n; saveP(); syncSoon(); },
   ecoute: (n, s) => { const d = day(); d.md = (d.md || 0) + n; addSec(n, s); saveP(); },
   jeu: id => { VIEW = 'jeu'; lastAct = Date.now(); RVJEUX.depart(id); startTick(); },
+  entraineDefs: s => { TAB = VIEW = 'arene'; RVDEFS.entraine(s, null); },
   quiz: (s, ch, t) => { if (!itemsOf(s).length) return toast('Pas de question sur ce chapitre.'); TAB = 'arene'; startMix(s, ch, 10, 'Test · ' + t); }
 });
 { const r = document.documentElement; if (ME.theme) r.dataset.theme = ME.theme; else delete r.dataset.theme; if (ME.theme === 'rose') document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = '#0b080d'; }); }

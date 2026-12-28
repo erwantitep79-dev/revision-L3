@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Parcours complet de l'appli dans Chromium, sur un site de test (contenu fictif, code « test »), avec un faux GitHub pour la synchro.
    Prérequis : Playwright et Chromium (ils ne sont pas des dépendances du dépôt).
-   Usage : node tests/e2e/smoke.js   → construit le site de test dans un dossier temporaire, le sert, déroule le parcours.
+   Usage : node tests/e2e/smoke.js [platini|bixente]   → construit le site de test dans un dossier temporaire, le sert, déroule le parcours.
    Sortie : 0 si tout passe, 1 sinon. Ne touche ni au vrai data.enc, ni à une progression réelle, ni à GitHub. */
 'use strict';
 const fs = require('fs');
@@ -84,6 +84,9 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
     }
   };
 
+  /* Un argument (« platini » ou « bixente ») ne joue qu'une moitié du parcours : les deux peuvent tourner en même temps */
+  const SEUL = process.argv[2] || '';
+  if (SEUL !== 'bixente') {
   /* Déverrouillage */
   await page.goto(URL0);
   await page.waitForSelector('[data-act=compte]'); check(/Qui révise/.test(await text()) && /Platini/.test(await text()) && /Bixente/.test(await text()), 'appareil neuf : on choisit son compte');
@@ -312,6 +315,8 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   await click('[data-act=pasfini]', p4); check(await rv(() => !window.__rv.isFini('cs') && window.__rv.E.activeSubjects(window.__rv.ctxNow()).some(a => a.s === 'cs' && !a.past), null, p4), 'une matière finie se remet au programme');
   await p4.reload(); await p4.waitForSelector('nav.tabs'); check(await rv(() => !window.__rv.isFini('cs') && window.__rv.isFini('soc'), null, p4), 'le choix tient après rechargement');
 
+  }
+  if (SEUL !== 'platini') {
   /* ---------- V3.5 : compte de Bixente, arène, jeux, podcast ---------- */
   const b = await device({ width: 390, height: 844 }, { isMobile: true, hasTouch: true });
   await b.goto(URL0); await click('[data-id=bixente]', b); await b.waitForSelector('#code'); await b.fill('#code', 'test'); await click('[data-act=unlock]', b); await b.waitForSelector('#cerr:not([hidden])'); check(true, 'le code de Platini n\'ouvre pas le compte de Bixente');
@@ -347,6 +352,39 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   /* Podcast chiffré, puis test sur le chapitre */
   await click('[data-ar=lire][data-id=p1]', b); await b.waitForSelector('#lecteur .ltx'); check(/Nina/.test(await b.innerText('#lecteur')), 'podcast : déchiffré, avec son texte'); await b.waitForSelector('[data-l=quiz].jgo', { timeout: 15000 });
   check(await rv(() => window.__rv.P.vus.p1.fin > 0, null, b), 'podcast terminé : noté'); await click('[data-l=quiz].jgo', b); await b.waitForSelector('.run'); check(/ba|B1|Test/.test(await text(b)), 'fin du podcast : 10 questions sur le chapitre'); await click('[data-act=quit]', b); await click('[data-act=quitok]', b); await b.waitForSelector('nav.tabs');
+  /* ---------- V3.6 : entraînement aux définitions, contrôle de fin de matière, calculs ---------- */
+  const W2 = ms => b.waitForTimeout(ms), Ct = f => rv(f, null, b); await tab('arene', b); await click('[data-ar=jj][data-s=ba]', b); check(/Contrôle de définitions\s+Prévu à la fin : encore \d+ questions/.test(await text(b)), 'arène : le contrôle de définitions est annoncé pour la fin de la matière');
+  await click('.dfm[data-df=ask]', b); check(/8 définitions à écrire en 10 min/.test(await text(b)) && /Commence plutôt par t'entraîner/.test(await text(b)), 'contrôle : la feuille de départ annonce la durée et conseille de s\'entraîner d\'abord'); await clean('contrôle, départ', b); await b.setViewportSize({ width: 320, height: 480 }); await b.evaluate(() => window.scrollTo(0, 400)); await click('.sheet [data-df=train]', b); await b.waitForSelector('[data-df=morceau]'); check(await Ct(() => window.scrollY === 0 && document.documentElement.scrollHeight > innerHeight), 'petit écran : l\'exercice s\'ouvre en haut, même lancé depuis le bas de la page'); await b.setViewportSize({ width: 390, height: 844 });
+  const morceau = n => b.evaluate(n => { const en = window.__rv.R.cur, k = en.st.p.findIndex(p => p.i === n); document.querySelector(`[data-df=morceau][data-i="${k}"]`).click(); }, n);
+  const l0 = await Ct(() => window.__rv.R.cur.it.id); await morceau(-1); check(await Ct(() => window.__rv.R.cur.st.err === 1 && !!document.querySelector('[data-df=morceau].off')), 'marche 1 : un intrus est refusé'); await morceau(0); await morceau(2); await morceau(1); await morceau(3);
+  check(await Ct(() => window.__rv.R.cur.done && window.__rv.R.cur.g === 2) && await rv(i => window.__rv.R.re.some(x => x.it.id === i), l0, b), 'marche 1 : ordre libre accepté, une erreur, la définition reviendra');
+  const joue = () => b.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), vu = new Set(); for (let n = 0; n < 80 && window.__rv.VIEW === 'run'; n++) { const en = window.__rv.R.cur, it = en.it; vu.add(en.f); if (en.done) { document.getElementById('primary').click(); await w(8); continue; }
+    if (en.f === 'dpz') for (let i = 0; i < it.m.length; i++) document.querySelector(`[data-df=morceau][data-i="${en.st.p.findIndex(p => p.i === i)}"]`).click();
+    else if (en.f === 'dtr') { for (const t of en.st.tr.filter(x => x.b)) document.querySelector(`[data-df=mot][data-i="${en.st.banque.indexOf(t.b)}"]`).click(); document.querySelector('[data-df=trouok]').click(); }
+    else { document.getElementById('ans').value = it.d; document.querySelector('[data-df=ecrit]').click(); } await w(8); } return [...vu].sort().join(); });
+  check(await joue() === 'dec,dpz,dtr', 'les trois marches se suivent : reconstruire, compléter, écrire'); check(await Ct(() => Object.values(window.__rv.P.defs).filter(d => d.m >= 3).length === 5) && /5\/8/.test(await text(b)), 'entraînement : cinq définitions sues'); await clean('fin d\'entraînement', b);
+  /* toute la matière vue : le programme propose le contrôle, après avoir demandé */
+  await b.evaluate(() => { const { P, C, E } = window.__rv, t = E.today(); C.items.filter(i => i.s === 'ba' && E.MEMORY[i.type]).forEach(i => { P.cards[i.id] = { s: 40, d: 4, n: 3, g: 3, f: t - 5, last: t, due: t + 30 }; }); P.goal = null; }); await tab('subjects', b); await click('[data-act=subject][data-s=ba]', b);
+  check(/Fin de la matière[\s\S]*Tu as tout vu : c'est le moment/.test(await text(b)) && await Ct(() => window.__rv.E.nextActivity(Object.assign(window.__rv.ctxNow(), { only: 'ba' }), 15).next.k === 'defs'), 'fin de matière : le contrôle devient la prochaine étape du programme');
+  await click('.dfc [data-df=ask]', b); await click('[data-df=go]', b); await b.waitForSelector('#ans'); let fuite = false;
+  for (let i = 0; i < 8; i++) { fuite = fuite || /À savoir|Fictif/.test(await text(b)); const d = await Ct(() => window.__rv.R.cur.it.d); if (i === 7) { await click('[data-df=sais]', b); break; } await b.fill('#ans', i === 6 ? d.split(' ').slice(0, 5).join(' ') : i === 5 ? await Ct(() => { const { R, C } = window.__rv; return C.items.find(x => x.type === 'definition' && x.id !== R.cur.it.id).d; }) : d); await click('[data-df=ecrit]', b); }
+  await b.waitForSelector('.dfn'); check(!fuite, 'contrôle : aucune correction pendant l\'épreuve'); const nt = await Ct(() => { const { P, E } = window.__rv, n = P.notes.find(x => x.df); return { note: n.note, w: n.w, tr: E.jourArene(P, E.today()).tr, r: P.rec.best['def:ba'] }; });
+  check(nt.note === 14.4 && nt.w === 0.4 && nt.r === 14.4 && /Contrôle réussi/.test(await text(b)) && /La correction \(3\)/.test(await text(b)) && /Matière bouclée/.test(await text(b)), `contrôle : noté ${nt.note}/20, corrigé à la fin, récompensé`); check(/Tu as décrit une autre notion : Boîte/.test(await text(b)), 'contrôle : la notion confondue est nommée'); await clean('bilan du contrôle', b);
+  await click('[data-df=compte]', b); check(await Ct(() => window.__rv.P.notes.find(x => x.df).note === 16.3) && /16,3/.test(await text(b)), 'contrôle : « j\'avais l\'idée » refait la note'); await b.reload(); await b.waitForSelector('.ah'); check(await Ct(() => window.__rv.P.notes.some(x => x.df && x.note === 16.3) && window.__rv.E.defDu(window.__rv.ctxNow(), 'ba') === false), 'contrôle réussi : gardé, et plus demandé tout de suite');
+  /* calcul */
+  await click('[data-ar=jj][data-s=ba]', b); await click('[data-act=prodstart][data-k=calcul]', b); await b.waitForSelector('#cans'); const va = await Ct(() => window.__rv.R.cur.st.d.v.a); await b.fill('#cans', String(va + 7)); await click('[data-ca=ok]', b); check(/additionné au lieu de multiplier/.test(await text(b)), 'calcul : l\'erreur classique est reconnue et expliquée');
+  await click('[data-ca=ouvre]', b); for (const c of String(va) + '×7=') await click(`[data-ca=t][data-t="${c}"]`, b); await click('[data-ca=copie]', b); check(await b.inputValue('#cans') === String(va * 7), 'calculatrice : le résultat passe dans la réponse'); await click('[data-ca=ok]', b); await b.fill('#cans', (va * 7 / 3).toFixed(2).replace('.', ',') + ' €'); await b.press('#cans', 'Enter');
+  check(await Ct(() => { const p = window.__rv.P.prod.slice(-1)[0]; return p.type === 'calcul' && p.score === 0.75 && window.__rv.R.cur.done; }) && /75 % de réussite/.test(await text(b)), 'calcul : juste au deuxième essai, puis juste ; le score est gardé'); await clean('calcul corrigé', b);
+  await click('[data-ca=encore]', b); check(await Ct(() => window.__rv.R.cur.f === 'calcul' && !window.__rv.R.cur.done && window.__rv.R.N === 2), 'calcul : le même exercice avec d\'autres chiffres'); await click('[data-act=quit]', b); await click('[data-act=quitok]', b); await b.waitForSelector('nav.tabs'); await W2(50);
+  /* Dictée audio : rangée avec le contrôle, pas avec les podcasts ; elle mène aux définitions */
+  await tab('arene', b); check(await Ct(() => document.querySelectorAll('[data-ar=lire][data-id=d1]').length === 1 && !!document.querySelector('.ajb [data-id=d1]')), 'dictée de définitions : dans « Comme le jour J », pas dans la liste des podcasts');
+  await click('[data-ar=lire][data-id=d1]', b); await b.waitForSelector('[data-l=quiz].jgo', { timeout: 15000 }); await click('[data-l=quiz].jgo', b); await b.waitForSelector('.run'); check(await Ct(() => window.__rv.R.kind === 'defs'), 'fin de la dictée : cinq définitions à travailler'); await click('[data-act=quit]', b); if (await b.$('[data-act=quitok]')) await click('[data-act=quitok]', b); await b.waitForSelector('nav.tabs');
+  /* LA TOUR */
+  await tab('arene', b); await jeu('tour', 'ba'); const q0 = await Ct(() => window.__rv.E.dayStats(window.__rv.P, window.__rv.E.today()).q);
+  const lache = (ok, dec) => b.evaluate(async ([ok, dec]) => { const w = ms => new Promise(r => setTimeout(r, ms)), G = window.RVJEUX.etat(); for (let i = 0; i < 250 && !(G.ph === 'choix' && G.rep); i++) await w(20); const n = G.n, t = G.et[G.et.length - 1], l = G.larg, d = G.d.pose.length; G.mob = t.c + dec; G.rep(G.q.opts.findIndex(o => o.ok === ok)); for (let i = 0; i < 250 && G.n === n; i++) await w(20); return { l, larg: G.larg, vies: G.vies, vert: document.querySelectorAll('#to .ok').length, d, ph: G.ph }; }, [ok, dec]);
+  const t1 = await lache(true, 0), t2 = await lache(true, 30); check(t1.vies === 3 && t2.larg < t2.l - 20, 'LA TOUR : un morceau mal aligné est coupé, la tour s\'affine'); const t3 = await lache(false, 0); check(t3.vies === 2 && t3.vert === 1, 'LA TOUR : un mauvais morceau coûte une vie et montre le bon');
+  for (let i = 0; i < 9 && !(await etat(() => window.RVJEUX.etat().defs)); i++) await lache(true, 0); await b.waitForSelector('#to [data-j=suite]'); check(await etat(() => window.RVJEUX.etat().et.slice(-1)[0].or === 1) && await Ct(() => window.__rv.E.dayStats(window.__rv.P, window.__rv.E.today()).q) === q0 + 1, 'LA TOUR : définition complète, un étage en or ; elle compte dans la journée'); await clean('LA TOUR', b);
+  await click('.jh [data-j=quitter]', b); await b.waitForSelector('[data-j=rejouer]'); check(await Ct(() => window.__rv.P.rec.best['jeu:tour'] > 0) && /1 définition complète/.test(await text(b)) === false && /À revoir/.test(await text(b)), 'LA TOUR : record gardé, définition ratée à revoir'); await click('[data-j=erreurs]', b); await b.waitForSelector('.run'); check(await Ct(() => window.__rv.R.kind === 'defs'), 'LA TOUR : les définitions ratées se travaillent tout de suite'); await click('[data-act=quit]', b); if (await b.$('[data-act=quitok]')) await click('[data-act=quitok]', b); await b.waitForSelector('nav.tabs');
   /* Synchro séparée, puis changement de compte */
   await tab('settings', b); await b.fill('#tok', 'ghp_' + 'b'.repeat(36)); await click('[data-act=syncon]', b); for (let i = 0; i < 40 && !Object.values(GISTS).some(g => g.files['revisions-progression-bixente.json']); i++) await dors(150);
   const gb = Object.values(GISTS).find(g => g.files['revisions-progression-bixente.json']); check(gb && !gb.files['revisions-progression-v2.json'], 'synchro : Bixente a son propre fichier, à part de celui de Platini');
@@ -354,6 +392,7 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   check(/PLATINI/.test(await text(b)) && await rv(() => Object.keys(window.__rv.P.cards).length === 0 && !document.querySelector('nav.tabs [data-tab=arene]') && !document.documentElement.dataset.theme && !localStorage.getItem('rl3-gh'), null, b), 'sur le même appareil, Platini retrouve ses cours : rien ne se mélange');
   await tab('settings', b); await click('[data-act=comptes]', b); await click('[data-id=bixente]', b); await b.waitForSelector('.ah'); check(await rv(() => Object.keys(window.__rv.P.cards).length, null, b) === cartesB, 'retour chez Bixente sans code, progression intacte');
 
+  }
   check(!errors.length, 'aucune erreur JavaScript' + (errors.length ? ' : ' + errors.slice(0, 4).join(' | ') : ''));
   await browser.close(); server.close(); ghServer.close();
   console.log(results.join('\n'));

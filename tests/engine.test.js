@@ -559,9 +559,87 @@ test("arène : trèfles, écoute et quêtes s'additionnent entre appareils", () 
 });
 test('question courte des jeux et format « cours »', () => {
   const it = E.normItem({ id: 'x.1', matiere: 'x', question: 'Q ?', reponse: 'R', leurres: ['a', 'b', 'c'], mini: { q: 'q ?', a: 'r', l: ['s', 't'] } }); assert.deepEqual(it.j, { q: 'q ?', a: 'r', l: ['s', 't'] });
-  assert.ok(E.FORMATS.includes('cours')); assert.deepEqual(E.PROD_QUOTA.cours, { conditions: 4 });
+  assert.ok(E.FORMATS.includes('cours')); assert.deepEqual(E.PROD_QUOTA.cours, { conditions: 4, calcul: 2 });
 });
 test('conditions : « requis » limite le nombre d\'idées attendues', () => {
   const x = { id: 'x.c1', type: 'conditions', matiere: 'x', question: 'Présentez trois positions.', conditions: ['un', 'deux', 'trois', 'quatre'].map(l => ({ libelle: l, mots_cles: [[l]] })) };
   assert.equal(E.normItem(Object.assign({ requis: 3 }, x)).req, 3); assert.equal(E.normItem(x).req, undefined); assert.equal(E.normItem(Object.assign({ requis: 9 }, x)).req, undefined);
+});
+
+/* ---------- Calculs et définitions (V3.6) ---------- */
+test('formules : priorités, fonctions, comparaisons, refus de tout le reste', () => {
+  const c = (f, v) => E.calcule(f, v);
+  assert.equal(c('2+3*4'), 14); assert.equal(c('(2+3)*4'), 20); assert.equal(c('10/4'), 2.5); assert.equal(c('-3+5'), 2); assert.equal(c('10-4-3'), 3); assert.equal(c('2*-3'), -6);
+  assert.equal(c('arrondi(2400/126*28;2)'), 533.33); assert.equal(c('sup(29.375)'), 30); assert.equal(c('sup(30)'), 30); assert.equal(c('inf(8.79)'), 8); assert.equal(c('min(3;2)+max(1;5)'), 7);
+  assert.equal(c('si(r>30;p*r/100;0)', { p: 100, r: 40 }), 40); assert.equal(c('si(r>30;p*r/100;0)', { p: 100, r: 30 }), 0); assert.equal(c('3<=3'), 1); assert.equal(c('1 500*2'), 3000); assert.equal(c('a!=b', { a: 1, b: 2 }), 1);
+  for (const f of ['', '2+', '(2', '2 $ 3', 'alert(1)', 'x+1', 'constructor(1)', '1/0', 'toString']) assert.throws(() => c(f, {}), undefined, f);
+});
+test('nombres à la française : écrire et relire', () => {
+  assert.equal(E.nb(1265.24), '1\u202f265,24'); assert.equal(E.nb(2.5), '2,5'); assert.equal(E.nb(2.5, 2), '2,50'); assert.equal(E.nb(1500), '1\u202f500'); assert.equal(E.nb(-12.3), '−12,3'); assert.equal(E.nb(0.1 + 0.2), '0,3'); assert.equal(E.nb('mai 2026'), 'mai 2026');
+  assert.deepEqual(E.lireNombres('1 265,24 €'), [1265.24]); assert.deepEqual(E.lireNombres('1.265,24'), [1265.24]); assert.deepEqual(E.lireNombres('1265.24 euros'), [1265.24]); assert.deepEqual(E.lireNombres('28 heures'), [28]); assert.deepEqual(E.lireNombres('28h'), [28]);
+  assert.deepEqual(E.lireNombres('1.265').sort((a, b) => a - b), [1.265, 1265]); assert.deepEqual(E.lireNombres('douze'), []); assert.deepEqual(E.lireNombres(''), []); assert.deepEqual(E.lireNombres('1,2,3'), []);
+});
+const CALC = { id: 'x.k1', type: 'calcul', matiere: 'x', titre: 'Retenue', cas: [{ mois: 'mai', h: 126 }, { mois: 'juillet', h: 154 }], variables: { brut: { min: 1800, max: 3000, pas: 100 }, j: [2, 3, 4] }, calculs: [['abs', 'j*7'], ['ret', 'arrondi(brut/h*abs;2)']], enonce: 'En {mois}, salaire de {brut} €, {j} jours d\'absence.', questions: [{ question: "Heures d'absence ?", reponse: 'abs', unite: 'h', decimales: 0, pieges: [['j*8', 'Une journée compte 7 heures.']] }, { question: 'Retenue ?', reponse: 'ret', unite: '€', corrige: '{brut} ÷ {h} × {abs} = {ret:2} €', pieges: [['brut/30*j', 'On divise par les heures du mois, pas par 30 jours.'], ['brut/h*abs', 'Jamais affiché : même résultat.']] }] };
+test('calcul : données tirées, texte rempli, réponse et erreurs classiques reconnues', () => {
+  const it = E.normItem(CALC); assert.equal(it.type, 'calcul');
+  for (let i = 0; i < 60; i++) {
+    const d = E.tirerCalcul(it); assert.ok(d.v.brut >= 1800 && d.v.brut <= 3000 && d.v.brut % 100 === 0); assert.ok([126, 154].includes(d.v.h)); assert.equal(d.v.mois, d.v.h === 126 ? 'mai' : 'juillet'); assert.ok(!/[{}]/.test(d.enonce + d.qs.map(q => q.q + q.c).join('')));
+    assert.equal(d.qs[0].r, d.v.j * 7); assert.ok(Math.abs(d.qs[1].r - d.v.brut / d.v.h * d.v.j * 7) < 0.006); assert.equal(d.qs[1].p.length, 1, 'une « erreur » égale à la bonne réponse est oubliée');
+    assert.equal(E.noteCalcul(E.nb(d.qs[1].r, 2) + ' €', d.qs[1]).ok, true); assert.equal(E.noteCalcul(String(d.v.j * 8), d.qs[0]).m, 'Une journée compte 7 heures.');
+  }
+  const q = { r: 533.33, u: '€', d: 2, tol: 0.05, p: [] }; assert.equal(E.noteCalcul('533,34', q).ok, true); assert.equal(E.noteCalcul('532', q).presque, true); assert.equal(E.noteCalcul('500', q).ok, false); assert.equal(E.noteCalcul('abc', q).vide, true); assert.equal(E.noteCalcul('-533,33', q).ok, false);
+  assert.equal(E.noteCalcul('5', { r: 4, u: 'jours', d: 0, tol: 0, p: [] }).ok, false);
+});
+test('calcul : une formule fausse est refusée à l\'import, « garde » écarte les tirages sans intérêt', () => {
+  assert.throws(() => E.normItem(Object.assign({}, CALC, { calculs: [['abs', 'jj*7']] })), /variable inconnue/); assert.throws(() => E.normItem(Object.assign({}, CALC, { enonce: 'Salaire {salaire}' })), /variable inconnue/); assert.throws(() => E.normItem(Object.assign({}, CALC, { questions: [] })), /incomplets/);
+  const it = E.normItem(Object.assign({}, CALC, { garde: 'brut>2500' })); for (let i = 0; i < 40; i++) assert.ok(E.tirerCalcul(it).v.brut > 2500);
+  assert.deepEqual(E.checkPack({ format: 'revision-pack-1', id: 'p', matieres: [{ id: 'x', nom: 'X', chapitres: [] }], items: [CALC] }).errors, []);
+});
+const DEFI = { id: 'x.d1', type: 'definition', matiere: 'x', chapitre: 'c1', terme: 'Impôt', morceaux: ['Prélèvement pécuniaire', '~obligatoire', "~perçu par voie d'autorité", '~sans contrepartie directe', "pour couvrir les charges de l'État"], mots_cles: [['pecuniaire', 'argent'], ['obligatoire'], ['autorite'], ['sans contrepartie'], ['charges', 'depenses']] };
+test('définition : texte assemblé, idées clés notées au quart près, trous', () => {
+  const it = E.normItem(DEFI); assert.equal(it.d, "Prélèvement pécuniaire obligatoire perçu par voie d'autorité sans contrepartie directe pour couvrir les charges de l'État");
+  assert.equal(E.noteDef(it.d, it).s, 1); assert.equal(E.noteDef('un prélèvement en argent, obligatoire', it).s, 0.5); assert.equal(E.noteDef('', it).s, 0); assert.equal(E.noteDef('je ne sais plus', it).s, 0);
+  const tr = E.defTrous(it); assert.deepEqual(tr.filter(x => x.b).map(x => x.b), ['pécuniaire', 'obligatoire', 'autorité', 'sans contrepartie', 'charges']); assert.equal(tr.map(x => x.b || x.t).join(''), it.d);
+  assert.throws(() => E.normItem(Object.assign({}, DEFI, { mots_cles: null })), /mots_cles/); assert.throws(() => E.normItem(Object.assign({}, DEFI, { terme: '' })), /terme/);
+  assert.deepEqual(E.checkPack({ format: 'revision-pack-1', id: 'p', matieres: [{ id: 'x', nom: 'X', chapitres: [{ id: 'c1' }] }], items: [DEFI] }).warnings, []);
+});
+/* Matière « x » : 4 notions, 12 définitions sur deux chapitres */
+const ctxDef = (vues, extra) => {
+  const items = [...Array(4)].map((_, i) => ({ id: 'x.n' + i, type: 'notion', s: 'x', ch: 'c1', k: i })).concat([...Array(12)].map((_, i) => ({ id: 'x.d' + i, type: 'definition', s: 'x', ch: i < 8 ? 'c1' : 'c2', t: 'T' + i, d: 'mot', m: [], kw: [['mot']], k: 9 + i })));
+  const P = Object.assign(E.blankP(), extra || {}); items.slice(0, vues).forEach(i => { P.cards[i.id] = { s: 30, d: 5, n: 2, g: 3, f: T0 - 5, last: T0 - 1, due: T0 + 20 }; });
+  return { items, subjects: { x: { id: 'x', nom: 'X', court: 'X', chapters: [{ id: 'c1' }, { id: 'c2' }] } }, P, today: T0 };
+};
+test('contrôle de définitions : proposé quand la matière est finie, pas avant ; repris tant qu\'il n\'est pas réussi', () => {
+  assert.equal(E.defDu(ctxDef(3), 'x'), false, 'il reste une notion à voir'); assert.equal(E.nextActivity(ctxDef(3), 15).next.k, 'learn');
+  const fin = ctxDef(4); assert.equal(E.defDu(fin, 'x'), true); assert.deepEqual(E.nextActivity(fin, 15).next, { k: 'defs', s: 'x', n: 12 });
+  const note = (n, j) => ({ id: 'n' + n + j, s: 'x', df: true, note: n, date: E.keyOf(T0 - j), u: 1000 - j });
+  assert.equal(E.defDu(ctxDef(4, { notes: [note(8, 0)] }), 'x'), false, 'un par jour au plus'); assert.equal(E.defDu(ctxDef(4, { notes: [note(8, 1)] }), 'x'), true, 'raté hier : à refaire'); assert.equal(E.defDu(ctxDef(4, { notes: [note(16, 1)] }), 'x'), false, 'réussi');
+  const ex = j => ({ x: { date: E.keyOf(T0 + j), format: 'cours' } });
+  assert.equal(E.defDu(ctxDef(4, { notes: [note(16, 6)], exams: ex(4) }), 'x'), true, 'réussi il y a longtemps, examen proche'); assert.equal(E.defDu(ctxDef(4, { notes: [note(16, 2)], exams: ex(4) }), 'x'), false); assert.equal(E.defDu(ctxDef(1, { exams: ex(3) }), 'x'), true, 'examen dans 3 jours : même si tout n\'est pas vu');
+  assert.equal(E.defDu(ctxDef(4, { fini: { x: 5 } }), 'x'), false); assert.equal(E.defDu(ctxDef(4, { exams: ex(-1) }), 'x'), false);
+  const e = E.defEtat(ctxDef(3, { defs: { 'x.d0': { m: 3 }, 'x.d1': { m: 1 } }, notes: [note(12, 2), note(9, 1)] }), 'x'); assert.deepEqual([e.tot, e.sues, e.vues, e.reste, e.fini, e.last.note, e.best], [12, 1, 2, 1, false, 9, 12]);
+});
+test('contrôle de définitions : le tirage prend tous les chapitres et les définitions ratées d\'abord', () => {
+  const defs = {}; for (let i = 0; i < 8; i++) defs['x.d' + i] = { m: 3, s: 1, n: 1, u: 5 }; defs['x.d3'] = { m: 1, s: 0.5, n: 2, u: 5 };
+  for (let k = 0; k < 20; k++) { const l = E.defTirage(ctxDef(4, { defs }), 'x', 6).map(i => i.id); assert.equal(l.length, 6); assert.equal(new Set(l).size, 6); assert.ok(l.includes('x.d3'), 'la ratée est reprise'); assert.ok(l.some(i => +i.slice(3) >= 8) && l.some(i => +i.slice(3) < 8), 'les deux chapitres'); }
+  assert.equal(E.defTirage(ctxDef(4), 'x', 20).length, 12); assert.equal(E.defTirage(ctxDef(4), 'x', 20, 'c2').length, 4);
+});
+test('définition : le terme recopié ne rapporte rien, une notion voisine est reconnue', () => {
+  const brut = (id, t, m, kw) => ({ id, type: 'definition', matiere: 'x', chapitre: 'c1', terme: t, morceaux: m, mots_cles: kw });
+  const A = brut('x.a', 'Grand cube rouge', ['Objet en bois', 'avec six faces', 'peint en rouge'], [['bois'], ['faces'], ['rouge']]), B = brut('x.b', 'Petit cube bleu', ['Objet en bois', 'avec six faces', 'peint en bleu'], [['bois'], ['faces'], ['bleu']]);
+  const a = E.normItem(A), b = E.normItem(B), ctx = { items: [a, b], P: E.blankP() };
+  assert.equal(E.noteDef('Un grand cube rouge, c\'est un grand cube rouge.', a).s, 0); assert.equal(E.noteDef('Le grand cube rouge est un objet en bois à six faces, peint en rouge.', a).s, 1);
+  const r = E.defNote(ctx, 'Objet en bois avec six faces, peint en bleu', a); assert.equal(r.conf, 'x.b'); assert.equal(r.s, 0.25);
+  assert.equal(E.defNote(ctx, 'Objet en bois avec six faces', a).conf, undefined, 'une réponse incomplète n\'est pas une confusion'); assert.equal(E.defNote(ctx, 'Objet en bois, six faces, rouge', a).s, 1);
+  const pack = items => ({ format: 'revision-pack-1', id: 'p', titre: 'P', matieres: [{ id: 'x', nom: 'X', court: 'X', chapitres: [{ id: 'c1', titre: 'C' }], examen: { format: 'cours' } }], items }), proches = p => E.checkPack(p).warnings.filter(w => /aurait tous les points/.test(w)).length;
+  assert.equal(proches(pack([A, B])), 0); assert.equal(proches(pack([A, Object.assign({}, B, { mots_cles: [['bois'], ['faces']] })])), 1, 'une définition trop peu précise est signalée');
+  assert.equal(proches(pack([A, brut('x.c', 'Dé', ['Grand cube rouge', 'en bois', 'à six faces rouges', 'numérotées'], [['bois'], ['faces'], ['numerot']])])), 0, 'un cas particulier de l\'autre notion n\'est pas signalé');
+});
+test('fusion : définitions, la note la plus récente gagne', () => {
+  const m = E.merge(Object.assign(E.blankP(), { defs: { a: { m: 3, s: 1, n: 1, u: 20 }, b: { m: 1, n: 5, u: 3 } } }), Object.assign(E.blankP(), { defs: { a: { m: 1, s: 0, n: 4, u: 10 }, b: { m: 2, n: 1, u: 9 }, c: { m: 1, u: 1 } } }));
+  assert.deepEqual(m.defs, { a: { m: 3, s: 1, n: 4, u: 20 }, b: { m: 2, n: 5, u: 9 }, c: { m: 1, u: 1 } });
+});
+test('programme : les calculs comptent comme un exercice de méthode avant une épreuve de questions de cours', () => {
+  const c = ctxDef(4, { exams: { x: { date: E.keyOf(T0 + 6), format: 'cours' } } }); c.items.push(Object.assign(E.normItem(CALC), { k: 50 }), { id: 'x.k2', type: 'calcul', s: 'x', ch: '', k: 51 }, { id: 'x.k3', type: 'calcul', s: 'x', ch: '', k: 52 });
+  assert.equal(E.subjectState(c, E.activeSubjects(c)[0]).prod.calcul, 2);
 });

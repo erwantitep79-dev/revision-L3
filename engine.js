@@ -146,10 +146,10 @@ E.fromN10Line = function (line) {
 };
 
 /* ---------- Packs : format d'échange (voir FORMAT_PACK.md) ---------- */
-const TYPES = ['notion', 'classement', 'conditions', 'squelette', 'plan', 'examen'];
+const TYPES = ['notion', 'classement', 'conditions', 'squelette', 'plan', 'examen', 'definition', 'calcul'];
 E.TYPES = TYPES;
 E.MEMORY = { notion: 1, classement: 1 };
-E.PROD = { conditions: 1, squelette: 1, plan: 1 };
+E.PROD = { conditions: 1, squelette: 1, plan: 1, calcul: 1 };
 const str = v => (v == null ? '' : String(v));
 /* Champ liste : absent = liste vide ; autre chose qu'une liste = erreur claire (au lieu de « x.map is not a function ») */
 const list = (v, what, id) => { if (v == null || v === '' || v === false) return []; if (Array.isArray(v)) return v; throw new Error(`${id} : « ${what} » doit être une liste`); };
@@ -198,8 +198,162 @@ E.normItem = function (x, packId) {
     o.etapes = list(x.etapes, 'etapes', `examen ${id}`).map(e => { obj(e, 'etapes', `examen ${id}`); return { t: str(e.libelle || e.t), min: +(e.minutes || e.min || 0) }; });
     o.grille = list(x.grille, 'grille', `examen ${id}`).map(str); o.corrige = str(x.corrige || ''); o.consignes = str(x.consignes || '');
     if (!o.sujet || !o.titre) throw new Error(`examen ${id} : titre ou sujet manquant`);
+  } else if (t === 'definition') {
+    /* Terme à définir. « morceaux » : la définition découpée pour l'exercice de reconstruction ; un « ~ » devant un morceau = ordre libre avec ses voisins marqués */
+    o.t = str(x.terme || x.t); o.m = list(x.morceaux || x.m, 'morceaux', `définition ${id}`).map(str).filter(Boolean);
+    o.d = str(x.definition || x.d) || o.m.map(p => p.replace(/^~/, '')).join(' '); o.kw = x.mots_cles || x.kw || null; o.e = str(x.note || x.explication || x.e);
+    if (!o.t || !o.d) throw new Error(`définition ${id} : terme ou définition manquant`);
+    if (!E.specGroups(o.kw).length) throw new Error(`définition ${id} : mots_cles manquants (la réponse écrite ne peut pas être corrigée)`);
+  } else if (t === 'calcul') {
+    /* Exercice de calcul dont les chiffres changent à chaque fois : voir E.tirerCalcul */
+    o.t = str(x.titre || x.t); o.cas = list(x.cas, 'cas', `calcul ${id}`); o.vars = x.variables || x.vars || {}; o.calc = list(x.calculs || x.calc, 'calculs', `calcul ${id}`).map(c => [str(c[0]), str(c[1])]); o.garde = str(x.garde);
+    o.enonce = str(x.enonce); o.tab = str(x.tableau || x.tab); o.meth = str(x.methode || x.meth); o.e = str(x.explication || x.e);
+    o.qs = list(x.questions || x.qs, 'questions', `calcul ${id}`).map(q => { obj(q, 'questions', `calcul ${id}`); return { q: str(q.question || q.q), r: str(q.reponse || q.r), u: str(q.unite || q.u), d: q.decimales != null ? +q.decimales : q.d != null ? +q.d : 2, tol: q.tolerance != null ? +q.tolerance : q.tol != null ? +q.tol : null, a: str(q.aide || q.a), c: str(q.corrige || q.c), p: list(q.pieges || q.p, 'pieges', `calcul ${id}`).map(z => [str(z[0]), str(z[1])]) }; });
+    if (!o.t || !o.enonce || !o.qs.length || o.qs.some(q => !q.q || !q.r)) throw new Error(`calcul ${id} : titre, énoncé ou questions incomplets`);
+    /* Un tirage d'essai : une formule fausse est refusée à l'import, pas découverte par l'élève */
+    try { E.tirerCalcul(o, () => 0); E.tirerCalcul(o, () => 0.999); } catch (e) { throw new Error(`calcul ${id} : ${e.message}`); }
   }
   return o;
+};
+
+/* ---------- Calculs : petites formules écrites dans le pack, lues sans exécuter de code ----------
+   Nombres (point décimal), noms de variables, + - * / ( ), comparaisons, et arrondi(x;n) sup(x) inf(x) min max abs si(test;oui;non). */
+const FONC = {
+  arrondi: (x, n) => { const p = Math.pow(10, n || 0); return Math.round((x + (x < 0 ? -1e-9 : 1e-9)) * p) / p; }, sup: x => Math.ceil(x - 1e-9), inf: x => Math.floor(x + 1e-9),
+  min: Math.min, max: Math.max, abs: Math.abs, si: (c, a, b) => (c ? a : b)
+};
+E.calcule = function (src, v) {
+  const txt = String(src).replace(/\s+/g, ''), tk = txt.match(/\d+(?:\.\d+)?|[a-zA-Z_]\w*|<=|>=|==|!=|[-+*/()<>;]/g) || []; let i = 0;
+  if (!tk.length || tk.join('') !== txt) throw new Error(`formule illisible « ${src} »`);
+  const mange = t => { if (tk[i] !== t) throw new Error(`« ${t} » attendu dans « ${src} »`); i++; };
+  const prim = () => {
+    const t = tk[i++]; if (t === undefined) throw new Error(`formule incomplète « ${src} »`);
+    if (t === '(') { const x = cmp(); mange(')'); return x; }
+    if (/^\d/.test(t)) return +t;
+    if (/^[a-zA-Z_]/.test(t)) {
+      if (tk[i] === '(') { if (!Object.prototype.hasOwnProperty.call(FONC, t)) throw new Error(`fonction inconnue « ${t} »`); i++; const a = [cmp()]; while (tk[i] === ';') { i++; a.push(cmp()); } mange(')'); return FONC[t].apply(null, a); }
+      if (!v || !Object.prototype.hasOwnProperty.call(v, t) || typeof v[t] !== 'number') throw new Error(`variable inconnue « ${t} »`); return v[t];
+    }
+    throw new Error(`formule illisible « ${src} »`);
+  };
+  const un = () => { if (tk[i] === '-') { i++; return -un(); } if (tk[i] === '+') { i++; return un(); } return prim(); };
+  const mul = () => { let x = un(); while (tk[i] === '*' || tk[i] === '/') { const o = tk[i++], y = un(); x = o === '*' ? x * y : x / y; } return x; };
+  const add = () => { let x = mul(); while (tk[i] === '+' || tk[i] === '-') { const o = tk[i++], y = mul(); x = o === '+' ? x + y : x - y; } return x; };
+  const cmp = () => { let x = add(); while (/^(<=|>=|==|!=|<|>)$/.test(tk[i] || '')) { const o = tk[i++], y = add(), d = x - y, e = 1e-9; x = (o === '<' ? d < -e : o === '>' ? d > e : o === '<=' ? d <= e : o === '>=' ? d >= -e : o === '==' ? Math.abs(d) <= e : Math.abs(d) > e) ? 1 : 0; } return x; };
+  const r = cmp(); if (i !== tk.length) throw new Error(`formule illisible « ${src} »`); if (!Number.isFinite(r)) throw new Error(`résultat impossible « ${src} »`); return r;
+};
+/* Nombre à la française : 1 265,24. Sans d : jusqu'à 2 décimales, sans zéro inutile */
+E.nb = function (x, d) {
+  if (typeof x !== 'number') return String(x);
+  const k = Math.round(x * 1e6) / 1e6; let t = d != null ? FONC.arrondi(k, d).toFixed(d) : Number.isInteger(k) ? String(k) : String(FONC.arrondi(k, 2));
+  const [a, b] = t.replace('-', '').split('.'); return (k < 0 && +t !== 0 ? '−' : '') + a.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + (b ? ',' + b : '');
+};
+/* Texte à trous d'un calcul : {nom} ou {nom:2} (nombre de décimales) */
+const remplit = (t, v) => String(t).replace(/\{(\w+)(?::(\d))?\}/g, (z, n, d) => { if (!Object.prototype.hasOwnProperty.call(v, n)) throw new Error(`variable inconnue « ${n} » dans un texte`); return E.nb(v[n], d != null ? +d : null); });
+/* Tire les données d'un exercice : une ligne de « cas », chaque variable dans sa liste ou son intervalle, puis les calculs dans l'ordre.
+   « garde » : condition à respecter, sinon on retire. Une erreur classique qui tombe sur la bonne réponse est oubliée. */
+E.tirerCalcul = function (it, rnd) {
+  rnd = rnd || Math.random; const un = l => l[Math.min(l.length - 1, Math.floor(rnd() * l.length))];
+  for (let essai = 0; ; essai++) {
+    const v = {}; if (it.cas.length) Object.assign(v, un(it.cas));
+    Object.keys(it.vars).forEach(k => { const d = it.vars[k]; v[k] = Array.isArray(d) ? un(d) : Math.round((d.min + Math.min(Math.round((d.max - d.min) / d.pas), Math.floor(rnd() * (Math.round((d.max - d.min) / d.pas) + 1))) * d.pas) * 1e6) / 1e6; });
+    it.calc.forEach(([k, e]) => { v[k] = E.calcule(e, v); });
+    if (it.garde && essai < 80 && !E.calcule(it.garde, v)) continue;
+    return { v, enonce: remplit(it.enonce, v), meth: remplit(it.meth, v), qs: it.qs.map(q => {
+      const r = E.calcule(q.r, v), tol = q.tol != null ? q.tol : q.d === 0 ? 0 : q.d >= 2 && q.u === '€' ? 0.05 : 0.011;
+      return { q: remplit(q.q, v), r, u: q.u, d: q.d, tol, a: remplit(q.a, v), c: remplit(q.c, v), p: q.p.map(([e, m]) => [E.calcule(e, v), remplit(m, v)]).filter(z => Math.abs(z[0] - r) > Math.max(tol, 0.011)) };
+    }) };
+  }
+};
+/* Nombre tapé par l'élève : « 1 265,24 € », « 1.265,24 », « 1265.24 ». « 1.265 » peut se lire de deux façons : on rend les deux. */
+E.lireNombres = function (t) {
+  const s = String(t == null ? '' : t).replace(/[\s\u00a0\u202f€%]/g, '').replace(/−/g, '-').replace(/(euros?|eur|jours?|heures?|mois|ans?|h|j)$/i, '').replace(/^=/, '');
+  if (!/^-?[\d.,]+$/.test(s) || !/\d/.test(s)) return [];
+  const out = []; if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) out.push(+s.replace(/\./g, '').replace(',', '.')); if (/^-?\d*([.,]\d+)?$/.test(s)) out.push(+s.replace(',', '.'));
+  return out.filter(Number.isFinite);
+};
+/* Note une réponse chiffrée : juste, erreur classique reconnue (message), ou presque juste (arrondi trop tôt) */
+E.noteCalcul = function (txt, q) {
+  const l = E.lireNombres(txt); if (!l.length) return { ok: false, vide: true, m: 'Écris un nombre.' };
+  if (l.some(x => Math.abs(x - q.r) <= q.tol + 1e-9)) return { ok: true };
+  for (const x of l) { const p = q.p.find(z => Math.abs(z[0] - x) <= Math.max(q.tol, 0.011) + 1e-9); if (p) return { ok: false, piege: true, m: p[1] }; }
+  if (q.d > 0 && l.some(x => Math.abs(x - q.r) <= Math.max(0.02, Math.abs(q.r) * 0.005))) return { ok: false, presque: true, m: 'Presque : tu as sûrement arrondi trop tôt. Garde tous les chiffres et arrondis à la fin.' };
+  if (l.some(x => Math.abs(x + q.r) <= q.tol + 1e-9) && q.r) return { ok: false, m: 'Le bon nombre, mais avec le mauvais signe.' };
+  return { ok: false, m: '' };
+};
+
+/* ---------- Définitions : contrôle de fin de matière ----------
+   P.defs[id] = { m : marche atteinte (1 reconstruite, 2 complétée, 3 écrite de mémoire), s : dernière note (0 à 1), n : essais écrits, u }. */
+E.DEF = { n: 20, min: 6, ok: 14, sec: 75 };
+/* Le terme recopié ne rapporte rien (« Le crédit d'impôt, c'est… ») : il est retiré de la réponse avant la recherche des idées clés */
+const sansS = w => (w.length > 3 ? w.replace(/[sx]$/, '') : w);
+function sansTerme(txt, t) {
+  const W = words(txt), T = words(String(t).replace(/\([^)]*\)/g, ' ')), out = []; if (!T.length) return txt;
+  for (let i = 0; i < W.length;) { let k = 0; while (k < T.length && i + k < W.length && sansS(W[i + k]) === sansS(T[k])) k++; if (k === T.length) i += k; else out.push(W[i++]); }
+  return out.join(' ');
+}
+/* Note d'une définition écrite : part des idées clés trouvées, au quart près */
+E.noteDef = function (txt, it) { const r = E.kwGrade(sansTerme(txt, it.t), it.kw), n = r.hits.length; return { s: n ? Math.round(r.hits.filter(Boolean).length / n * 4) / 4 : 0, hits: r.hits }; };
+/* La réponse décrit une autre notion de la matière : elle en a toutes les idées clés et lui ressemble nettement plus qu'à la bonne définition */
+const VIDES = { dans: 1, avec: 1, pour: 1, sans: 1, leur: 1, leurs: 1, cette: 1, elle: 1, elles: 1, sont: 1, entre: 1, plus: 1, moins: 1, donc: 1, comme: 1, mais: 1, etre: 1, avoir: 1, tout: 1, tous: 1, toute: 1, toutes: 1, autre: 1, autres: 1, quand: 1, chaque: 1 };
+const racines = t => [...new Set(words(t).filter(w => w.length > 3 && !VIDES[w]).map(w => w.slice(0, 6)))];
+E.defConfond = function (ctx, txt, it) {
+  const T = racines(sansTerme(txt, it.t)), S = new Set(T); if (T.length < 3) return null;
+  const sim = x => { const D = racines(x.d); return D.filter(w => S.has(w)).length / Math.sqrt(Math.max(1, D.length) * T.length); }, s0 = sim(it) * (E.noteDef(txt, it).s > 0.5 ? 1.1 : 1.02); let best = null;
+  E.defsDe(ctx, it.s).forEach(x => { if (x.id === it.id || E.noteDef(txt, x).s < 1) return; const s = sim(x); if (s >= 0.45 && s > s0 && (!best || s > best.s)) best = { x, s }; });
+  return best ? best.x : null;
+};
+/* Note complète : une réponse qui définit une autre notion ne rapporte pas plus d'un quart de point */
+E.defNote = function (ctx, txt, it) { const r = E.noteDef(txt, it); if (r.s < 1) { const x = E.defConfond(ctx, txt, it); if (x) { r.conf = x.id; r.s = Math.min(r.s, 0.25); } } return r; };
+E.defsDe = (ctx, s, ch) => ctx.items.filter(i => i.type === 'definition' && i.s === s && (!ch || i.ch === ch));
+const defLast = (P, s) => (P.notes || []).filter(n => n && n.df && n.s === s).sort((a, b) => (b.u || 0) - (a.u || 0))[0] || null;
+/* État des définitions d'une matière : combien, combien sues (écrites de mémoire), dernier contrôle, notions encore à voir avant la fin de la matière */
+E.defEtat = function (ctx, s) {
+  const its = E.defsDe(ctx, s), D = ctx.P.defs || {}, mem = ctx.items.filter(i => i.s === s && E.MEMORY[i.type]), last = defLast(ctx.P, s);
+  const reste = mem.filter(i => !(ctx.P.cards[i.id] && ctx.P.cards[i.id].n)).length, notes = (ctx.P.notes || []).filter(n => n && n.df && n.s === s);
+  return { tot: its.length, sues: its.filter(i => D[i.id] && D[i.id].m >= 3).length, vues: its.filter(i => D[i.id] && D[i.id].m).length, last, best: notes.length ? Math.max.apply(null, notes.map(n => +n.note)) : null, reste, mem: mem.length, fini: mem.length > 0 && !reste, du: E.defDu(ctx, s) };
+};
+/* Contrôle à proposer dans le programme : toute la matière a été vue (ou l'examen est dans 3 jours ou moins), et
+   il n'a jamais été passé, ou pas encore réussi (14/20), ou l'examen est dans 4 jours ou moins et le dernier a plus de 3 jours. Un par jour au plus. */
+E.defDu = function (ctx, s) {
+  const its = E.defsDe(ctx, s); if (its.length < E.DEF.min) return false;
+  const a = E.activeSubjects(Object.assign({}, ctx, { only: s }))[0]; if (!a || a.paused || a.past) return false;
+  const t = ctx.today, left = a.xd != null ? a.xd - t : null, L = defLast(ctx.P, s), k = L ? E.dayOr(L.date, 0) : 0;
+  if (L && k === t) return false;
+  const mem = ctx.items.filter(i => i.s === s && E.MEMORY[i.type]); if (!mem.length) return false;
+  const fini = mem.every(i => ctx.P.cards[i.id] && ctx.P.cards[i.id].n), pres = left != null && left <= 3;
+  if (!fini && !pres) return false;
+  return !L || L.note < E.DEF.ok || (left != null && left <= 4 && t - k > 3);
+};
+/* Tirage d'un contrôle : tous les chapitres représentés ; dans chacun, les définitions ratées ou jamais écrites d'abord, puis les plus anciennes */
+E.defTirage = function (ctx, s, n, ch, rnd) {
+  rnd = rnd || Math.random; const D = ctx.P.defs || {}, by = {}; E.defsDe(ctx, s, ch).forEach(i => { (by[i.ch] = by[i.ch] || []).push(i); });
+  const key = i => { const d = D[i.id]; return !d || !d.n ? 0 : d.s < 1 ? 1 : 2 + (d.u || 0) / 1e14; };
+  const ls = Object.values(by).map(l => l.map(i => ({ i, k: key(i), r: rnd() })).sort((a, b) => a.k - b.k || a.r - b.r).map(x => x.i)), tot = ls.reduce((a, l) => a + l.length, 0), out = [];
+  if (tot <= n) ls.forEach(l => out.push.apply(out, l));
+  else { ls.forEach(l => { l.q = Math.max(1, Math.floor(n * l.length / tot)); }); ls.forEach(l => out.push.apply(out, l.slice(0, l.q))); const reste = [].concat.apply([], ls.map(l => l.slice(l.q))).map(i => ({ i, k: key(i), r: rnd() })).sort((a, b) => a.k - b.k || a.r - b.r); while (out.length < n && reste.length) out.push(reste.shift().i); out.length = Math.min(out.length, n); }
+  return out.map(i => ({ i, r: rnd() })).sort((a, b) => a.r - b.r).map(x => x.i);
+};
+/* Exercice « compléter » : la définition coupée en textes et en trous, un trou par idée clé retrouvée dans la phrase */
+E.defTrous = function (it) {
+  const re = /[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu, mots = []; let m; while ((m = re.exec(it.d))) mots.push({ a: m.index, b: m.index + m[0].length, w: words(m[0]) });
+  const pris = new Set(), trous = [];
+  E.specGroups(it.kw).forEach((gr, g) => {
+    for (const alt of (Array.isArray(gr) ? gr : [gr])) {
+      const A = words(alt); if (!A.length) continue;
+      for (let i = 0; i < mots.length; i++) {
+        /* l' ou d' collés au mot restent hors du trou */
+        const w0 = mots[i].w; let k = w0.length > 1 && w0[0].length === 1 ? 1 : 0, j = i, n = 0, deb = mots[i].a; if (k) deb = mots[i].a + it.d.slice(mots[i].a, mots[i].b).search(/['’]/) + 1;
+        while (n < A.length && j < mots.length) { if (k >= mots[j].w.length) { j++; k = 0; continue; } if (!wordHit(mots[j].w[k], A[n])) break; n++; k++; }
+        if (n < A.length) continue; if (k === 0 && j > i) j--;
+        let libre = true; for (let z = i; z <= j; z++) if (pris.has(z)) libre = false; if (!libre) continue;
+        for (let z = i; z <= j; z++) pris.add(z); trous.push({ a: deb, b: mots[j].b, g }); return;
+      }
+    }
+  });
+  trous.sort((x, y) => x.a - y.a); const out = []; let p = 0;
+  trous.forEach(t => { if (t.a > p) out.push({ t: it.d.slice(p, t.a) }); out.push({ b: it.d.slice(t.a, t.b), g: t.g }); p = t.b; }); if (p < it.d.length) out.push({ t: it.d.slice(p) });
+  return out;
 };
 E.normSubject = function (m, packId) {
   if (!m || typeof m !== 'object') throw new Error('matière illisible');
@@ -252,6 +406,12 @@ function itemWarnings(o, x, declared) {
     if (!E.FORMATS.includes(o.format)) W.push(`${id} : format d'examen inconnu « ${o.format} ».`);
     const tot = o.etapes.reduce((a, e) => a + (e.min || 0), 0);
     if (tot > o.duree) W.push(`${id} : les étapes durent ${tot} min pour une épreuve de ${o.duree} min.`);
+  } else if (o.type === 'definition') {
+    kwIssue(o.kw); const r = E.noteDef(o.d, o); if (r.s < 1) W.push(`${id} : la définition attendue ne contient pas toutes ses idées clés (${E.specGroups(o.kw).filter((g, i) => !r.hits[i]).map(g => (Array.isArray(g) ? g[0] : g)).join(', ')}).`);
+    if (o.m.length && o.m.length < 3) W.push(`${id} : moins de 3 morceaux, la reconstruction est trop facile.`);
+    if (o.m.length && norm(o.m.map(p => p.replace(/^~/, '')).join(' ')) !== norm(o.d)) W.push(`${id} : les morceaux ne redonnent pas la définition.`);
+  } else if (o.type === 'calcul') {
+    for (let i = 0; i < 25; i++) { try { const d = E.tirerCalcul(o); d.qs.forEach((q, k) => { if (!E.noteCalcul(E.nb(q.r, q.d), q).ok) W.push(`${id} : question ${k + 1}, la réponse arrondie n'est pas acceptée.`); if (q.r < 0) W.push(`${id} : question ${k + 1}, résultat négatif.`); }); } catch (e) { W.push(`${id} : ${e.message}`); } if (W.length > 3) break; }
   }
   return W;
 }
@@ -286,6 +446,9 @@ E.checkPack = function (pk) {
     warnings.push.apply(warnings, itemWarnings(o, raw[i], declared));
     if (o.type === 'notion') { const k = o.s + '|' + norm(o.q); if (seenQ[k]) warnings.push(`${o.id} : même question que ${seenQ[k]}.`); else seenQ[k] = o.id; }
   });
+  /* Deux définitions que la correction ne distinguerait pas (sauf si l'une est un cas de l'autre : « la TVA est un impôt indirect ») */
+  const defs = items.filter(o => o.type === 'definition');
+  defs.forEach(o => defs.forEach(x => { if (x !== o && x.s === o.s && !(' ' + words(x.d).join(' ') + ' ').includes(' ' + words(o.t.replace(/\([^)]*\)/g, ' ')).join(' ') + ' ') && E.noteDef(x.d, o).s >= 1) warnings.push(`${o.id} : la définition de « ${x.t} » aurait tous les points ; ajoute l'idée clé qui les distingue.`); }));
   Object.keys(undeclared).forEach(s2 => warnings.push(`matière « ${s2} » non déclarée dans le pack (${undeclared[s2]} élément${undeclared[s2] > 1 ? 's' : ''}) : normal si elle existe déjà dans l'appli.`));
   return { ok: !errors.length, errors, warnings, subjects, items, pack: { id: str(pk.id), titre: str(pk.titre || pk.id), version: +(pk.version || 1), auteur: str(pk.auteur || '') } };
 };
@@ -304,9 +467,9 @@ E.activeSubjects = function (ctx) {
     return { s, ex, xd, paused: debut != null && t < debut, debut, fini, past: fini || (xd != null && xd < t) };
   });
 };
-const PROD_QUOTA = { cas: { squelette: 3, conditions: 4 }, dissertation: { plan: 2, conditions: 4 }, commentaire: { conditions: 3 }, qcm: {}, oral: { conditions: 3 }, cours: { conditions: 4 } };
+const PROD_QUOTA = { cas: { squelette: 3, conditions: 4 }, dissertation: { plan: 2, conditions: 4 }, commentaire: { conditions: 3 }, qcm: {}, oral: { conditions: 3 }, cours: { conditions: 4, calcul: 2 } };
 E.PROD_QUOTA = PROD_QUOTA;
-const PROD_SEC = { squelette: 330, conditions: 120, plan: 780 };
+const PROD_SEC = E.PROD_SEC = { squelette: 330, conditions: 120, plan: 780, calcul: 180 };
 /* ---------- Phases d'approche de l'examen (V3.0) ----------
    1 : apprentissage et consolidation (plus de 3 jours) ; 2 : méthode intensive (J-3 et J-2) ; 3 : préparation finale (J-1 et le jour même).
    Les cartes ne sont jamais modifiées : seule la part du cours dans la journée baisse. ctx.adapt === false rend l'ancien comportement. */
@@ -319,8 +482,8 @@ E.PHASE = {
 /* Phase 2 : au plus 5 notions nouvelles et 20 rappels par jour (les plus fragiles) ; phase 3 : ni l'un ni l'autre, sauf quand l'épreuve est elle-même une restitution (QCM, oral, questions de cours). */
 E.PHASE_CAP = { 2: { nw: 5, due: 20 }, 3: { nw: 0, due: 0 } };
 const PROD_PHASE = {
-  2: { cas: { squelette: 4, conditions: 2 }, dissertation: { plan: 3, conditions: 2 }, commentaire: { conditions: 2 }, qcm: {}, oral: { conditions: 4 }, cours: { conditions: 5 } },
-  3: { cas: { squelette: 4 }, dissertation: { plan: 2 }, commentaire: {}, qcm: {}, oral: { conditions: 4 }, cours: { conditions: 3 } }
+  2: { cas: { squelette: 4, conditions: 2 }, dissertation: { plan: 3, conditions: 2 }, commentaire: { conditions: 2 }, qcm: {}, oral: { conditions: 4 }, cours: { conditions: 5, calcul: 3 } },
+  3: { cas: { squelette: 4 }, dissertation: { plan: 2 }, commentaire: {}, qcm: {}, oral: { conditions: 4 }, cours: { conditions: 3, calcul: 2 } }
 };
 E.PROD_PHASE = PROD_PHASE;
 const restit = f => f === 'qcm' || f === 'oral' || f === 'cours';
@@ -475,6 +638,8 @@ E.nextActivity = function (ctx, size) {
   const big = dueBy.find(x => x.its.length >= Math.ceil(size * 0.6));
   const rev = big || ((dueTot >= Math.ceil(size * 0.6) || (dueTot && !learnSt)) ? dueBy.slice().sort((a, b) => b.its.length - a.its.length || prio(a.st) - prio(b.st))[0] : null);
   if (rev) { out.next = { k: 'review', s: rev.st.s, n: Math.min(size, rev.its.length), ids: rev.its.slice(0, size).map(i => i.id) }; return out; }
+  /* Fin d'une matière : son contrôle de définitions passe avant les notions nouvelles des autres */
+  const dq = sts.find(st => E.defDu(ctx, st.s)); if (dq) { out.next = { k: 'defs', s: dq.s, n: Math.min(E.DEF.n, E.defsDe(ctx, dq.s).length) }; return out; }
   if (learnSt) { out.next = { k: 'learn', s: learnSt.s, n: Math.min(size, learnSt.newLeft, left(learnSt)) }; return out; }
   if (prodLeft.length) { out.next = { k: 'prod', s: prodLeft[0].s, type: prodLeft[0].k, n: Math.min(prodLeft[0].k === 'plan' ? 1 : 3, prodLeft[0].n) }; return out; }
   const exSt = sts.find(st => st.extra && st.extra.length);
@@ -599,7 +764,7 @@ E.needed = function (ex, target) {
 };
 
 /* ---------- Fusion de deux progressions (export d'un autre appareil) ---------- */
-E.blankP = () => ({ v: 2, epoch: 0, flags: [], estH: {}, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, fini: {}, vus: {}, tenues: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, win: { n: 0, best: 0, u: 0 }, settings: {}, mig: {}, upd: 0 });
+E.blankP = () => ({ v: 2, epoch: 0, flags: [], estH: {}, cards: {}, days: {}, ddev: {}, gone: {}, tdev: {}, prod: [], blanks: [], notes: [], exams: {}, sched: [], archived: {}, fini: {}, defs: {}, vus: {}, tenues: {}, coreSeen: {}, rec: { best: {}, perfect: 0, streakBest: 0 }, win: { n: 0, best: 0, u: 0 }, settings: {}, mig: {}, upd: 0 });
 /* La fusion est une union (rien ne se perd) ; seule exception, la remise à zéro : P.epoch en garde la date,
    et tout ce qui vient d'une progression plus ancienne que cette date est écarté (sauf ses réglages). */
 E.merge = function (A, B) {
@@ -636,6 +801,8 @@ E.merge = function (A, B) {
   /* Vidéos et podcasts : où on en est, le plus récent gagne ; terminé un jour = terminé. Tenues : union. */
   o.vus = Object.assign({}, B.vus || {}); Object.keys(A.vus || {}).forEach(k => { const a = A.vus[k], b = o.vus[k]; o.vus[k] = !b ? a : Object.assign({}, n(a.u) >= n(b.u) ? a : b, { fin: Math.max(n(a.fin), n(b.fin)) }); });
   o.tenues = Object.assign({}, B.tenues || {}, A.tenues || {});
+  /* Définitions : la note la plus récente gagne, les essais écrits gardent le plus grand nombre */
+  o.defs = Object.assign({}, B.defs || {}); Object.keys(A.defs || {}).forEach(k => { const a = A.defs[k], b = o.defs[k]; o.defs[k] = !b ? a : Object.assign({}, n(a.u) >= n(b.u) ? a : b, { n: Math.max(n(a.n), n(b.n)) }); });
   o.coreSeen = Object.assign({}, B.coreSeen || {}, A.coreSeen || {});
   const ra = A.rec || {}, rb = B.rec || {};
   o.rec = { best: Object.assign({}, rb.best || {}), perfect: Math.max(n(ra.perfect), n(rb.perfect)), streakBest: Math.max(n(ra.streakBest), n(rb.streakBest)) };

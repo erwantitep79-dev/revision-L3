@@ -3,6 +3,7 @@
    BÉTON : poser des blocs ; une réponse fausse livre un bloc fissuré qu'il faut réparer.
    CAPRA : traverser de dalle en dalle ; la cagnotte est à l'abri ou en jeu à chaque refuge.
    LE VIDEUR : envoyer chaque carte vers la bonne porte, contre la montre.
+   LA TOUR : construire une définition étage par étage ; un bloc mal aligné est coupé.
    Aucune mise ni argent : seulement des points et des trèfles. Sons et musiques fabriqués ici (Web Audio). */
 (function () {
 'use strict';
@@ -21,7 +22,8 @@ const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 J.LISTE = [
   { id: 'beton', nom: 'BÉTON', sous: 'Gagne tes blocs, coule tes lignes', aide: ['Touche une pièce fermée : une question s\'ouvre. Bonne réponse, la pièce est à toi.', 'Glisse-la sur la grille. Une ligne ou une colonne pleine disparaît.', 'Mauvaise réponse : le bloc est fissuré et bloque ses lignes. Touche-le plus tard pour le réparer.', '5 bonnes réponses de suite : une dynamite.'] },
   { id: 'capra', nom: 'CAPRA', sous: 'Traverse le ravin, choisis tes risques', aide: ['Saute sur la dalle qui porte la bonne réponse. Les autres cassent.', 'Tous les 5 sauts, un refuge : mets ta cagnotte à l\'abri, ou laisse-la en jeu pour que la suite rapporte plus.', 'Une chute : tu perds la cagnotte en jeu et une vie. Tu en as trois.', 'La brume monte : ne traîne pas.'] },
-  { id: 'videur', nom: 'LE VIDEUR', sous: 'Trie à l\'entrée du club, vite', aide: ['Chaque carte doit entrer par la bonne porte. Touche la porte, ou glisse la carte.', 'Bonne porte : du temps en plus. Mauvaise porte : du temps en moins, et la réponse s\'affiche.', 'Les bonnes réponses de suite multiplient les points.'] }
+  { id: 'videur', nom: 'LE VIDEUR', sous: 'Trie à l\'entrée du club, vite', aide: ['Chaque carte doit entrer par la bonne porte. Touche la porte, ou glisse la carte.', 'Bonne porte : du temps en plus. Mauvaise porte : du temps en moins, et la réponse s\'affiche.', 'Les bonnes réponses de suite multiplient les points.'] },
+  { id: 'tour', nom: 'LA TOUR', sous: 'Construis tes définitions, étage par étage', aide: ['Un mot s\'affiche. Choisis le morceau qui continue sa définition.', 'Au moment où tu touches, le bloc tombe : vise juste. Ce qui dépasse est coupé, et la tour devient plus fine.', 'Mauvais morceau, ou bloc à côté : une vie en moins. Tu en as trois.', 'Une définition complète pose un étage en or et élargit la tour.'] }
 ];
 const INFO = id => J.LISTE.find(x => x.id === id);
 
@@ -44,6 +46,7 @@ const SON = (() => {
   const MUS = {
     beton: { bpm: 92, racine: 41, basse: [0, , , 0, , , 3, , 5, , , 5, , 3, , ,], arp: [, , 4, , 2, , 5, , , , 4, , 6, , 5, ,], coup: [0, 6, 8, 14], cl: [4, 12] },
     capra: { bpm: 112, racine: 45, basse: [0, , 0, , , 0, , , 7, , 5, , , 3, , ,], arp: [2, , 4, , 5, , 4, , 6, , 5, , 4, , 2, ,], coup: [0, 4, 8, 12], cl: [4, 12] },
+    tour: { bpm: 104, racine: 40, basse: [0, , , 5, , , 7, , 0, , , 3, , 5, , ,], arp: [2, , , 4, , 5, , , 6, , 4, , , 5, , ,], coup: [0, 7, 8, 11], cl: [4, 12, 15] },
     videur: { bpm: 124, racine: 43, basse: [, , 0, , , , 0, 3, , , 0, , , , 5, 3], arp: [, 5, , , 4, , 6, , , 5, , 7, , , 4, ,], coup: [0, 4, 8, 12], cl: [4, 12] }
   };
   function musique(id) {
@@ -136,19 +139,19 @@ const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
 
 /* ---------- Écran de départ, fin de partie ---------- */
 J.depart = function (id, s) {
-  const I = INFO(id), subs = A.matieres(), cur = subs.some(x => x.id === s) || s === 'tout' ? s : (A.defaut() || (subs[0] || {}).id);
+  const I = INFO(id), subs = id === 'tour' ? A.matieres().filter(x => A.defs(x.id, 1).length) : A.matieres(), cur = subs.some(x => x.id === s) || s === 'tout' ? s : (A.defaut() || (subs[0] || {}).id);
   G = { id, s: cur, depart: true };
   A.app.innerHTML = `<div class="jeu jdep j-${id}" id="jeu"><header class="jh"><button class="jb" data-j="arene" aria-label="Retour à l'arène">✕</button><span></span><button class="jb" data-j="son" aria-label="Son">${SVGSON(A.son())}</button></header><div class="jd"><canvas id="jaff" class="jaff" width="330" height="190"></canvas><h1>${I.nom}</h1><p class="jsous">${esc(I.sous)}</p><p class="jrec">Record <b>${fmt(A.record(id))}</b></p>
     <div class="jmat" role="group" aria-label="Matière">${subs.map(x => `<button data-j="mat" data-s="${esc(x.id)}" aria-pressed="${x.id === cur}">${esc(x.court)}</button>`).join('')}${subs.length > 1 ? `<button data-j="mat" data-s="tout" aria-pressed="${cur === 'tout'}">Tout mélanger</button>` : ''}</div>
     <button class="jgo" data-j="jouer" id="primary">Jouer</button>
-    ${id === 'capra' ? `<label class="jzen"><input type="checkbox" data-j="zen" ${A.zen() ? 'checked' : ''}> Sans la brume : pas de chrono</label>` : ''}
+    ${id === 'capra' || id === 'tour' ? `<label class="jzen"><input type="checkbox" data-j="zen" ${A.zen() ? 'checked' : ''}> ${id === 'tour' ? 'Tranquille : la grue ne s\'accélère pas' : 'Sans la brume : pas de chrono'}</label>` : ''}
     <details class="jaide"><summary>Comment on joue</summary><ol>${I.aide.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details></div></div>`;
   J.affiche($('jaff'), id);
 };
 J.lancer = function (id, s) {
   G = { id, s, t: 0, n: 0, ok: 0, serie: 0, best: 0, score: 0, tr: 0, rate: [], err: [], file: [], vus: [], pt: [], vo: [], sec: 0, actif: Date.now(), t0: Date.now() };
-  if (!A.choisir(s, 1, new Set(), id === 'videur' ? (it => it.type === 'classement') : jouable).length) { A.toast('Pas encore de question courte dans cette matière.'); return J.depart(id, s); }
-  SON.ouvre(); ({ beton, capra, videur })[id](); SON.musique(id); last = 0; if (!raf) raf = requestAnimationFrame(boucle);
+  if (id === 'tour' ? !A.defs(s, 1).length : !A.choisir(s, 1, new Set(), id === 'videur' ? (it => it.type === 'classement') : jouable).length) { A.toast(id === 'tour' ? 'Pas encore de définitions dans cette matière.' : 'Pas encore de question courte dans cette matière.'); return J.depart(id, s); }
+  SON.ouvre(); ({ beton, capra, videur, tour })[id](); SON.musique(id); last = 0; if (!raf) raf = requestAnimationFrame(boucle);
 };
 J.actif = () => !!(G && !G.depart && !G.fini);
 J.matiere = () => (J.actif() && Date.now() - G.actif < 90000 ? (G.q && G.q.it ? G.q.it.s : G.s === 'tout' ? null : G.s) : null);
@@ -356,12 +359,79 @@ function videur() {
   taille(); soiree(); majTete();
 }
 
+/* ================= LA TOUR ================= */
+/* Chaque étage est un morceau de définition : choisir le bon morceau, et le lâcher quand il est bien aligné. */
+function tour() {
+  const HE = 31, LM = () => Math.min(G.W * 0.58, 250), net = p => p.replace(/^~/, '').replace(/[,;:\s]+$/, '');
+  Object.assign(G, { vies: 3, ph: 'choix', et: [], morts: [], cam: 0, larg: 0, mob: 0, phase: 0, saut: 0, hum: '', defs: 0, ville: Array.from({ length: 14 }, (_, i) => [i / 13, 0.25 + Math.random() * 0.5, Math.random()]) });
+  cadre('tour', '<div class="cq tq" id="tq"></div><div class="to" id="to"></div><div class="tv" id="tv"></div>');
+  G.larg = LM(); G.et.push({ c: 0, w: G.larg, or: 0 });
+  const vies = () => { $('tv').innerHTML = `<span class="vies" aria-label="${G.vies} vies">${[0, 1, 2].map(i => `<i class="${i < G.vies ? 'on' : ''}"></i>`).join('')}</span><span>${G.et.length - 1} étage${G.et.length > 2 ? 's' : ''}</span>`; };
+  const titre = fini => { const d = G.d; $('tq').innerHTML = `<span class="jk">${fini ? 'Définition complète' : 'Définis'}</span><p>${txt(d.it.t)}</p><p class="tqd">${fini ? txt(d.it.d) + '.' : d.pose.map(i => txt(d.it.m[i].replace(/^~/, ''))).join(' ') + (d.pose.length ? ' …' : '')}</p>`; };
+  function definition() {
+    if (!G.file.length) { G.file = A.defs(G.s, 12, new Set(G.vus.slice(-8))); if (!G.file.length) { G.vus = []; G.file = A.defs(G.s, 12); } } const it = G.file.shift(); if (!it) return fin('');
+    G.vus.push(it.id); G.d = { it, pose: [], err: 0 }; etape();
+  }
+  function etape() {
+    const d = G.d, m = d.it.m, S = A.suivants(d.it, d.pose), bon = pick(S), pris = new Set(m.map(p => net(p).toLowerCase())), faux = [];
+    const plus = melange(m.map((p, i) => i).filter(i => !d.pose.includes(i) && !S.includes(i))); if (plus.length && Math.random() < 0.6) faux.push(net(m[plus[0]]));
+    for (const v of A.voisines(d.it)) { if (faux.length >= 2) break; const c = melange(v.m.slice(d.pose.length ? 1 : 0, d.pose.length ? undefined : 1).map(net)).find(t => !pris.has(t.toLowerCase())); if (c) { faux.push(c); pris.add(c.toLowerCase()); } }
+    G.q = { it: d.it, bon, opts: melange([{ t: net(m[bon]), ok: true, i: bon }].concat(faux.map(t => ({ t, ok: false })))) }; G.ph = 'choix'; G.hum = ''; titre(); vies();
+    $('to').innerHTML = G.q.opts.map((o, i) => `<button data-j="rep" data-i="${i}">${txt(o.t)}</button>`).join(''); G.dispo();
+    G.rep = i => { if (G.ph !== 'choix') return; G.rep = null; const o = G.q.opts[i]; G.ph = 'tombe'; G.tb = { c: G.mob, w: G.larg, y: 0, v: 0, o, i }; G.saut = 1; SON.saut(); $('to').querySelectorAll('button').forEach((b, k) => { b.disabled = true; if (k !== i) b.classList.add('off'); }); };
+  }
+  function pose(c, w, or) { G.et.push({ c, w, or: or || 0 }); G.larg = w; vies(); }
+  function suite() { const d = G.d; d.pose.push(G.q.bon); if (d.pose.length < d.it.m.length) return setTimeout(() => { if (G && !G.fini && G.ph === 'pose') etape(); }, 260); acheve(); }
+  function arrive() {
+    const t = G.et[G.et.length - 1], b = G.tb, dx = b.c - t.c, y = topY(), X = G.W / 2 + t.c, bs = $('to').querySelectorAll('button'); G.tb = null; G.n++; G.actif = Date.now();
+    if (!b.o.ok) {
+      G.d.err++; G.serie = 0; G.vies--; G.hum = 'aie'; SON.boom(); secoue(13); eclats(G.W / 2 + b.c, y - 14, 26, null, 230); G.ph = 'attente'; vies(); majTete();
+      bs[b.i].classList.add('ko'); const k = G.q.opts.findIndex(o => o.ok); bs[k].classList.remove('off'); bs[k].classList.add('ok');
+      return setTimeout(() => { if (!G || G.fini || G.ph !== 'attente') return; if (G.vies <= 0) return perdu(); G.ph = 'pose'; pose(t.c, G.larg * 0.9); SON.pose(); suite(); }, 1500);
+    }
+    G.ok++; G.serie++; G.best = Math.max(G.best, G.serie); G.ph = 'pose'; bs[b.i].classList.add('ok'); const rec = G.larg - Math.abs(dx), parf = Math.abs(dx) <= Math.max(7, G.larg * 0.055);
+    if (rec < 16) { G.vies--; SON.chute(); G.morts.push({ c: b.c, w: b.w, y, v: 40, r: 0 }); volant('À CÔTÉ', X, y - 40, { s: 24, col: ROSE2 }); vies(); majTete(); if (G.vies <= 0) return setTimeout(perdu, 700); pose(t.c, Math.max(44, G.larg * 0.7)); return suite(); }
+    let p = Math.round(10 * mult()); if (parf) { p *= 2; pose(t.c, Math.min(LM(), G.larg + 8)); SON.ok(Math.min(7, G.serie)); volant('PARFAIT', X, y - 46, { s: 23, col: OR }); eclats(X, y, 16, OR); }
+    else { const c = t.c + dx / 2, cw = Math.abs(dx); G.morts.push({ c: dx > 0 ? t.c + G.larg / 2 + cw / 2 : t.c - G.larg / 2 - cw / 2, w: cw, y, v: 30, r: dx > 0 ? 1.6 : -1.6 }); pose(c, rec); SON.pose(); volant('+' + p, X, y - 46, { s: 19 }); }
+    G.score += p; secoue(4); majTete(); if (G.larg < 24) return setTimeout(() => perdu('La tour est devenue trop fine.'), 500); suite();
+  }
+  function acheve() {
+    const d = G.d, sans = !d.err, t = G.et[G.et.length - 1], p = Math.round((sans ? 60 : 25) * mult()), tr = sans ? 2 : 1; G.ph = 'lecture'; G.defs++; G.score += p; G.tr += tr; A.trefles(tr); A.noterDef(d.it, sans);
+    if (d.err) G.rate.push({ id: d.it.id, rep: d.it.d, q: d.it.t }); pose(t.c * 0.5, Math.min(LM(), G.larg + 44), 1); G.saut = 1; G.hum = 'joie'; SON.ligne(sans ? 3 : 1); volant('+' + p, G.W / 2, topY() - 60, { s: 27, col: OR }); eclats(G.W / 2, topY(), 26, OR); majTete(); titre(true);
+    $('to').innerHTML = '<button class="jgo petit" data-j="suite" id="primary">Définition suivante</button>'; G.dispo(); G.suite = () => { G.suite = null; if (G.ph === 'lecture') definition(); };
+  }
+  const perdu = motif => { if (!G || G.fini) return; const d = G.d; if (d && d.err && !G.rate.some(x => x.id === d.it.id)) { G.rate.push({ id: d.it.id, rep: d.it.d, q: d.it.t }); A.noterDef(d.it, false); } fin(`${motif ? motif + ' ' : ''}${G.et.length - 1} étage${G.et.length > 2 ? 's' : ''}, ${G.defs} définition${G.defs > 1 ? 's' : ''} complète${G.defs > 1 ? 's' : ''}.`); };
+  let bas = 200, tete = 130; G.dispo = () => { const o = $('to'), q = $('tq'); bas = (o ? o.offsetHeight : 180) + 22; tete = (q ? q.offsetHeight : 110) + 14; };
+  const sol = () => G.H - bas, monte = () => Math.max(0, (G.et.length - 1) * HE - (sol() - tete) * 0.4), Y = i => sol() - (i + 1) * HE + G.cam, topY = () => Y(G.et.length - 1);
+  const etage = (g, c, y, w, or, k, a) => {
+    const x = G.W / 2 + c - w / 2; g.globalAlpha = a == null ? 1 : a; g.fillStyle = or ? '#b8860b' : ['#8a0a4c', '#6d1048', '#a01060'][k % 3]; rr(g, x, y, w, HE - 2, 6); g.fill(); g.fillStyle = or ? OR : ['#ff2e93', '#d6187a', '#ff5aaa'][k % 3]; rr(g, x, y, w, HE - 8, 6); g.fill();
+    if (!or) { g.fillStyle = 'rgba(255,246,251,.82)'; const n = Math.floor((w - 10) / 21); for (let i = 0; i < n; i++) if ((i * 7 + k * 5) % 4) g.fillRect(x + (w - n * 21) / 2 + i * 21 + 6, y + 7, 9, 9); } g.globalAlpha = 1;
+  };
+  G.image = dt => {
+    const g = G.g, W = G.W, H = G.H, t = G.t; G.cam += (monte() - G.cam) * Math.min(1, dt * 6);
+    const ci = g.createLinearGradient(0, 0, 0, H); ci.addColorStop(0, '#0b080d'); ci.addColorStop(0.6, '#1d0f1f'); ci.addColorStop(1, '#3a1030'); g.fillStyle = ci; g.fillRect(0, 0, W, H);
+    g.fillStyle = BLANC; for (let i = 0; i < 26; i++) { g.globalAlpha = 0.25 + 0.3 * Math.abs(Math.sin(t + i)); g.fillRect((i * 97) % W, (i * 61 + G.cam * 0.12) % (H * 0.7), 1.6, 1.6); } g.globalAlpha = 1;
+    G.ville.forEach(([x, h, r], i) => { g.fillStyle = i % 2 ? '#1c1022' : '#24132a'; const hh = h * H * 0.42, yy = sol() - hh + G.cam * 0.35; g.fillRect(x * W - 22, yy, 44, H); g.fillStyle = 'rgba(255,211,77,.35)'; for (let k = 0; k < 5; k++) if ((k + i) % 3) g.fillRect(x * W - 14 + (k % 2) * 16, yy + 12 + k * 17, 5, 6); });
+    g.fillStyle = '#120c16'; g.fillRect(0, sol() + G.cam, W, H);
+    for (let i = Math.max(0, G.et.length - 18); i < G.et.length; i++) { const e = G.et[i], y = Y(i); if (y < H) etage(g, e.c, y, e.w, e.or, i); }
+    G.morts = G.morts.filter(m => m.y < H + 60); G.morts.forEach(m => { m.v += 900 * dt; m.y += m.v * dt; m.a = (m.a || 0) + m.r * dt; g.save(); g.translate(W / 2 + m.c, m.y + HE / 2); g.rotate(m.a); g.fillStyle = '#a01060'; rr(g, -m.w / 2, -HE / 2, m.w, HE - 4, 5); g.fill(); g.restore(); });
+    const hy = Math.max(tete + 6, topY() - 128), amp = Math.max(46, W / 2 - G.larg / 2 - 8);
+    if (G.ph === 'choix') { G.phase += dt * (A.zen() ? 0.85 : 1.15 + Math.min(1.25, G.et.length * 0.022)); G.mob = Math.sin(G.phase) * amp; const x = W / 2 + G.mob; g.strokeStyle = '#7d3560'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, tete - 20); g.lineTo(x - G.larg * 0.36, hy); g.moveTo(x, tete - 20); g.lineTo(x + G.larg * 0.36, hy); g.stroke(); etage(g, G.mob, hy, G.larg, 0, G.et.length); }
+    G.saut = Math.max(0, G.saut - dt / 0.55); const e = G.et[G.et.length - 1];
+    BIX.draw(g, { x: W / 2 + e.c, y: topY() + 1, s: 60, t, saut: Math.sin((1 - G.saut) * Math.PI) * (G.saut > 0 ? 74 : 0), hum: G.hum, sq: G.saut > 0 ? 0 : Math.sin(t * 5) * 0.015, tenue: A.tenue(), cl: BIX.clin(t) });
+    const so = sol(), vo = g.createLinearGradient(0, so - 34, 0, so + 8); vo.addColorStop(0, 'rgba(18,12,22,0)'); vo.addColorStop(1, '#120c16'); g.fillStyle = vo; g.fillRect(0, so - 34, W, H - so + 34);
+    if (G.ph === 'tombe' && G.tb) { const b = G.tb; if (!b.y) b.y = hy; b.v += 3600 * dt; b.y += b.v * dt; if (b.y >= topY() - HE) arrive(); else etage(g, b.c, b.y, b.w, 0, G.et.length); }
+  };
+  taille(); definition(); majTete();
+}
+
 /* ---------- Affiches des jeux ---------- */
 J.affiche = function (cv, id) {
   if (!cv) return; const d = Math.min(2.5, window.devicePixelRatio || 1), w = cv.clientWidth || +cv.getAttribute('width'), h = cv.clientHeight || +cv.getAttribute('height'); cv.width = w * d; cv.height = h * d; const g = cv.getContext('2d'); g.scale(d, d);
   const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, '#1a0f1e'); f.addColorStop(1, '#3a1030'); g.fillStyle = f; g.fillRect(0, 0, w, h);
   if (id === 'beton') { const c = h / 5.6, M = ['.......', '..1....', '.11.2..', '3311222', '3341442'], x0 = w * 0.5 - c * 0.7; M.forEach((l, y) => [...l].forEach((v, x) => { if (v === '.') return; const T = TEINTES[+v - 1], px = x0 + (x - 1.4) * c, py = h - (5 - y) * c; g.fillStyle = v === '4' ? '#3b3340' : T[2]; rr(g, px + 1.5, py + 1.5, c - 3, c - 3, c * 0.2); g.fill(); g.fillStyle = v === '4' ? '#655a6b' : T[0]; rr(g, px + 1.5, py + 1.5, c - 3, (c - 3) * 0.86, c * 0.2); g.fill(); })); BIX.draw(g, { x: w * 0.2, y: h * 0.97, s: h * 0.86, tenue: A.tenue() || '', t: 1, hum: 'joie' }); }
   if (id === 'capra') { g.fillStyle = ROSE2; g.beginPath(); g.arc(w * 0.16, h * 0.24, h * 0.12, 0, 7); g.fill(); g.fillStyle = '#241329'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, h * 0.62); g.lineTo(w * 0.24, h * 0.4); g.lineTo(w * 0.46, h * 0.7); g.lineTo(w * 0.7, h * 0.44); g.lineTo(w, h * 0.72); g.lineTo(w, h); g.fill(); [[0.18, 0.84, 1], [0.5, 0.64, 1], [0.82, 0.44, 0]].forEach(([x, y, a]) => { g.fillStyle = a ? '#8a0a4c' : '#120c16'; rr(g, w * x - w * 0.12, h * y, w * 0.24, 22, 9); g.fill(); g.fillStyle = a ? ROSE : '#2a1f31'; rr(g, w * x - w * 0.12, h * y, w * 0.24, 14, 8); g.fill(); }); BIX.draw(g, { x: w * 0.42, y: h * 0.62, s: h * 0.54, saut: 16, sq: -0.2, rot: 0.14, tenue: A.tenue() || '', t: 1, hum: 'joie', ombre: false }); }
+  if (id === 'tour') { for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#1c1022' : '#271430'; const hh = h * (0.28 + ((i * 37) % 40) / 100); g.fillRect(i * w / 9, h - hh, w / 9 + 1, hh); } [[0, 0.44, 0], [0.012, 0.42, 1], [-0.02, 0.36, 2], [0.004, 0.42, 3], [0.02, 0.33, 1]].forEach(([c, l, k], i) => { const H1 = h * 0.115, x = w * (0.62 + c - l * 0.32), y = h - (i + 1) * H1, L1 = w * l * 0.64; g.fillStyle = k === 3 ? '#b8860b' : '#8a0a4c'; rr(g, x, y, L1, H1 - 2, 5); g.fill(); g.fillStyle = k === 3 ? OR : ['#ff2e93', '#d6187a', '#ff5aaa'][k]; rr(g, x, y, L1, H1 - 7, 5); g.fill(); }); BIX.draw(g, { x: w * 0.64, y: h * 0.43, s: h * 0.4, tenue: A.tenue() || '', t: 1, hum: 'joie' }); }
   if (id === 'videur') { for (let i = 0; i < 4; i++) { g.save(); g.translate(w * (0.14 + i * 0.24), -8); g.rotate((i - 1.5) * -0.2); const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,46,147,.5)'); gr.addColorStop(1, 'rgba(255,46,147,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(-4, 0); g.lineTo(-34, h); g.lineTo(34, h); g.lineTo(4, 0); g.fill(); g.restore(); } [['A', 0.17], ['B', 0.83]].forEach(([l, x]) => { g.fillStyle = '#120c16'; rr(g, w * x - 26, h * 0.42, 52, h * 0.6, 8); g.fill(); g.strokeStyle = ROSE; g.lineWidth = 2; g.stroke(); g.fillStyle = ROSE2; g.font = '900 20px Unbounded,system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(l, w * x, h * 0.72); }); BIX.draw(g, { x: w / 2, y: h * 0.97, s: h * 0.84, tenue: 'lunettes', t: 1 }); }
 };
 
@@ -375,7 +445,7 @@ J.clic = function (t) {
   if (a === 'zen') return A.zen(t.checked);
   if (a === 'jouer') return J.lancer(G.id, G.s);
   if (a === 'rejouer') return J.lancer(G.id, G.s);
-  if (a === 'erreurs') { const ids = G.rate.map(x => x.id); J.quitter(); return A.reviser(ids); }
+  if (a === 'erreurs') { const ids = G.rate.map(x => x.id), def = G.id === 'tour'; J.quitter(); return def ? A.reviserDefs(ids) : A.reviser(ids); }
   if (a === 'quitter') { if (G.fini) return; return G.stop && G.ph === 'refuge' ? G.stop() : fin(G.cag ? 'Partie arrêtée entre deux refuges : la cagnotte en jeu est perdue.' : 'Partie arrêtée.'); }
   if (a === 'rep') { if (G.rep) G.rep(+t.dataset.i); return; }
   if (a === 'suite') { if (G.suite) { const f = G.suite; f(); } return; }

@@ -32,7 +32,7 @@ Les questions sont reliées à la progression par leur `id` : réimporter un pac
 - `chapitres[].id` : unique dans la matière. `noyau`, `pieges` : HTML simple (listes, gras, tableaux), facultatifs. Le noyau s'affiche au premier contact avec le chapitre.
 - `examen.format` : `cas`, `dissertation`, `commentaire`, `qcm`, `oral` ou `cours` (questions de cours). Il décide des exercices de production proposés chaque jour.
 
-## Les six types d'items
+## Les huit types d'items
 
 Champs communs : `id` (unique dans tous les packs : préfixe par la matière, ex. `sur.n001`), `type`, `matiere`, `chapitre` (facultatif), `source` (texte, article ou arrêt, facultatif mais recommandé).
 
@@ -113,6 +113,36 @@ Champs communs : `id` (unique dans tous les packs : préfixe par la matière, ex
   "etapes": [ { "libelle": "Lire et qualifier", "minutes": 20 }, { "libelle": "Rédaction", "minutes": 150 } ],
   "consignes": "Documents autorisés…", "grille": ["Point de contrôle…"], "corrige": "<p>Éléments de corrigé (HTML simple), montrés après l'examen.</p>" }
 ```
+
+### 7. `definition` (contrôle de définitions, à la fin de la matière)
+
+```json
+{ "id": "obj.d.parapluie", "type": "definition", "matiere": "obj", "chapitre": "o1", "terme": "Parapluie",
+  "morceaux": ["Objet pliable", "~que l'on tient à la main", "~fait d'une toile tendue", "qui protège de la pluie"],
+  "mots_cles": [["objet", "accessoire"], ["pliable", "plie"], ["protege", "abrite"], ["pluie"]], "note": "Contre le soleil, on parle d'ombrelle." }
+```
+
+- `morceaux` : la définition découpée en 3 à 6 morceaux, pour l'exercice de reconstruction. Mis bout à bout, ils donnent la définition attendue (sinon, la donner dans `definition`). Un `~` devant un morceau veut dire que son ordre est libre avec ses voisins marqués aussi.
+- `mots_cles` : une idée clé par groupe. La note est la part des idées trouvées, au quart de point près. La définition attendue doit les contenir toutes : `check-pack` le vérifie, et l'exercice « compléter » en fait des trous. Le terme recopié ne rapporte rien.
+- Deux notions proches doivent se distinguer par leurs idées clés (« forte croissance » et non « croissance ») : `check-pack` signale une définition qui donnerait tous les points à une autre. Une réponse qui décrit une autre notion de la matière est reconnue, et plafonnée à un quart de point.
+- Il faut 6 définitions au moins dans une matière pour que le contrôle entre dans le programme. Un contrôle en tire 20.
+
+### 8. `calcul` (exercice dont les chiffres changent à chaque fois)
+
+```json
+{ "id": "obj.k.pommes", "type": "calcul", "matiere": "obj", "chapitre": "o1", "titre": "Au marché",
+  "variables": { "k": { "min": 12, "max": 40, "pas": 1 }, "p": [2.4, 2.8, 3.2] },
+  "calculs": [["x", "10*p"], ["y", "(k-10)*p/2"], ["t", "x+y"]],
+  "enonce": "Tu achètes {k} kg de pommes à {p:2} € le kilo. Au-delà de 10 kg, le kilo est à moitié prix.",
+  "questions": [ { "question": "Combien paies-tu ?", "reponse": "t", "unite": "€", "corrige": "{x:2} + {y:2} = {t:2} €.",
+    "aide": "Compte les 10 premiers kilos à part.", "pieges": [["k*p", "Tu as oublié la remise."], ["k*p/2", "La remise ne porte pas sur les 10 premiers kilos."]] } ],
+  "methode": "D'abord les 10 kg à plein tarif, puis le reste à moitié prix." }
+```
+
+- Données : `variables` (un intervalle `min`, `max`, `pas`, ou une liste de valeurs) et, si besoin, `cas` (une liste de lignes `{nom: valeur}` dont une seule est tirée, pour des valeurs qui vont ensemble). `garde` : condition que le tirage doit respecter.
+- Formules : point décimal, `+ - * / ( )`, comparaisons, `arrondi(x;n)`, `sup(x)`, `inf(x)`, `min`, `max`, `abs`, `si(test;oui;non)`. Aucun code n'est exécuté.
+- Textes : `{nom}` affiche une valeur à la française, `{nom:2}` avec deux décimales.
+- `pieges` : le résultat de chaque erreur classique, avec le message qui l'explique. `decimales` (2 par défaut), `tolerance` (0,05 € par défaut pour les euros). `tableau` : un barème en HTML simple.
 
 ## Règles de qualité (à respecter par Claude)
 

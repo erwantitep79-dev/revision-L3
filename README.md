@@ -15,10 +15,14 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
 - **Blocs** (Réglages, activés par défaut) : une matière à la fois, pendant 1 h à 2 h 30. Lancer soi-même un round d'une autre matière y déplace le bloc ; le bouton de fin de round continue la matière qu'on vient de choisir.
 - **Répartition entre les matières** (`E.blocRank`) : d'abord un examen à J-2 ou moins, puis une matière pas travaillée depuis 5 jours, puis les autres selon leur poids dans la moyenne, ce qui n'est pas encore sûr le jour de l'examen, les jours restants et le temps déjà donné. L'objectif du jour ne compte que les blocs qui tiennent dans la journée.
 - **Matière finie** (page de la matière) : plus de bloc, d'objectif ni de notion nouvelle ; elle reste ouverte à la main.
-- **Arène** (compte de Bixente) : rang fondé sur la maîtrise prévue (GOAT = 80 % dans chaque matière), quêtes du jour, tenues de la mascotte, vidéos, podcasts et trois jeux originaux. Une réponse donnée en jeu compte dans la mémorisation comme dans un round. Aucune mise ni argent.
+- **Arène** (compte de Bixente) : rang fondé sur la maîtrise prévue (GOAT = 80 % dans chaque matière), quêtes du jour, tenues de la mascotte, vidéos, podcasts et quatre jeux originaux. Une réponse donnée en jeu compte dans la mémorisation comme dans un round. Aucune mise ni argent.
   - BÉTON : chaque pièce se gagne avec une bonne réponse ; une erreur livre un bloc fissuré, à réparer plus tard en répondant juste.
   - CAPRA : sauter sur la dalle qui porte la bonne réponse ; à chaque refuge, mettre sa cagnotte à l'abri ou la laisser en jeu.
   - LE VIDEUR : trier les cartes des séries « classement » contre la montre.
+  - LA TOUR : construire une définition étage par étage ; un bloc mal aligné est coupé.
+- **Contrôle de définitions** (matières dont le pack contient des définitions) : prévu à la fin de la matière. Quand tout a été vu, ou à 3 jours de l'examen, il devient la prochaine étape du programme (`E.defDu`). 20 définitions à écrire en 25 minutes, sans correction avant la fin ; note sur 20 d'après les idées clés, que l'élève peut corriger s'il avait l'idée avec d'autres mots. Il faut 14 ; sinon, il revient le lendemain.
+  - Entraînement en trois marches, cinq définitions à la fois : les reconstruire avec des morceaux et des intrus, les compléter, les écrire de mémoire.
+- **Atelier de calcul** (type `calcul`) : les chiffres changent à chaque fois ; une erreur classique est reconnue et expliquée, avec un deuxième essai ; calculatrice intégrée. Les calculs comptent comme un exercice de méthode avant une épreuve de questions de cours.
 - **Examens blancs** : le chrono suit l'heure réelle, écran verrouillé compris.
 
 ## Fichiers
@@ -29,7 +33,8 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
 | `engine.js` | Moteur sans interface : correction par mots-clés, FSRS, contrôle des packs, programme du jour, journée validée et série, estimation de note, fusion des progressions. Le même fichier sert au navigateur et à Node (tests, outil). |
 | `journee.js`, `journee-ui.js` | Journées types : logique et affichage. |
 | `app.js` | Interface : comptes (`COMPTES`), écrans, rounds, QCM et examens blancs, synchronisation, import et export. |
-| `arene.js`, `jeux.js`, `bix.js`, `arene.css` | Arène : écran et lecteur ; les trois jeux ; la mascotte (dessin vectoriel) ; thème noir et rose et styles. |
+| `defs.js`, `calcul.js` | Contrôle de définitions et ses trois marches ; atelier de calcul. |
+| `arene.js`, `jeux.js`, `bix.js`, `arene.css` | Arène : écran et lecteur ; les quatre jeux ; la mascotte (dessin vectoriel) ; thème noir et rose et styles. |
 | `polices/` | Police des titres de l'arène (Unbounded, licence OFL jointe). |
 | `sw.js` | Service worker : tout est mis en cache au premier lancement, puis l'appli marche sans réseau. |
 | `data.enc`, `bixente.enc` | Contenu de chaque compte, chiffré : AES-GCM, clé tirée du code d'accès par PBKDF2-SHA-256. |
@@ -56,6 +61,7 @@ Rien à installer pour les tests du moteur : il faut Node 18 ou plus.
 npm test                                  # moteur, outil de vérification, cohérence du site publié
 node tools/check-pack.js mon-pack.json    # vérifier un pack (--strict : échoue aussi sur un avertissement)
 node tests/e2e/smoke.js                   # parcours complet dans Chromium (Playwright requis, il n'est pas une dépendance du dépôt)
+node tests/e2e/smoke.js platini           # une moitié du parcours ; l'autre : bixente. Les deux peuvent tourner en même temps
 ```
 
 Le parcours dans le navigateur construit un site de test avec un contenu fictif chiffré par le code « test », et un faux GitHub pour la synchro. Il ne touche ni au vrai `data.enc`, ni à une progression réelle, ni à GitHub. Il vérifie notamment : le déverrouillage, un round, l'objectif de questions et la journée validée, le QCM blanc et son chrono (matière et chapitre), le signalement, l'épreuve commune et l'examen d'histoire, l'examen blanc écran verrouillé, un pack piégé, le chiffrement des cours dans la synchro entre deux appareils, la remise à zéro qui tient malgré la synchro, la barre latérale sur PC, la répartition entre les matières, les matières finies, la séparation des deux comptes, les trois jeux et le lecteur de podcasts.

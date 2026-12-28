@@ -65,16 +65,20 @@ const packB = {
     ...[...Array(8)].map((_, i) => ({ id: `${s}.s1#${i}`, type: 'classement', matiere: s, chapitre: s + '1', serie: `Série ${s}`, consigne: 'Range.', categories: ['Porte A', 'Porte B'], enonce: `Carte ${s} ${i}.`, bonne: i % 2, explication: `Porte ${i % 2 ? 'B' : 'A'}.` })),
     { id: `${s}.c1`, type: 'conditions', matiere: s, chapitre: s + '1', question: 'Donne les deux idées.', conditions: [{ libelle: 'Idée alpha', mots_cles: [['alpha']] }, { libelle: 'Idée beta', mots_cles: [['beta']] }], exception: { libelle: 'Limite', mots_cles: [['limite']] }, explication: 'Fictif.' }])
 };
+/* B1 : huit définitions et un calcul fictifs, pour le contrôle de fin de matière et l'atelier de calcul */
+['rouge', 'bleue', 'verte', 'jaune', 'noire', 'blanche', 'grise', 'rose'].forEach((c, i) => packB.items.push({ id: `ba.d.${c}`, type: 'definition', matiere: 'ba', chapitre: 'ba1', terme: `Boîte ${c}`, morceaux: ['Objet inventé', `~de couleur ${c}`, `~pesant ${i + 11} kilos`, `rangé au ${['sous-sol', 'grenier', 'garage', 'jardin', 'salon', 'bureau', 'couloir', 'placard'][i]}`], mots_cles: [['invente'], [c], [String(i + 11)], [['sous-sol', 'grenier', 'garage', 'jardin', 'salon', 'bureau', 'couloir', 'placard'][i]]], note: 'Fictif.' }));
+packB.items.push({ id: 'ba.k.1', type: 'calcul', matiere: 'ba', chapitre: 'ba1', titre: 'Calcul fictif', variables: { a: { min: 11, max: 19, pas: 1 }, b: [7] }, calculs: [['p', 'a*b'], ['m', 'arrondi(p/3;2)']], enonce: 'On prend {a} caisses de {b} boîtes.', questions: [{ question: 'Combien de boîtes ?', reponse: 'p', unite: 'boîtes', decimales: 0, corrige: '{a} × {b} = {p}.', aide: 'Multiplie.', pieges: [['a+b', 'Tu as additionné au lieu de multiplier.']] }, { question: 'Et par personne, à trois ?', reponse: 'm', unite: '€', corrige: '{p} ÷ 3 = {m:2}.' }], methode: 'Multiplier, puis diviser.' });
 function bip(sec) { const n = 8000 * sec, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(i / 3) * 2000), 44 + i * 2); return b; }
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(path.join(OUT, 'polices'), { recursive: true }); fs.mkdirSync(path.join(OUT, 'bx'), { recursive: true });
-  for (const f of ['index.html', 'app.css', 'arene.css', 'engine.js', 'journee.js', 'journee-ui.js', 'bix.js', 'jeux.js', 'arene.js', 'polices/unbounded.woff2', 'app.js', 'sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-bix-180.png', 'icon-bix-512.png', 'FORMAT_PACK.md']) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
+  for (const f of ['index.html', 'app.css', 'arene.css', 'engine.js', 'journee.js', 'journee-ui.js', 'bix.js', 'jeux.js', 'defs.js', 'calcul.js', 'arene.js', 'polices/unbounded.woff2', 'app.js', 'sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-bix-180.png', 'icon-bix-512.png', 'FORMAT_PACK.md']) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
   fs.writeFileSync(path.join(OUT, 'data.enc'), JSON.stringify(await chiffrer(builtin, CODE, 1000)));
   const cle = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), son = await chiffrerMedia(bip(2), cle);
   fs.writeFileSync(path.join(OUT, 'bx', 'test.bin'), son);
-  const items = [{ id: 'p1', k: 'p', s: 'ba', ch: 'ba1', t: 'Podcast fictif', d: 'Deux secondes de bip.', sec: 2, f: 'bx/test.bin', o: son.length, mime: 'audio/wav', qui: ['Nina', 'Théo'], tx: [[0, 1, 'Bonjour.'], [1, 2, 'Au revoir.']] }];
+  const items = [{ id: 'p1', k: 'p', s: 'ba', ch: 'ba1', t: 'Podcast fictif', d: 'Deux secondes de bip.', sec: 2, f: 'bx/test.bin', o: son.length, mime: 'audio/wav', qui: ['Nina', 'Théo'], tx: [[0, 1, 'Bonjour.'], [1, 2, 'Au revoir.']] },
+    { id: 'd1', k: 'p', g: 'def', s: 'ba', ch: '', t: 'Dictée fictive', d: 'Deux secondes de bip.', sec: 2, f: 'bx/test.bin', o: son.length, mime: 'audio/wav', qui: ['Nina', 'Théo'], tx: [[0, 1, 'Une définition.']] }];
   fs.writeFileSync(path.join(OUT, 'bixente.enc'), JSON.stringify(await chiffrer({ packs: [packB], seed: {}, media: { cle, items } }, CODE_B, 1000)));
   console.log(`Site de test prêt dans ${OUT} (code « ${CODE} »).`);
 })();
