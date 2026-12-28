@@ -214,6 +214,7 @@ a.item{text-decoration:none;color:inherit}
 .dfb{display:inline-flex;align-items:center;justify-content:center;min-width:86px;min-height:34px;padding:1px 11px;margin:1px 2px;border-radius:9px;border:0;border-bottom:2px solid var(--line2);background:var(--bg);color:var(--ink);font-size:17px;font-weight:650;line-height:1.3;cursor:pointer;vertical-align:baseline}
 .dfb.sel{border-bottom-color:var(--acc);background:var(--acc2)}
 span.dfb{cursor:default;min-width:0;gap:6px}.dfb.ok{background:var(--ok2);border-color:var(--ok);color:var(--ok)}.dfb.ko{background:var(--ko2);border-color:var(--ko);color:var(--ko)}.dfb s{font-weight:400;opacity:.75}
+.dfy{margin:10px 0 0;font-size:15px;line-height:1.4;font-weight:650;color:var(--ko)}
 .dfa{margin-top:10px;padding:12px 14px;border-radius:var(--r);background:var(--acc2)}.dfa b{font-size:13px;color:var(--acc)}.dfa p{margin:2px 0 4px;font-weight:600;line-height:1.45}.dfa span{font-size:14px;color:var(--mut)}
 .dfr{flex:0 0 62px;width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(closest-side,var(--card) 76%,transparent 78%),conic-gradient(var(--acc) calc(var(--p)*1%),var(--line2) 0)}
 .dfr b{font-size:16px;font-weight:750;font-variant-numeric:tabular-nums}

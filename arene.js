@@ -69,9 +69,10 @@ async function ouvre(m, prog) {
   if (!CLE) CLE = await crypto.subtle.importKey('raw', b64(A.media.cle), 'AES-GCM', false, ['decrypt']);
   return new Blob([await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.subarray(0, 12) }, CLE, buf.subarray(12))], { type: m.mime });
 }
-R.lire = async function (id) {
+/* pour : la matière d'où la vidéo de méthode est lancée ; son entraînement final porte sur elle */
+R.lire = async function (id, pour) {
   const m = media().find(x => x.id === id); if (!m) return; if (L && L.m.id === id && L.el) { L.grand = true; return peins(); }
-  R.ferme(true); const me = L = { m, grand: true, p: 0 }; peins();
+  R.ferme(true); const me = L = { m, grand: true, p: 0, pour }; peins();
   /* L'élément est créé et « touché » pendant le geste : sans cela, l'iPhone refuse de lancer le son après le déchiffrement */
   const el = document.createElement(m.k === 'v' ? 'video' : 'audio'); el.preload = 'auto'; if (m.k === 'v') { el.setAttribute('playsinline', ''); el.controls = true; } try { el.load(); } catch (e) {}
   try {
@@ -99,7 +100,7 @@ function peins() {
   const quiz = `<div class="lfin"><canvas id="lbix" width="120" height="130"></canvas><b>${v ? 'Vidéo terminée' : 'Épisode terminé'}</b><p>Maintenant, sans regarder : est-ce que ça reste ?</p><button class="jgo" data-l="quiz">${m.g === 'def' ? 'À toi : 5 définitions' : m.ch ? '10 questions sur ce chapitre' : '10 questions sur cette matière'}</button><button class="jse" data-l="revoir">${v ? 'Revoir' : 'Réécouter'}</button></div>`;
   const corps = L.err ? `<div class="lfin"><p>${e(L.err)}</p><button class="jgo" data-l="encore">Réessayer</button></div>` : !L.el ? `<div class="lfin"><p>Chargement…</p><div class="arg"><i id="lch" style="width:${Math.round(L.p * 100)}%"></i></div></div>` : L.fini ? quiz : '';
   if (!L.grand) { b.innerHTML = `<div class="lm"><button data-l="grand" class="lmt"><b>${e(m.t)}</b><span id="ltp"></span></button><button data-l="jeu" id="ljeu" class="lp" aria-label="Lecture ou pause"></button><button data-l="ferme" aria-label="Fermer">✕</button><i class="lmb" id="lmb"></i></div>`; }
-  else b.innerHTML = `<div class="lg"><header><button data-l="reduire" aria-label="${v ? 'Fermer' : 'Réduire'}">${v ? '✕' : '⌄'}</button><div><b>${e(m.t)}</b><span>${e(A.court(m.s))}</span></div>${v ? '<span></span>' : '<button data-l="ferme" aria-label="Arrêter">✕</button>'}</header><div class="lc" id="lc">${corps}</div>${!v && L.el && !L.fini ? `<div class="lk"><input type="range" id="lpos" data-l="pos" min="0" max="${Math.floor(m.sec)}" step="1" value="0" aria-label="Position"><div class="lkt"><span id="lt0">0:00</span><span>${hms(m.sec)}</span></div><div class="lkb"><button data-l="vit" id="lvit" aria-label="Vitesse">×${String(+A.P.settings.vit || 1).replace('.', ',')}</button><button data-l="m15" aria-label="Reculer de 15 secondes">−15</button><button data-l="jeu" id="ljeu" class="lp" aria-label="Lecture ou pause"></button><button data-l="p30" aria-label="Avancer de 30 secondes">+30</button><button data-l="quiz" aria-label="Se tester">Quiz</button></div></div>` : ''}</div>`;
+  else b.innerHTML = `<div class="lg"><header><button data-l="reduire" aria-label="${v ? 'Fermer' : 'Réduire'}">${v ? '✕' : '⌄'}</button><div><b>${e(m.t)}</b><span>${v && m.g === 'def' ? 'Méthode' : e(A.court(m.s))}</span></div>${v ? '<span></span>' : '<button data-l="ferme" aria-label="Arrêter">✕</button>'}</header><div class="lc" id="lc">${corps}</div>${!v && L.el && !L.fini ? `<div class="lk"><input type="range" id="lpos" data-l="pos" min="0" max="${Math.floor(m.sec)}" step="1" value="0" aria-label="Position"><div class="lkt"><span id="lt0">0:00</span><span>${hms(m.sec)}</span></div><div class="lkb"><button data-l="vit" id="lvit" aria-label="Vitesse">×${String(+A.P.settings.vit || 1).replace('.', ',')}</button><button data-l="m15" aria-label="Reculer de 15 secondes">−15</button><button data-l="jeu" id="ljeu" class="lp" aria-label="Lecture ou pause"></button><button data-l="p30" aria-label="Avancer de 30 secondes">+30</button><button data-l="quiz" aria-label="Se tester">Quiz</button></div></div>` : ''}</div>`;
   if (L.fini && $('lbix')) BIX.portrait($('lbix'), A.tenue(), { hum: 'joie' });
   if (L.el && !L.fini) { if (v && L.grand) { $('lc').appendChild(L.el); L.el.play().catch(() => {}); } if (!v && L.grand) $('lc').innerHTML = `<div class="ltx" id="ltx">${(m.tx || []).map((x, i) => `<p data-l="ligne" data-i="${i}" class="q${x[1]}">${x[1] ? `<span>${e((m.qui || [])[x[1] - 1] || '')}</span>` : ''}${e(x[2])}</p>`).join('')}</div>`; }
   boutons(); avance(true);
@@ -117,9 +118,8 @@ function clic(t) {
   if (a === 'ligne' && el) { el.currentTime = m.tx[+t.dataset.i][0]; el.play(); return avance(); }
   if (a === 'grand') { L.grand = true; return peins(); }
   if (a === 'reduire') { if (m.k === 'v' || L.fini || L.err || !el) return R.ferme(); L.grand = false; peins(); if (A.enArene()) A.render(); return; }
-  if (a === 'ferme') return R.ferme(); if (a === 'encore') { const id = m.id; R.ferme(true); return R.lire(id); }
-  if (a === 'revoir') { const id = m.id; R.ferme(true); return R.lire(id); }
-  if (a === 'quiz') { R.ferme(true); return m.g === 'def' ? A.entraineDefs(m.s) : A.quiz(m.s, m.ch || null, m.t); }
+  if (a === 'ferme') return R.ferme(); if (a === 'encore' || a === 'revoir') { const id = m.id, s = L.pour; R.ferme(true); return R.lire(id, s); }
+  if (a === 'quiz') { const s = L.pour || m.s; R.ferme(true); return m.g === 'def' ? A.entraineDefs(s) : A.quiz(m.s, m.ch || null, m.t); }
 }
 
 /* ---------- Actions de l'arène ---------- */
@@ -129,7 +129,7 @@ R.clic = async function (t) {
   if (a === 'filtre') { FILTRE = t.dataset.s; const y = window.scrollY; A.render(); return window.scrollTo(0, y); }
   if (a === 'jj') { JJ = t.dataset.s; const y = window.scrollY; A.render(); return window.scrollTo(0, y); }
   if (a === 'plus') { TOUT = true; const y = window.scrollY; A.render(); return window.scrollTo(0, y); }
-  if (a === 'lire') return R.lire(t.dataset.id);
+  if (a === 'lire') return R.lire(t.dataset.id, t.dataset.s);
   if (a === 'quete') { const q = quetes().find(x => x.id === t.dataset.q); if (q && q.ok && !q.pris) { A.quete(q.id, QUETE); window.RVJEUX.SON.coffre(); A.toast(`+${QUETE} trèfles`); const y = window.scrollY; A.render(); window.scrollTo(0, y); } return; }
   if (a === 'caresse') { const b = $('abix'), t0 = performance.now(); window.RVJEUX.SON.saut(); const f = n => { const k = (n - t0) / 520; if (!b.isConnected) return; BIX.portrait(b, A.tenue(), { hum: 'joie', saut: Math.max(0, Math.sin(Math.min(1, k) * Math.PI)) * 14, sq: k > 1 ? Math.max(0, 0.25 - (k - 1)) : 0 }); if (k < 1.3) requestAnimationFrame(f); else BIX.portrait(b, A.tenue()); }; return requestAnimationFrame(f); }
   if (a === 'tenue') { const x = BIX.TENUES.find(y => y.id === t.dataset.id), y0 = window.scrollY; if (!x) return; if (x.prix && !(A.P.tenues || {})[x.id]) { if (solde() < x.prix) return A.toast(`Il te manque ${x.prix - solde()} trèfles : une bonne réponse en jeu en rapporte 1 ou 2.`); A.P.tenues = A.P.tenues || {}; A.P.tenues[x.id] = Date.now(); window.RVJEUX.SON.coffre(); } A.P.settings.tenue = x.id; A.saveP(); A.syncSoon(); A.render(); return window.scrollTo(0, y0); }

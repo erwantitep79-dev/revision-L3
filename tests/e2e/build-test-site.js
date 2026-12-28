@@ -78,7 +78,8 @@ function bip(sec) { const n = 8000 * sec, b = Buffer.alloc(44 + n * 2); b.write(
   const cle = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), son = await chiffrerMedia(bip(2), cle);
   fs.writeFileSync(path.join(OUT, 'bx', 'test.bin'), son);
   const items = [{ id: 'p1', k: 'p', s: 'ba', ch: 'ba1', t: 'Podcast fictif', d: 'Deux secondes de bip.', sec: 2, f: 'bx/test.bin', o: son.length, mime: 'audio/wav', qui: ['Nina', 'Théo'], tx: [[0, 1, 'Bonjour.'], [1, 2, 'Au revoir.']] },
-    { id: 'd1', k: 'p', g: 'def', s: 'ba', ch: '', t: 'Dictée fictive', d: 'Deux secondes de bip.', sec: 2, f: 'bx/test.bin', o: son.length, mime: 'audio/wav', qui: ['Nina', 'Théo'], tx: [[0, 1, 'Une définition.']] }];
+    { id: 'd1', k: 'p', g: 'def', s: 'ba', ch: '', t: 'Dictée fictive', d: 'Deux secondes de bip.', sec: 2, f: 'bx/test.bin', o: son.length, mime: 'audio/wav', qui: ['Nina', 'Théo'], tx: [[0, 1, 'Une définition.']] },
+    { id: 'vdef', k: 'v', g: 'def', s: 'bb', ch: '', t: 'Vidéo fictive', sec: 2, f: 'bx/test.bin', o: son.length, mime: 'audio/wav' }];
   fs.writeFileSync(path.join(OUT, 'bixente.enc'), JSON.stringify(await chiffrer({ packs: [packB], seed: {}, media: { cle, items } }, CODE_B, 1000)));
   console.log(`Site de test prêt dans ${OUT} (code « ${CODE} »).`);
 })();

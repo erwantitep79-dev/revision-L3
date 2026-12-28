@@ -1748,7 +1748,7 @@ async function openSource(id) {
 /* ---------- Événements ---------- */
 APP.addEventListener('click', async ev => {
   const jb = ev.target.closest('[data-j]'); if (jb) { lastAct = Date.now(); return RVJEUX.clic(jb); }
-  const ab = ev.target.closest('[data-ar]'); if (ab) { lastAct = Date.now(); return RVARENE.clic(ab); }
+  const ab = ev.target.closest('[data-ar]'); if (ab) { lastAct = Date.now(); if (SHEET && VIEW !== 'run') { SHEET = null; render(); } /* une vidéo lancée depuis une feuille ne reste pas derrière elle */ return RVARENE.clic(ab); }
   const db = ev.target.closest('[data-df]'); if (db) { lastAct = Date.now(); return RVDEFS.clic(db); }
   const cb = ev.target.closest('[data-ca]'); if (cb) { lastAct = Date.now(); return RVCALC.clic(cb); }
   const tb = ev.target.closest('[data-tab]');
@@ -2003,7 +2003,7 @@ RVJEUX.init({
   son: () => P.settings.son !== 0, basculeSon: () => { P.settings.son = P.settings.son === 0 ? 1 : 0; saveP(); },
   zen: v => { if (v !== undefined) { P.settings.zen = v ? 1 : 0; saveP(); } return !!P.settings.zen; },
   finJeu: (id, sc) => { const d = day(); d.jx = d.jx || {}; d.jx[id] = (d.jx[id] || 0) + 1; P.rec.best['jeu:' + id] = Math.max(record(id), sc); snapEst(); saveNow(); syncSoon(); },
-  defs: (s, n, excl) => RVDEFS.pourJeu(s, n, excl), suivants: RVDEFS.suivants, voisines: RVDEFS.voisines, noterDef: (it, ok) => { RVDEFS.jeu(it, ok); lastAct = Date.now(); },
+  defs: (s, n, excl) => RVDEFS.pourJeu(s, n, excl), suivants: RVDEFS.suivants, intrus: RVDEFS.intrus, noterDef: (it, ok) => { RVDEFS.jeu(it, ok); lastAct = Date.now(); },
   reviserDefs: ids => { VIEW = 'arene'; const it = C.byId[ids[0]]; RVDEFS.entraine(it.s, null, ids.filter(i => C.byId[i].s === it.s).slice(0, 5)); },
   reviser: ids => { VIEW = 'arene'; startReview(ids.slice(0, 20), 'Mes erreurs en jeu'); }, arene: () => { VIEW = TAB = 'arene'; stopTick(); render(); if (syncAgain) syncSoon(); }
 });

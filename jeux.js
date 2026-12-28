@@ -375,7 +375,7 @@ function tour() {
   function etape() {
     const d = G.d, m = d.it.m, S = A.suivants(d.it, d.pose), bon = pick(S), pris = new Set(m.map(p => net(p).toLowerCase())), faux = [];
     const plus = melange(m.map((p, i) => i).filter(i => !d.pose.includes(i) && !S.includes(i))); if (plus.length && Math.random() < 0.6) faux.push(net(m[plus[0]]));
-    for (const v of A.voisines(d.it)) { if (faux.length >= 2) break; const c = melange(v.m.slice(d.pose.length ? 1 : 0, d.pose.length ? undefined : 1).map(net)).find(t => !pris.has(t.toLowerCase())); if (c) { faux.push(c); pris.add(c.toLowerCase()); } }
+    for (const c of melange(A.intrus(d.it, 4, !d.pose.length))) { if (faux.length >= 2) break; if (!pris.has(c.toLowerCase())) { faux.push(c); pris.add(c.toLowerCase()); } }
     G.q = { it: d.it, bon, opts: melange([{ t: net(m[bon]), ok: true, i: bon }].concat(faux.map(t => ({ t, ok: false })))) }; G.ph = 'choix'; G.hum = ''; titre(); vies();
     $('to').innerHTML = G.q.opts.map((o, i) => `<button data-j="rep" data-i="${i}">${txt(o.t)}</button>`).join(''); G.dispo();
     G.rep = i => { if (G.ph !== 'choix') return; G.rep = null; const o = G.q.opts[i]; G.ph = 'tombe'; G.tb = { c: G.mob, w: G.larg, y: 0, v: 0, o, i }; G.saut = 1; SON.saut(); $('to').querySelectorAll('button').forEach((b, k) => { b.disabled = true; if (k !== i) b.classList.add('off'); }); };

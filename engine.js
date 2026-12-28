@@ -297,6 +297,7 @@ E.noteDef = function (txt, it) { const r = E.kwGrade(sansTerme(txt, it.t), it.kw
 /* La réponse décrit une autre notion de la matière : elle en a toutes les idées clés et lui ressemble nettement plus qu'à la bonne définition */
 const VIDES = { dans: 1, avec: 1, pour: 1, sans: 1, leur: 1, leurs: 1, cette: 1, elle: 1, elles: 1, sont: 1, entre: 1, plus: 1, moins: 1, donc: 1, comme: 1, mais: 1, etre: 1, avoir: 1, tout: 1, tous: 1, toute: 1, toutes: 1, autre: 1, autres: 1, quand: 1, chaque: 1 };
 const racines = t => [...new Set(words(t).filter(w => w.length > 3 && !VIDES[w]).map(w => w.slice(0, 6)))];
+E.racines = racines;
 E.defConfond = function (ctx, txt, it) {
   const T = racines(sansTerme(txt, it.t)), S = new Set(T); if (T.length < 3) return null;
   const sim = x => { const D = racines(x.d); return D.filter(w => S.has(w)).length / Math.sqrt(Math.max(1, D.length) * T.length); }, s0 = sim(it) * (E.noteDef(txt, it).s > 0.5 ? 1.1 : 1.02); let best = null;

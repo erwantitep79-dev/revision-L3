@@ -45,27 +45,30 @@ V.entraine = function (s, ch, ids) {
 /* ---------- Exercices ---------- */
 /* Autres définitions de la matière, le même chapitre d'abord : elles fournissent les intrus */
 const voisines = it => melange(E.defsDe(A.ctx(), it.s).filter(x => x.id !== it.id)).sort((a, b) => (b.ch === it.ch) - (a.ch === it.ch));
+/* Intrus pris dans ces définitions : d'abord ceux qui ressemblent aux bons morceaux, avec un mot qui change tout (« faible croissance » face à « forte croissance ») */
+function intrus(it, n, prend) {
+  const bons = new Set(E.racines(it.d)), vus = new Set(), l = [];
+  voisines(it).forEach((v, k) => prend(v).forEach(t => { const c = E.norm(t), r = E.racines(t); if (vus.has(c) || !r.some(x => !bons.has(x))) return; vus.add(c); l.push({ t, p: r.some(x => bons.has(x)) ? 0 : 1, k }); }));
+  return l.sort((a, b) => a.p - b.p || a.k - b.k).slice(0, n).map(x => x.t);
+}
 const suivants = (it, pose) => { let i = 0; while (pose.includes(i)) i++; if (i >= it.m.length) return []; if (it.m[i][0] !== '~') return [i]; const o = []; for (let j = i; j < it.m.length && it.m[j][0] === '~'; j++) if (!pose.includes(j)) o.push(j); return o; };
 function prepare(en) {
   const it = en.it, st = en.st; if (st.pret) return; st.pret = true;
   if (en.f === 'dpz') {
-    const a = new Set(it.m.map(p => E.norm(net(p)))), intrus = [];
-    for (const v of voisines(it)) { if (intrus.length >= 2) break; const p = v.m.slice(1).map(net).find(x => !a.has(E.norm(x)) && x.length > 8); if (p) { intrus.push(p); a.add(E.norm(p)); } }
-    st.pose = []; st.err = 0; st.p = melange(it.m.map((p, i) => ({ t: net(p), i })).concat(intrus.map(t => ({ t, i: -1 }))));
+    st.pose = []; st.err = 0; st.p = melange(it.m.map((p, i) => ({ t: net(p), i })).concat(intrus(it, 2, v => v.m.slice(1).map(net).filter(x => x.length > 8)).map(t => ({ t, i: -1 }))));
   } else if (en.f === 'dtr') {
-    st.tr = E.defTrous(it); const bons = st.tr.filter(x => x.b).map(x => x.b), a = new Set(bons.map(E.norm)), autres = [];
-    for (const v of voisines(it)) { if (autres.length >= 3) break; const w = melange(E.defTrous(v).filter(x => x.b).map(x => x.b)).find(x => !a.has(E.norm(x))); if (w) { autres.push(w); a.add(E.norm(w)); } }
-    st.banque = melange(bons.concat(autres)); st.rep = bons.map(() => null); st.sel = 0;
+    st.tr = E.defTrous(it); const bons = st.tr.filter(x => x.b).map(x => x.b);
+    st.banque = melange(bons.concat(intrus(it, 3, v => E.defTrous(v).filter(x => x.b).map(x => x.b)))); st.rep = bons.map(() => null); st.sel = 0;
   }
 }
 const tete = (en, k) => `<div class="kind">${k}</div><div class="dft">${e(en.it.t)}</div>`;
 /* Chaque idée clé est nommée avec les mots de la définition */
 const jetons = (it, hits) => { const m = {}; E.defTrous(it).forEach(x => { if (x.b) m[x.g] = x.b; }); return `<div class="kws">${E.specGroups(it.kw).map((g, i) => `<span class="chip ${hits && hits[i] ? 'ok' : 'ko'}">${hits && hits[i] ? '✓' : '✗'} ${e(m[i] || (Array.isArray(g) ? g[0] : g))}</span>`).join('')}</div>`; };
 /* La réponse définissait une autre notion : on la nomme, c'est l'erreur la plus utile à corriger */
-const confus = id => { const x = id && A.C.byId[id]; return x ? `<p class="hint ko" style="margin:8px 0 0">Tu as décrit une autre notion : <b>${e(x.t)}</b>.</p>` : ''; };
+const confus = id => { const x = id && A.C.byId[id]; return x ? `<p class="dfy">Tu as décrit une autre notion : ${e(x.t)}.</p>` : ''; };
 const attendu = it => `<div class="dfa"><b>À savoir</b><p>${e(it.d)}.</p>${it.e ? `<span>${e(it.e)}</span>` : ''}</div>`;
 /* Utilisés par le jeu LA TOUR : définitions à jouer (à apprendre d'abord), intrus, et résultat (reconstruite sans erreur = marche 1) */
-V.suivants = suivants; V.voisines = voisines;
+V.suivants = suivants; V.intrus = (it, n, premier) => intrus(it, n, v => (premier ? v.m.slice(0, 1) : v.m.slice(1)).map(p => net(p).replace(/[,;:\s]+$/, '')));
 V.pourJeu = (s, n, excl) => { const D = A.P.defs || {}, l = A.C.items.filter(i => i.type === 'definition' && i.m.length >= 3 && (s === 'tout' ? A.active(i.s) : i.s === s) && !(excl && excl.has(i.id))); return melange(l).sort((a, b) => ((D[a.id] || {}).m >= 3) - ((D[b.id] || {}).m >= 3)).slice(0, n); };
 V.jeu = (it, ok) => { garde(it.id, { m: Math.max(((A.P.defs || {})[it.id] || {}).m || 0, ok ? 1 : 0) }); A.dayAdd(it.s, ok); A.winHit(ok ? 3 : 1); A.saveP(); };
 V.html = function (en) {
@@ -169,7 +172,7 @@ V.section = function (s) {
 V.carte = s => { const x = etat(s); if (!x.tot) return ''; return `<button class="dfm ${x.du ? 'du' : ''} ${x.last && x.last.note >= E.DEF.ok ? 'ok' : ''}" data-df="ask" data-s="${e(s)}">${rond(x.sues / x.tot, x.last ? fr(x.last.note) : `${Math.round(x.sues / x.tot * 100)}%`)}<span><b>Contrôle de définitions</b><span>${e(phrase(x))}</span></span></button>`; };
 V.depart = function (s) {
   const x = etat(s), n = Math.min(E.DEF.n, x.tot);
-  return `<h3>Contrôle de définitions · ${e(A.subj(s).nom)}</h3><p><b>${A.pl(n, 'définition')}</b> à écrire en <b>${A.fmtMin(duree(n))}</b>. Note sur 20 et correction à la fin.</p><ul class="small mut" style="padding-left:18px;margin:0 0 10px"><li>Une phrase suffit : les idées clés comptent, pas les mots exacts.</li><li>Le chrono tourne à l'heure réelle.</li><li>Il faut 14 pour le réussir${A.arene && !(A.P.rec.best['def:' + s] >= E.DEF.ok) ? ' : 100 trèfles à la clé' : ''}.</li></ul>${!x.fini && !x.last ? `<p class="note">Il est prévu pour la fin de la matière, et il te reste ${A.pl(x.reste, 'question')} à voir. Commence plutôt par t'entraîner.</p>` : ''}<div class="col"><button class="btn ${!x.fini && !x.last ? 'ghost' : ''}" data-df="go" data-s="${e(s)}">Commencer le contrôle</button><button class="btn ${!x.fini && !x.last ? '' : 'ghost'}" data-df="train" data-s="${e(s)}">M'entraîner : 5 définitions</button>${window.RVARENE && window.RVARENE.a && A.arene && window.RVARENE.a('vdef') ? '<button class="btn ghost" data-ar="lire" data-id="vdef">Voir la recette d\'une définition (vidéo)</button>' : ''}<button class="btn quiet" data-act="closesheet">Plus tard</button></div>`;
+  return `<h3>Contrôle de définitions · ${e(A.subj(s).nom)}</h3><p><b>${A.pl(n, 'définition')}</b> à écrire en <b>${A.fmtMin(duree(n))}</b>. Note sur 20 et correction à la fin.</p><ul class="small mut" style="padding-left:18px;margin:0 0 10px"><li>Une phrase suffit : les idées clés comptent, pas les mots exacts.</li><li>Le chrono tourne à l'heure réelle.</li><li>Il faut 14 pour le réussir${A.arene && !(A.P.rec.best['def:' + s] >= E.DEF.ok) ? ' : 100 trèfles à la clé' : ''}.</li></ul>${!x.fini && !x.last ? `<p class="note">Il est prévu pour la fin de la matière, et il te reste ${A.pl(x.reste, 'question')} à voir. Commence plutôt par t'entraîner.</p>` : ''}<div class="col"><button class="btn ${!x.fini && !x.last ? 'ghost' : ''}" data-df="go" data-s="${e(s)}">Commencer le contrôle</button><button class="btn ${!x.fini && !x.last ? '' : 'ghost'}" data-df="train" data-s="${e(s)}">M'entraîner : 5 définitions</button>${window.RVARENE && window.RVARENE.a && A.arene && window.RVARENE.a('vdef') ? `<button class="btn ghost" data-ar="lire" data-id="vdef" data-s="${e(s)}">Voir la recette d'une définition (vidéo)</button>` : ''}<button class="btn quiet" data-act="closesheet">Plus tard</button></div>`;
 };
 V.texte = it => `Terme : ${it.t}\nDéfinition attendue : ${it.d}\nIdées clés : ${E.specGroups(it.kw).map(g => (Array.isArray(g) ? g.join('/') : g)).join(' ; ')}\nNote : ${it.e || ''}`;
 })();
