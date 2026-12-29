@@ -24,6 +24,8 @@ const FMTN = { cas: 'Cas pratique', dissertation: 'Dissertation', commentaire: "
 /* Épreuves communes : une seule épreuve de 2 h pour deux matières (livret L3 droit privé 2026-2027). La date est la même pour les deux.
    Une matière d'une épreuve commune existe même sans contenu (STUBS) : son examen compte, et son pack s'y range dès l'import. */
 const GROUPS = SFX ? [] : [{ id: 'ue3', nom: 'UE3', s: ['trav', 'pc'], duree: 120 }, { id: 'ue4', nom: 'UE4', s: ['as', 'hdc'], duree: 120 }];
+/* Noms des types d'éléments d'un pack, quand un simple « s » ne suffit pas */
+const NOMSTYPE = { conditions: ['liste à compléter', 'listes à compléter'], definition: ['définition', 'définitions'], examen: ['examen blanc', 'examens blancs'] };
 const STUBS = { hdc: { nom: 'Histoire du droit des contrats', court: 'Hist. contrats', examen: { format: 'dissertation', duree: 60, label: 'UE4 · épreuve commune de 2 h avec le droit des assurances : une question (5 pts) et une problématique avec plan en deux parties (15 pts)' } } };
 const groupOf = s => GROUPS.find(g => g.s.includes(s)) || null;
 const partners = s => { const g = groupOf(s); return g ? g.s.filter(x => x !== s && C.subjects[x]) : []; };
@@ -702,7 +704,7 @@ function addView() {
     const replaced = USERPACKS.some(p => p.id === r.pack.id);
     h += `<div class="card"><h3>${esc(r.pack.titre)}</h3><p class="small mut">Pack « ${esc(r.pack.id)} » · version ${r.pack.version}${replaced ? ' · remplace la version déjà importée (ta progression est gardée)' : ''}</p>
       <p class="small">${r.subjects.map(x => esc(x.nom) + ' (' + pl(x.chapters.length, 'chapitre') + ')').join(', ') || 'Aucune matière déclarée'}</p>
-      <p class="small">${Object.keys(byT).map(k => pl(byT[k], k)).join(' · ') || 'Aucun élément'}</p>
+      <p class="small">${Object.keys(byT).map(k => (NOMSTYPE[k] ? `${byT[k]} ${NOMSTYPE[k][byT[k] > 1 ? 1 : 0]}` : pl(byT[k], k))).join(' · ') || 'Aucun élément'}</p>
       ${r.errors.length ? `<div class="warn"><b>${pl(r.errors.length, 'erreur')} : import impossible.</b><br>${r.errors.slice(0, 8).map(esc).join('<br>')}${r.errors.length > 8 ? '<br>…' : ''}</div>` : ''}
       ${r.warnings.length ? `<div class="note">${pl(r.warnings.length, 'avertissement')} :<br>${r.warnings.slice(0, 6).map(esc).join('<br>')}</div>` : ''}
       <div class="row"><button class="btn" data-act="impok" ${r.errors.length ? 'disabled' : ''}>Importer</button><button class="btn ghost" data-act="impcancel">Annuler</button></div></div>`;
