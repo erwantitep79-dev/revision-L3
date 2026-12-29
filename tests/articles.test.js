@@ -73,6 +73,14 @@ test('fiches : une par article, sans donner le numéro dans la question', () => 
   assert.deepEqual(V.fiches(cours.slice(0, 3), 'x', 0), [], 'moins de quatre articles : pas d’entraînement');
   assert.ok(['211-3', 'R211-3', 'art. R. 211-3', 'article 211-3 COJ'].every(t => V.juste(t, f[4])) && !V.juste('211-4', f[4]) && !V.juste('', f[4]));
 });
+test('fiches : seulement un vrai fondement, et une seule réponse juste', () => {
+  const base = [12, 15, 90, 91].map((n, i) => N(`Règle ${i} ?`, `Contenu ${i}`, null, { id: 'z.' + i, source: `Art. ${n} CPC` })), plus = x => V.fiches(base.concat(N('Règle neuve ?', 'Contenu neuf', null, Object.assign({ id: 'z.neuf' }, x))), 'x', 0), neuve = x => (plus(x).find(f => f.de === 'z.neuf') || {}).a;
+  assert.equal(neuve({ source: 'Art. 95 CPC' }), 'Art. 95 CPC'); assert.equal(neuve({ source: 'Art. 1er CPC' }), 'Art. 1er CPC');
+  assert.equal(neuve({ source: 'Loi du 1er juillet 1901, art. 2' }), undefined, "l'article d'une loi sans son nom ne veut rien dire");
+  assert.equal(neuve({ source: 'Art. 95 ; Civ. 2e, 12 juin 2014' }), 'Art. 95', 'un arrêt à côté ne gêne pas');
+  assert.equal(neuve({ explication: "La règle joue. L'art. 95 CPC dit autre chose." }), undefined, 'cité en passant'); assert.equal(neuve({ explication: 'Art. 95 CPC : la règle joue.' }), 'Art. 95 CPC');
+  const f = plus({ source: 'Art. 95 CPC ; art. 91 CPC', explication: "Avec l'art. 90 CPC." }).find(x => x.de === 'z.neuf'); assert.deepEqual(f.l.slice().sort(), ['Art. 12 CPC', 'Art. 15 CPC'], 'un article que la notion cite aussi ne sert jamais de leurre');
+});
 test('articles du jour : la règle d’abord, puis son numéro, huit au plus', () => {
   const l = [...Array(14)].map((_, i) => N(`Règle ${i} ?`, `Contenu ${i}`, null, { id: 'y.' + i, source: `Art. ${100 + i} CPC` })), f = V.fiches(l, 'x', 0), P = E.blankP(), t = E.dayOf('2026-12-29'), vu = i => { P.cards['y.' + i] = { n: 1, s: 3, d: 5, last: t - 1, due: t + 2, g: 3 }; };
   assert.deepEqual(V.duJour(f, P, t), [], 'aucune règle vue : aucun numéro'); assert.equal(V.duJour(f, P, t, true).length, 10, 'à la demande : dix, tout de suite');

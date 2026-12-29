@@ -133,17 +133,24 @@ V.chapitre = c => Object.assign({}, c, { t: V.propre(c.t), noyau: V.propre(c.noy
 
 /* ---------- Matière où les numéros comptent : de la règle au numéro ---------- */
 V.PAR = { jour: 8, min: 4 };
-const COURTS = [['CPC', /^n?cpc(iv)?$|^code de (la )?procedure civile$|^c pr(oc)? civ$/], ['CPCE', /^cpce$|^code des procedures civiles d'execution$|^c pr(oc)? (civ )?(d'?)?exec$/], ['COJ', /^coj$|^code de l'organisation judiciaire$/], ['C. civ.', /^c civ$|^code civil$/], ['C. trav.', /^c trav$|^code du travail$/], ['C. com.', /^c com$|^code de commerce$/], ['C. assur.', /^c ass(ur)?$|^code des assurances$/], ['C. consom.', /^c cons(o)?$|^code de la consommation$/], ['CEDH', /^ces?dh$|^conv/], ['Constitution', /^const/], ['DDHC', /^ddhc$|^declaration/]];
+const COURTS = [['CPC', /^n?cpc(iv)?$|^code de (la )?procedure civile$|^c pr(oc)? civ$/], ['CPCE', /^cpce$|^code des procedures civiles d'execution$|^c pr(oc)? (civ )?(d'?)?exec$/], ['COJ', /^coj$|^code de l'organisation judiciaire$/], ['C. civ.', /^c civ$|^code civil$/], ['C. trav.', /^c trav$|^code du travail$/], ['C. com.', /^c com$|^code de commerce$/], ['C. assur.', /^c ass(ur)?$|^code des assurances$/], ['C. consom.', /^c cons(o)?$|^code de la consommation$/], ['CEDH', /^ces?dh$|^conv/], ['Constitution', /^const|^c$/], ['DDHC', /^ddhc$|^declaration/]];
 const abrege = c => { const n = E.norm(c).replace(/^(nouveau|ancien) /, ''), x = COURTS.find(y => y[1].test(n)); return x ? x[0] : c; };
 const cle = r => r.nums.map(chiffres).join('_') + '-' + E.norm(abrege(r.code)).replace(/\W+/g, '');
-const cite = r => `Art. ${r.nums.join(/\d\s*à\s*(?:[LRD]\s?\.?\s?)?\d/.test(sansAl(r.t)) ? ' à ' : ' et ')}${r.code ? ' ' + abrege(r.code) : ''}`;
-/* Une fiche par article cité comme source dans le cours. La question montre la règle, jamais le numéro ; les leurres sont les autres articles du cours, les plus proches d'abord. */
+const cite = r => `Art. ${r.nums.map(n => (n === '1' ? '1er' : n)).join(/\d\s*à\s*(?:[LRD]\s?\.?\s?)?\d/.test(sansAl(r.t)) ? ' à ' : ' et ')}${r.code ? ' ' + abrege(r.code) : ''}`;
+/* L'article qui fonde une notion : le premier de sa « source », ou celui qui ouvre l'explication (« Art. 12 CPC : … »). Un article cité en passant n'est pas un fondement,
+   et l'article d'une loi ou d'un décret (« Loi du …, art. 2 ») ne veut rien dire sans son texte : on ne fait pas de fiche. */
+function fondement(it) {
+  const src = String(it.src || ''), r = V.refs(src)[0];
+  if (r) { const a = src.lastIndexOf(';', r.i) + 1, b = src.indexOf(';', r.i + r.t.length); return r.code || plusRien(src.slice(a, b < 0 ? src.length : b)) ? r : null; }
+  const e = V.refs(it.e)[0]; return e && e.i === 0 && e.code && /^\s*:/.test(it.e.slice(e.t.length)) ? e : null;
+}
+/* Une fiche par article cité comme source dans le cours. La question montre la règle, jamais le numéro ; les leurres sont les autres articles du cours, les plus proches d'abord,
+   sauf ceux que la notion cite aussi : ils seraient justes. */
 V.fiches = function (items, s, jour) {
   const m = {};
   items.forEach(it => {
     if (it.s !== s || it.type !== 'notion') return;
-    let r = V.refs(it.src); if (!r.length) { const e = V.refs(it.e); if (new Set(e.map(cle)).size === 1) r = [e[0]]; }
-    if (!r.length) return; r = r[0]; if (r.nums.length > 2) return;
+    const r = fondement(it); if (!r || r.nums.length > 2) return;
     const dit = new Set(); [it.t, it.q, it.a].forEach(t => V.refs(t).forEach(x => x.nums.forEach(n => dit.add(chiffres(n)))));
     const fuite = r.nums.some(n => dit.has(chiffres(n))), k = cle(r), f = m[k] || (m[k] = { k, r, de: [], tous: [] });
     f.tous.push(it); if (!fuite) f.de.push(it);
@@ -153,7 +160,8 @@ V.fiches = function (items, s, jour) {
   const l = Object.values(m), val = f => +chiffres(f.r.nums[0]).split('-')[0] + (+(chiffres(f.r.nums[0]).split('-')[1] || 0)) / 1000;
   if (l.length < 4) return [];
   return l.sort((a, b) => val(a) - val(b)).map((f, i) => {
-    const it = f.de.length ? f.de[(jour || 0) % f.de.length] : f.tous[0], n = f.r.nums, autres = l.filter(x => x !== f && !x.r.nums.some(y => n.some(z => chiffres(z) === chiffres(y))));
+    const it = f.de.length ? f.de[(jour || 0) % f.de.length] : f.tous[0], n = f.r.nums, cites = new Set(n.map(chiffres)); textes(it).forEach(t => V.refs(t).forEach(x => x.nums.forEach(y => cites.add(chiffres(y)))));
+    const autres = l.filter(x => x !== f && !x.r.nums.some(y => cites.has(chiffres(y))));
     const pres = autres.map(x => ({ x, d: Math.abs(val(x) - val(f)) + (x.r.code === f.r.code ? 0 : 5000) })).sort((a, b) => a.d - b.d).slice(0, 5).map(y => cite(y.x.r));
     const h = E.norm(it.id + (jour || 0)).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), lr = pres.map((x, j) => [(h * (j + 3)) % 97, x]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
     const t0 = V.propre(it.t) || it.t, code = f.r.code ? abrege(f.r.code) : '';
@@ -200,7 +208,7 @@ V.regle = it => `<span class="na-q">${e(it.rq)}</span><span class="na-r">${e(it.
 V.source = function (it) {
   const r = A.regle(it.s) === 'oui' ? V.refs(it.src) : [], t = [it.t, it.src].filter(Boolean).join(' · ');
   if (!r.length || it.art) return t ? `<span class="src">${e(t)}</span>` : '';
-  return `<span class="src">${it.t ? e(it.t) + ' · ' : ''}À citer : <b class="na-n">${e(it.src)}</b></span>`;
+  return `<span class="src">${it.t ? e(it.t) + ' · ' : ''}${A.qcm(it.s) ? '' : 'À citer : '}<b class="na-n">${e(it.src)}</b></span>`;
 };
 V.section = function (s) {
   if (A.regle(s) !== 'oui') return ''; const l = fichesDe(s); if (!l.length) return '';
@@ -212,7 +220,7 @@ V.section = function (s) {
 /* Page de la matière : ce que l'appli fait des numéros, et comment changer d'avis */
 V.gestion = function (s) {
   const r = A.regle(s); if (!r) return ''; const n = ((A.C.art.cote || {})[s] || []).length;
-  return `<div class="na-g"><span class="small mut">${r === 'oui' ? `Numéros d'articles : ils comptent ici.${fichesDe(s).length ? '' : " Ce cours n'en cite pas assez en source pour créer l'entraînement."}` : `Numéros d'articles : jamais demandés ici.${n ? ` ${A.pl(n, 'question')} mise${n > 1 ? 's' : ''} de côté, sans rien effacer.` : ''}`}</span><button class="btn ghost" data-at="regle" data-s="${e(s)}">${r === 'oui' ? 'Ne plus les demander' : 'Les faire compter'}</button></div>`;
+  return `<div class="na-g"><span class="small mut">${r === 'oui' ? `Numéros d'articles : ils comptent ici.${A.qcm(s) ? " L'examen est un QCM : les questions gardent leurs articles, sans exercice à part." : fichesDe(s).length ? '' : " Ce cours n'en cite pas assez en source pour créer l'entraînement."}` : `Numéros d'articles : jamais demandés ici.${n ? ` ${A.pl(n, 'question')} mise${n > 1 ? 's' : ''} de côté, sans rien effacer.` : ''}`}</span><button class="btn ghost" data-at="regle" data-s="${e(s)}">${r === 'oui' ? 'Ne plus les demander' : 'Les faire compter'}</button></div>`;
 };
 V.reglages = function (l) {
   if (!l.length || !A.regle(l[0].id)) return '';

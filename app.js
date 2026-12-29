@@ -7,7 +7,7 @@ const VERSION = '3.7 (29 déc. 2026)';
    Un compte = un contenu chiffré et un code. Platini garde les clés de stockage d'origine ; les autres comptes ont les leurs (suffixe « @compte »).
    Rien n'est partagé : code, progression, cours importés, sources, sauvegardes, jeton et fichiers de synchro. */
 const COMPTES = {
-  platini: { nom: 'Platini', data: 'data.enc', semestre: true, atelier: true, articles: ['pc'] }, /* 29 déc. 2026 : « les articles ne sont importants qu'en procédure civile » */
+  platini: { nom: 'Platini', data: 'data.enc', semestre: true, atelier: true, articles: ['pc', 'dlf'] }, /* matières où un numéro d'article compte : procédure civile, et DLF (l'annale 2017 pose des questions sur des articles) */
   bixente: { nom: 'Bixente', data: 'bixente.enc', theme: 'rose', arene: true }
 };
 const LSA = 'rv-compte';
@@ -179,7 +179,7 @@ function buildContent() {
     Object.values(C.subjects).forEach(sj => { if (artR(sj.id) === 'non') { sj.chapBrut = sj.chapters; sj.chapters = sj.chapters.map(RVART.chapitre); } });
   }
   C.items = Object.values(C.byId);
-  if (ME.articles) Object.keys(C.subjects).forEach(s => { if (artR(s) !== 'oui') return; const l = RVART.fiches(C.items, s, T()); if (l.length) { C.art.fiches[s] = l; l.forEach(f => { C.byId[f.id] = f; }); } });
+  if (ME.articles) Object.keys(C.subjects).forEach(s => { if (artR(s) !== 'oui' || artQcm(s)) return; const l = RVART.fiches(C.items, s, T()); if (l.length) { C.art.fiches[s] = l; l.forEach(f => { C.byId[f.id] = f; }); } });
   C.items.forEach((it, k) => {
     it.k = k;
     let sj = C.subjects[it.s]; if (!sj) sj = C.subjects[it.s] = { id: it.s, nom: it.s, court: it.s, chapters: [], pack: it.pack, ordre: 99 };
@@ -216,6 +216,8 @@ const subj = s => C.subjects[s] || { id: s, nom: s, court: s, chapters: [] };
 const court = s => subj(s).court;
 /* Numéros d'articles : 'oui' (ils comptent, avec un entraînement), 'non' (jamais demandés), '' (compte sans règle : rien ne change). Réglable par matière. */
 const artR = s => { if (!ME.articles) return ''; const x = (P.settings.art || {})[s]; return (x == null ? ME.articles.includes(s) : !!x) ? 'oui' : 'non'; };
+/* Examen en QCM : les questions gardent leurs articles, mais il n'y a rien à citer de mémoire, donc pas de fiches */
+const artQcm = s => ((P.exams[s] || (C.seed.exams || {})[s] || subj(s).examen || {}).format === 'qcm');
 const ARTMOT = { oui: { regle: "Règle et numéro de l'article", refs: 'Ce que tu mettrais dedans : articles, arrêts, idées (en vrac)', fond: 'Contenu : idées, articles, arrêts datés, auteurs', ecrit: "Une ou deux phrases, avec le numéro de l'article" }, non: { regle: "Règle (et l'arrêt, s'il y en a un)", refs: 'Ce que tu mettrais dedans : arrêts, auteurs, exemples, idées (en vrac)', fond: 'Contenu : idées, exemples, arrêts datés, auteurs', ecrit: 'Une ou deux phrases' }, '': { regle: FIELDN.regle, refs: PLANF[7][1], fond: 'Contenu : idées, articles, arrêts datés, auteurs', ecrit: "Une ou deux phrases, avec le texte ou l'arrêt" } };
 const artMot = (s, k) => ARTMOT[artR(s)][k];
 const fieldN = (k, s) => (k === 'regle' ? artMot(s, 'regle') : FIELDN[k]);
@@ -226,7 +228,7 @@ const artJour = s => {
 };
 const FIELDG = Object.assign({}, FIELDN, ME.articles ? { regle: 'Règle' } : {});
 /* Consigne donnée à Claude quand il corrige */
-const artMsg = s => ({ oui: "\n\nDans cette matière, le numéro de l'article compte : dis-moi si le mien est exact, et donne-le s'il manque.", non: "\n\nDans cette matière, les numéros d'articles ne comptent pas : ne me retire aucun point s'ils manquent et ne me demande pas de les apprendre.", '': '' }[artR(s)]);
+const artMsg = s => ({ oui: artQcm(s) ? "\n\nL'examen est un QCM, et des questions partent d'un article : si un article est en jeu, dis-moi ce qu'il prévoit." : "\n\nDans cette matière, le numéro de l'article compte : dis-moi si le mien est exact, et donne-le s'il manque.", non: "\n\nDans cette matière, les numéros d'articles ne comptent pas : ne me retire aucun point s'ils manquent et ne me demande pas de les apprendre.", '': '' }[artR(s)]);
 /* Épreuve commune : une matière peut compter les numéros et pas l'autre */
 const artMsgs = l => { const o = l.filter(s => artR(s) === 'oui'), n = l.filter(s => artR(s) === 'non'); return !o.length ? (n.length ? artMsg(n[0]).replace('Dans cette matière', 'Dans ces matières') : '') : `\n\nEn ${o.map(s => subj(s).nom).join(', ')}, le numéro de l'article compte : dis-moi si le mien est exact, et donne-le s'il manque.${n.length ? ` En ${n.map(s => subj(s).nom).join(', ')}, les numéros d'articles ne comptent pas : ne me retire aucun point s'ils manquent.` : ''}`; };
 /* Grille d'un examen blanc sans grille propre */
@@ -750,6 +752,7 @@ function addView() {
 /* Règle des numéros d'articles, pour un pack préparé avec Claude */
 function artPack(sid) {
   const l = Object.keys(C.subjects).filter(s => artR(s) === 'oui').map(s => subj(s).nom), oui = "- Numéros d'articles : ils comptent dans cette matière. Mets la référence exacte dans « source » de chaque notion, et le numéro dans les mots-clés du champ « regle » des squelettes.\n", non = "- Numéros d'articles : ils ne comptent pas dans cette matière. Aucune question sur un numéro, aucun numéro dans les titres ni dans les mots-clés ; la référence reste dans « source ».\n";
+  if (sid && artR(sid) === 'oui' && artQcm(sid)) return "- Numéros d'articles : l'examen est un QCM, et des questions partent d'un article. Donne le numéro dans la question et demande ce que l'article prévoit ; mets la référence exacte dans « source ».\n";
   return sid ? (artR(sid) === 'oui' ? oui : non) : `- Numéros d'articles : ils ne comptent que dans ces matières : ${l.join(', ') || 'aucune'}. Ailleurs, aucune question sur un numéro et aucun numéro dans les mots-clés ; la référence reste dans « source ».\n`;
 }
 function packPrompt(sid) {
@@ -2034,7 +2037,7 @@ const tenue = () => (P.settings.tenue && P.tenues && P.tenues[P.settings.tenue] 
 const plusTrefles = n => { const d = day(); d.tr = (d.tr || 0) + n; saveP(); };
 /* ---------- Définitions (defs.js) et calculs (calcul.js) ---------- */
 { const api = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get fin() { return LASTEND; }, arene: !!ME.arene, ctx: ctxNow, esc, clean, pl, bar, fmtMin, toast, court, subj, chLabel, KEY, uid, dayAdd, winHit, tenue, trefles: plusTrefles, newRun, go, nextStep, answerProd, saveP, syncSoon, render, paintRun, active: s => !isArch(s) && !isFini(s), feuille: (x, muet) => { SHEET = x; if (!muet) render(); } }; RVDEFS.init(api); RVCALC.init(api);
-  RVART.init({ get P() { return P; }, get C() { return C; }, esc, pl, bar, court, toast, render, regle: artR, entraine: s => startArts(s), change: (s, oui) => { P.settings.art = Object.assign({}, P.settings.art, { [s]: oui ? 1 : 0 }); buildContent(); P.goal = null; saveP(); syncSoon(); render(); } }); }
+  RVART.init({ get P() { return P; }, get C() { return C; }, esc, pl, bar, court, toast, render, regle: artR, qcm: artQcm, entraine: s => startArts(s), change: (s, oui) => { P.settings.art = Object.assign({}, P.settings.art, { [s]: oui ? 1 : 0 }); buildContent(); P.goal = null; saveP(); syncSoon(); render(); } }); }
 /* ---------- Arène : jeux, vidéos, podcasts (comptes avec « arene ») ---------- */
 const jeuMatieres = () => subjectsSorted().filter(s => !isArch(s.id) && !isFini(s.id) && itemsOf(s.id, i => E.MEMORY[i.type]).length).map(s => ({ id: s.id, court: s.court }));
 /* Questions d'un jeu : mêmes priorités que l'entraînement (erreurs, notions fragiles, nouvelles, puis le reste) ; « tout » alterne les matières */
