@@ -102,6 +102,16 @@ body:has(nav.tabs) .toast{left:calc(50% + 116px)}
 .fb.good .verdict{color:var(--ok)}.fb.mid .verdict{color:var(--mid)}.fb.bad .verdict{color:var(--ko)}
 .fb .ans{font-weight:600}
 .fb .src{font-size:13px;color:var(--mut)}
+.fb .src .na-n{color:var(--ink);font-weight:650}
+/* Articles : la règle d'abord, la question ensuite */
+.na-q{display:block;font-weight:500}.na-r{display:block;margin:6px 0 12px;padding-left:12px;border-left:3px solid var(--line2);font-weight:600}
+.na-g{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.chips.na-c{justify-content:flex-start;max-width:none}
+.na-l{margin-top:12px;border-top:1px solid var(--line)}
+.na-l>div{display:grid;grid-template-columns:minmax(84px,max-content) 1fr 10px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.35}
+.na-l>div:last-child{border-bottom:0;padding-bottom:0}
+.na-l b{font-variant-numeric:tabular-nums}
+.na-l i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--line2)}.na-l i.ok{background:var(--ok);border-color:var(--ok)}.na-l i.mid{background:var(--mid);border-color:var(--mid)}
 .kws{display:flex;flex-wrap:wrap;gap:6px}
 .hint{margin-top:10px;font-size:14px;color:var(--mid);background:var(--mid2);border-radius:10px;padding:8px 12px}
 .core{font-size:15.5px;line-height:1.6}

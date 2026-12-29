@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
 
 const SITE = fs.mkdtempSync(path.join(os.tmpdir(), 'rv-site-'));
 execFileSync(process.execPath, [path.join(__dirname, 'build-test-site.js'), SITE], { stdio: 'inherit' });
-const HDC = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'pack-hdc-test.json'), 'utf8');
+const HDC = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'pack-hdc-test.json'), 'utf8'), ARTICLES = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'pack-articles-test.json'), 'utf8');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.enc': 'application/json', '.md': 'text/markdown; charset=utf-8' };
 
 /* Faux GitHub : juste ce que la synchro utilise (lister, lire, créer, modifier un gist).
@@ -53,6 +53,7 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
     const ctx = await browser.newContext(Object.assign({ viewport: vp || { width: 1280, height: 860 }, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] }, extra || {}));
     await ctx.addInitScript(api => { try { localStorage.setItem('rl3-api', api); } catch (e) {} }, GHAPI);
     const page = await ctx.newPage();
+    page.setDefaultTimeout(10000);
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push('console: ' + m.text()); });
     return page;
@@ -227,6 +228,25 @@ const check = (ok, label) => { results.push(`${ok ? '✓' : '✗'} ${label}`); i
   await rv(v => { document.getElementById('imptxt').value = v; }, trap); await click('[data-act=imppaste]'); await click('[data-act=impok]');
   await click('[data-act=chapter][data-ch=pg1]'); await page.waitForTimeout(300);
   check(!(await rv(() => window.__pwned)), "pas d'exécution de HTML venu d'un pack");
+
+  /* Numéros d'articles : demandés en procédure civile, jamais ailleurs */
+  await tab('subjects'); await click('[data-act=add]'); await rv(v => { document.getElementById('imptxt').value = v; }, ARTICLES); await click('[data-act=imppaste]'); await click('[data-act=impok]');
+  await page.waitForFunction(() => window.__rv.C.subjects.trav, null, { timeout: 5000 }).catch(() => {});
+  const art = await rv(() => { const { C } = window.__rv; return { t2: !!C.byId['trav.t2'], cote: (C.art.cote.trav || []).map(x => x.id), kw: C.byId['trav.t1'].kw, t: C.byId['trav.t1'].t, sq: C.byId['trav.sq1'].fields.find(f => f.k === 'regle').kw, ch: C.subjects.trav.chapters[0].t, noyau: C.subjects.trav.chapters[0].noyau, pc: C.subjects.pc.chapters[0].noyau, f: C.art.fiches.pc.map(f => f.a), items: C.items.filter(i => i.s === 'pc').length }; });
+  check(!art.t2 && art.cote.join() === 'trav.t2' && JSON.stringify([art.kw, art.sq]) === '[[["carre"]],[["carre"]]]' && art.t === 'Règle carrée' && art.ch === 'Autre chapitre' && !/1111/.test(art.noyau), 'droit du travail : aucun numéro demandé, exigé ni affiché dans les titres');
+  check(/art\. 12 CPC/.test(art.pc) && art.f.join(' ') === 'Art. 12 CPC Art. 15 CPC Art. 90 CPC Art. 95 CPC Art. R. 211-3 COJ' && art.items === 5, 'procédure civile : une fiche par article, sans gonfler les questions de la matière');
+  await tab('subjects'); await click('[data-act=subject][data-s=trav]'); check(/jamais demandés ici/.test(await text()) && /1 question mise de côté/.test(await text()), 'page du travail : ce qui est mis de côté est dit');
+  const exporte = await rv(() => window.__rv.exportPack('trav')); check(exporte.items.length === 3 && /1111-1/.test(JSON.stringify(exporte.items[0].mots_cles)) && /1111-1/.test(exporte.matieres[0].chapitres[0].noyau), "export d'une matière : le contenu d'origine, numéros compris");
+  await click('[data-act=prodstart][data-k=squelette]'); await page.waitForSelector('#f-regle'); check(/Règle \(et l'arrêt/i.test(await text()), 'cas pratique de travail : la règle, sans article'); await page.fill('#f-probleme', 'Une boîte ronde est-elle permise ?'); await page.fill('#f-regle', 'Tout est carré.'); await click('[data-act=sqok]'); check(await rv(() => window.__rv.R.cur.score === 1), 'cas pratique de travail : juste sans le numéro'); await click('[data-act=quit]'); await click('[data-act=quitok]');
+  await tab('subjects'); await click('[data-act=subject][data-s=pc]'); check(/Articles à connaître/.test(await text()) && /0 \/ 5/.test(await text()), 'page de procédure civile : les articles à connaître');
+  await click('[data-at=voir]'); check(/R\. 211-3 COJ/.test(await text()), 'la liste des articles s’ouvre'); await click('[data-at=go]'); await page.waitForSelector('.opt'); check(/Quel article \?/.test(await text()) && await rv(() => window.__rv.R.kind === 'arts' && window.__rv.R.N === 5 && window.__rv.R.q.every(e => e.f === 'qcm')), 'entraînement : la règle est donnée, on choisit l’article');
+  for (let k = 0; k < 5; k++) { const a = await rv(() => window.__rv.R.cur.it.a); await page.click(`.opt:has-text("${a}")`); await click('[data-act=next1]'); }
+  check(await rv(() => Object.keys(window.__rv.P.cards).filter(i => i.indexOf('art.pc.') === 0).length === 5) && /Encore dix articles/.test(await text()), 'articles gardés en mémoire, pour revenir au bon moment');
+  await click('[data-at=go]'); await page.waitForSelector('.run'); await rv(() => { const R = window.__rv.R, e = R.cur; e.f = 'trou'; e.inv = false; window.__rv.paintRun(); }); await page.fill('#ans', 'art. ' + await rv(() => window.__rv.R.cur.it.trA[0].replace(/\D*(\d.*)/, '$1'))); await click('[data-act=valid]'); check(await rv(() => window.__rv.R.cur.g === 3), 'numéro écrit de mémoire : accepté sans sa lettre ni son code'); await click('[data-act=quit]'); await click('[data-act=quitok]');
+  const avantArt = await rv(() => { const { C, P, E, ctxNow } = window.__rv, t = E.today(); C.art.fiches.pc.forEach(f => { delete P.cards[f.id]; }); const x = Object.assign(ctxNow(), { only: 'pc' }), a = E.nextActivity(x, 15).next.k; C.items.filter(i => i.s === 'pc').forEach(i => { P.cards[i.id] = { n: 1, s: 4, d: 5, last: t - 1, due: t + 3, g: 3 }; }); return [a, E.nextActivity(x, 15).next]; });
+  check(avantArt[0] === 'learn' && avantArt[1].k === 'arts' && avantArt[1].n === 5, 'programme : la règle d’abord, son numéro ensuite');
+  await tab('settings'); check(/Numéros d'articles/.test(await text()), 'réglages : le choix des matières'); await click('[data-at=regle][data-s=trav]'); check(await rv(() => !!window.__rv.C.byId['trav.t2'] && window.__rv.C.byId['trav.t1'].kw.length === 2 && window.__rv.P.settings.art.trav === 1), 'réglages : une matière peut redemander ses numéros'); await click('[data-at=regle][data-s=trav]'); check(await rv(() => !window.__rv.C.byId['trav.t2'] && !window.__rv.C.art.fiches.trav), 'réglages : et changer d’avis');
+  await clean('Numéros d’articles');
 
   /* Synchro par un faux GitHub : un vieux fichier de cours en clair est relu, puis réécrit chiffré */
   GISTS.g0 = { id: 'g0', description: 'Révisions : progression (synchro iPhone et PC)', files: { 'revisions-progression-v2.json': '{}', 'revisions-cours-importes.json': JSON.stringify([{ format: 'revision-pack-1', id: 'vieux', titre: 'Vieux pack', version: 1, _at: 1, matieres: [{ id: 'vx', nom: 'Vieille matière' }], items: [{ id: 'vx.n1', type: 'notion', matiere: 'vx', question: 'Vieille ?', reponse: 'Oui', leurres: ['a', 'b', 'c'] }] }]) } };

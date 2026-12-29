@@ -34,7 +34,7 @@ Les questions sont reliées à la progression par leur `id` : réimporter un pac
 
 ## Les huit types d'items
 
-Champs communs : `id` (unique dans tous les packs : préfixe par la matière, ex. `sur.n001`), `type`, `matiere`, `chapitre` (facultatif), `source` (texte, article ou arrêt, facultatif mais recommandé).
+Champs communs : `id` (unique dans tous les packs : préfixe par la matière, ex. `sur.n001`), `type`, `matiere`, `chapitre` (facultatif), `source` (texte, article ou arrêt, facultatif mais recommandé). C'est la seule place d'un numéro d'article dans une matière où les numéros ne comptent pas ; là où ils comptent, c'est elle qui crée les fiches « Quel article ? » : une source précise par notion (« Art. 12 CPC »), sans donner le numéro dans la question.
 
 ### 1. `notion` (mémoire : QCM, vrai/faux, mot exact, réponse écrite)
 

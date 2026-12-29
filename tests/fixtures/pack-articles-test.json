@@ -1,0 +1,17 @@
+{
+ "format": "revision-pack-1", "id": "articles-test", "titre": "Numéros d'articles (test)", "version": 1,
+ "matieres": [
+  { "id": "pc", "nom": "Procédure civile", "court": "Proc. civile", "ordre": 8, "chapitres": [{ "id": "pcx", "code": "P1", "titre": "Chapitre fictif", "noyau": "<ul><li>Règle fictive (art. 12 CPC).</li></ul>" }], "examen": { "format": "cas", "duree": 60 } },
+  { "id": "trav", "nom": "Droit du travail", "court": "Travail", "ordre": 9, "chapitres": [{ "id": "trx", "code": "T1", "titre": "Autre chapitre (art. L. 1111-1 C. trav.)", "noyau": "<ul><li>Règle inventée (art. L. 1111-1 C. trav.).</li></ul>" }], "examen": { "format": "cas", "duree": 60 } }
+ ],
+ "items": [
+  { "id": "pc.t1", "type": "notion", "matiere": "pc", "chapitre": "pcx", "titre": "Règle rouge", "question": "Que dit la règle rouge ?", "reponse": "Que tout est rouge", "leurres": ["Que tout est rose", "Que tout est roux", "Que tout est brun"], "explication": "Fictif.", "source": "Art. 12 CPC", "mots_cles": [["rouge"]] },
+  { "id": "pc.t2", "type": "notion", "matiere": "pc", "chapitre": "pcx", "titre": "Règle bleue", "question": "Que dit la règle bleue ?", "reponse": "Que tout est bleu", "leurres": ["Que tout est cyan", "Que tout est vert", "Que tout est gris"], "explication": "Fictif.", "source": "Art. 15 CPC" },
+  { "id": "pc.t3", "type": "notion", "matiere": "pc", "chapitre": "pcx", "titre": "Règle verte", "question": "Que dit la règle verte ?", "reponse": "Que tout est vert", "leurres": ["Que tout est bleu", "Que tout est gris", "Que tout est noir"], "explication": "Fictif.", "source": "Art. 90 CPC" },
+  { "id": "pc.t4", "type": "notion", "matiere": "pc", "chapitre": "pcx", "titre": "Règle noire", "question": "Que dit la règle noire ?", "reponse": "Que tout est noir", "leurres": ["Que tout est gris", "Que tout est brun", "Que tout est bleu"], "explication": "Fictif.", "source": "Art. 95 CPC" },
+  { "id": "pc.t5", "type": "notion", "matiere": "pc", "chapitre": "pcx", "titre": "Règle jaune", "question": "Que dit la règle jaune ?", "reponse": "Que tout est jaune", "leurres": ["Que tout est ocre", "Que tout est doré", "Que tout est beige"], "explication": "Fictif.", "source": "Art. R. 211-3 COJ" },
+  { "id": "trav.t1", "type": "notion", "matiere": "trav", "chapitre": "trx", "titre": "Règle carrée (art. L. 1111-1 C. trav.)", "question": "Que dit la règle carrée ?", "reponse": "Que tout est carré", "leurres": ["Que tout est rond", "Que tout est plat", "Que tout est creux"], "explication": "Fictif.", "source": "Art. L. 1111-1 C. trav.", "mots_cles": [["carre"], ["1111-1"]] },
+  { "id": "trav.t2", "type": "notion", "matiere": "trav", "chapitre": "trx", "titre": "Siège de la règle", "question": "Quel article pose la règle carrée ?", "reponse": "L'article L. 1111-1 du Code du travail", "leurres": ["L'article L. 1111-2 du Code du travail", "L'article L. 1111-3 du Code du travail", "L'article L. 1111-4 du Code du travail"], "explication": "Fictif." },
+  { "id": "trav.sq1", "type": "squelette", "matiere": "trav", "chapitre": "trx", "faits": "Une boîte est ronde.", "question": "Est-ce permis ?", "champs": { "probleme": { "attendu": "Une boîte ronde est-elle permise ?", "mots_cles": [["ronde"]] }, "regle": { "attendu": "Art. L. 1111-1 C. trav. : tout est carré.", "mots_cles": [["1111-1"], ["carre"]] } }, "explication": "Fictif." }
+ ]
+}

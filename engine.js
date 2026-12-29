@@ -641,6 +641,8 @@ E.nextActivity = function (ctx, size) {
   if (rev) { out.next = { k: 'review', s: rev.st.s, n: Math.min(size, rev.its.length), ids: rev.its.slice(0, size).map(i => i.id) }; return out; }
   /* Fin d'une matière : son contrôle de définitions passe avant les notions nouvelles des autres */
   const dq = sts.find(st => E.defDu(ctx, st.s)); if (dq) { out.next = { k: 'defs', s: dq.s, n: Math.min(E.DEF.n, E.defsDe(ctx, dq.s).length) }; return out; }
+  /* Matière où les numéros d'articles comptent (ctx.arts) : la série du jour, avant les notions nouvelles */
+  if (ctx.arts) for (const st of sts) { const ids = ctx.arts(st.s) || []; if (ids.length) { out.next = { k: 'arts', s: st.s, n: ids.length, ids }; return out; } }
   if (learnSt) { out.next = { k: 'learn', s: learnSt.s, n: Math.min(size, learnSt.newLeft, left(learnSt)) }; return out; }
   if (prodLeft.length) { out.next = { k: 'prod', s: prodLeft[0].s, type: prodLeft[0].k, n: Math.min(prodLeft[0].k === 'plan' ? 1 : 3, prodLeft[0].n) }; return out; }
   const exSt = sts.find(st => st.extra && st.extra.length);

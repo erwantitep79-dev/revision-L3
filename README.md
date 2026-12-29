@@ -14,6 +14,9 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
 - **Signaler une erreur** : après chaque correction, et dans le bilan du QCM blanc. La liste (Réglages) se copie pour Claude, qui propose la correction du pack.
 - **Blocs** (Réglages, activés par défaut) : une matière à la fois, pendant 1 h à 2 h 30. Lancer soi-même un round d'une autre matière y déplace le bloc ; le bouton de fin de round continue la matière qu'on vient de choisir.
 - **Répartition entre les matières** (`E.blocRank`) : d'abord un examen à J-2 ou moins, puis une matière pas travaillée depuis 5 jours, puis les autres selon leur poids dans la moyenne, ce qui n'est pas encore sûr le jour de l'examen, les jours restants et le temps déjà donné. L'objectif du jour ne compte que les blocs qui tiennent dans la journée.
+- **Numéros d'articles** (`articles.js`) : réglés matière par matière (Réglages, ou page de la matière). Au départ, pour Platini, ils ne comptent qu'en procédure civile (`articles` dans `COMPTES`) ; chez Bixente, aucune règle.
+  - Là où ils ne comptent pas : une question qui ne demande qu'un numéro est mise de côté, les mots-clés faits d'un numéro ne sont plus exigés, les numéros entre parenthèses disparaissent des titres, des questions et des noyaux. Le numéro reste en petit, comme source, sous la correction. Rien n'est effacé : l'export rend le contenu d'origine, et la progression est gardée.
+  - Là où ils comptent : l'appli tire de la « source » de chaque notion une fiche par article. On voit la règle, on trouve l'article ; d'abord au choix, ensuite de mémoire. Le programme en donne 8 par jour au plus, une fois la règle déjà vue ; le champ « règle » des cas pratiques attend le numéro.
 - **Matière finie** (page de la matière) : plus de bloc, d'objectif ni de notion nouvelle ; elle reste ouverte à la main.
 - **Arène** (compte de Bixente) : rang fondé sur la maîtrise prévue (GOAT = 80 % dans chaque matière), quêtes du jour, tenues de la mascotte, vidéos, podcasts et quatre jeux originaux. Une réponse donnée en jeu compte dans la mémorisation comme dans un round. Aucune mise ni argent.
   - BÉTON : chaque pièce se gagne avec une bonne réponse ; une erreur livre un bloc fissuré, à réparer plus tard en répondant juste.
@@ -33,6 +36,7 @@ Outil de révision hors ligne (PWA) : fond du cours en répétition espacée (FS
 | `engine.js` | Moteur sans interface : correction par mots-clés, FSRS, contrôle des packs, programme du jour, journée validée et série, estimation de note, fusion des progressions. Le même fichier sert au navigateur et à Node (tests, outil). |
 | `journee.js`, `journee-ui.js` | Journées types : logique et affichage. |
 | `app.js` | Interface : comptes (`COMPTES`), écrans, rounds, QCM et examens blancs, synchronisation, import et export. |
+| `articles.js` | Numéros d'articles : les reconnaître, les retirer ou les faire travailler, selon la matière. La première partie, sans interface, sert aussi dans Node. |
 | `defs.js`, `calcul.js` | Contrôle de définitions et ses trois marches ; atelier de calcul. |
 | `arene.js`, `jeux.js`, `bix.js`, `arene.css` | Arène : écran et lecteur ; les quatre jeux ; la mascotte (dessin vectoriel) ; thème noir et rose et styles. |
 | `polices/` | Police des titres de l'arène (Unbounded, licence OFL jointe). |

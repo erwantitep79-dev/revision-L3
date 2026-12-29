@@ -11,7 +11,7 @@ const examOf = s => P().exams[s] || null;
 const leftOf = s => { const xd = E.examDay(examOf(s)); return xd == null || xd < A.T() ? null : xd - A.T(); };
 const jlab = l => (l == null ? '' : l === 0 ? "jour de l'examen" : 'J-' + l);
 const bankOf = s => (((A.C.seed.tensions || {})[s] || {}).sujets) || [];
-const mat = s => ({ pool: J.pool({ sujets: bankOf(s), plans: A.itemsOf(s, i => i.type === 'plan').map(i => ({ sujet: i.sujet, ref: i.ref, notions: i.notions, pieges: i.pieges, ch: i.ch })) }), sqs: A.itemsOf(s, i => i.type === 'squelette'), fmt: (examOf(s) || {}).format || 'cas' });
+const mat = s => ({ pool: J.pool({ sujets: bankOf(s), plans: A.itemsOf(s, i => i.type === 'plan').map(i => ({ sujet: i.sujet, ref: i.ref, notions: i.notions, pieges: i.pieges, ch: i.ch })) }), sqs: A.itemsOf(s, i => i.type === 'squelette'), fmt: (examOf(s) || {}).format || 'cas', art: A.artR(s) });
 const stats = () => J.stats(P().meth || [], P().notes || []);
 const stOf = s => { const a = E.activeSubjects(A.ctxNow()).find(x => x.s === s); return a ? E.subjectState(A.ctxNow(), a) : null; };
 const avail = s => { const st = stOf(s), its = A.itemsOf(s); const er = (A.errorsBySubject().find(g => g.s === s) || { its: [] }).its.length; return { due: st ? st.due.length : 0, unseen: st ? st.newLeft || 0 : 0, write: A.qcmOnly(s) ? 0 : its.filter(i => i.type === 'notion' && i.kw).length, cond: its.filter(i => i.type === 'conditions').length, plan: its.filter(i => i.type === 'plan').length, squelette: its.filter(i => i.type === 'squelette').length, errors: er }; };
@@ -203,7 +203,7 @@ function validate() {
 }
 function claudeText(C0, s) {
   const ex = C0.ex, v = C0.v;
-  return `Exercice de méthode · ${A.subj(s).nom}\n${J.FAM[ex.fam].l} · ${ex.titre}\n${ex.sujet ? 'Sujet : « ' + ex.sujet + ' »\n' : ''}${(ex.ctx || []).map(r => r[0] + ' :\n' + r[1]).join('\n')}\nConsigne : ${ex.consigne}\n\nMA RÉPONSE\n${(ex.champs || []).map(f => f.l + ' : ' + (v[f.k] || '')).join('\n')}${ex.mode === 'choix' ? '\nChoix : ' + (ex.options[v.pick] || {}).t : ''}${v.just ? '\nJustification : ' + v.just : ''}\n\nCorrige selon la méthodologie de la dissertation de la faculté (fiche L3 2026-2027) et le cours. Ne réécris pas tout : dis précisément ce qui ne va pas, pourquoi, puis pose-moi une seule question de relance sur ma lacune principale, sans me donner la réponse.`;
+  return `Exercice de méthode · ${A.subj(s).nom}\n${J.FAM[ex.fam].l} · ${ex.titre}\n${ex.sujet ? 'Sujet : « ' + ex.sujet + ' »\n' : ''}${(ex.ctx || []).map(r => r[0] + ' :\n' + r[1]).join('\n')}\nConsigne : ${ex.consigne}\n\nMA RÉPONSE\n${(ex.champs || []).map(f => f.l + ' : ' + (v[f.k] || '')).join('\n')}${ex.mode === 'choix' ? '\nChoix : ' + (ex.options[v.pick] || {}).t : ''}${v.just ? '\nJustification : ' + v.just : ''}\n\nCorrige selon la méthodologie de la dissertation de la faculté (fiche L3 2026-2027) et le cours. Ne réécris pas tout : dis précisément ce qui ne va pas, pourquoi, puis pose-moi une seule question de relance sur ma lacune principale, sans me donner la réponse.${A.artMsg(s)}`;
 }
 
 /* ---------- Événements ---------- */
