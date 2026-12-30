@@ -2,12 +2,12 @@
 (() => {
 'use strict';
 const E = window.RV, APP = document.getElementById('app');
-const VERSION = '3.7 (29 déc. 2026)';
+const VERSION = '3.8 (30 déc. 2026)';
 /* ---------- Comptes (V3.5) ----------
    Un compte = un contenu chiffré et un code. Platini garde les clés de stockage d'origine ; les autres comptes ont les leurs (suffixe « @compte »).
    Rien n'est partagé : code, progression, cours importés, sources, sauvegardes, jeton et fichiers de synchro. */
 const COMPTES = {
-  platini: { nom: 'Platini', data: 'data.enc', semestre: true, atelier: true, articles: ['pc', 'dlf'] }, /* matières où un numéro d'article compte : procédure civile, et DLF (l'annale 2017 pose des questions sur des articles) */
+  platini: { nom: 'Platini', data: 'data.enc', semestre: true, atelier: true, articles: ['pc', 'dlf'], code: ['pc'] }, /* code : code autorisé à l'examen. */ /* matières où un numéro d'article compte : procédure civile, et DLF (l'annale 2017 pose des questions sur des articles) */
   bixente: { nom: 'Bixente', data: 'bixente.enc', theme: 'rose', arene: true }
 };
 const LSA = 'rv-compte';
@@ -217,6 +217,8 @@ const court = s => subj(s).court;
 /* Numéros d'articles : 'oui' (ils comptent, avec un entraînement), 'non' (jamais demandés), '' (compte sans règle : rien ne change). Réglable par matière. */
 const artR = s => { if (!ME.articles) return ''; const x = (P.settings.art || {})[s]; return (x == null ? ME.articles.includes(s) : !!x) ? 'oui' : 'non'; };
 /* Examen en QCM : les questions gardent leurs articles, mais il n'y a rien à citer de mémoire, donc pas de fiches */
+/* Code autorisé à l'examen : on s'entraîne à trouver l'article, pas à le réciter */
+const codeOk = s => { if (!ME.articles) return false; const x = (P.settings.code || {})[s]; return x == null ? (ME.code || []).includes(s) : !!x; };
 const artQcm = s => ((P.exams[s] || (C.seed.exams || {})[s] || subj(s).examen || {}).format === 'qcm');
 const ARTMOT = { oui: { regle: "Règle et numéro de l'article", refs: 'Ce que tu mettrais dedans : articles, arrêts, idées (en vrac)', fond: 'Contenu : idées, articles, arrêts datés, auteurs', ecrit: "Une ou deux phrases, avec le numéro de l'article" }, non: { regle: "Règle (et l'arrêt, s'il y en a un)", refs: 'Ce que tu mettrais dedans : arrêts, auteurs, exemples, idées (en vrac)', fond: 'Contenu : idées, exemples, arrêts datés, auteurs', ecrit: 'Une ou deux phrases' }, '': { regle: FIELDN.regle, refs: PLANF[7][1], fond: 'Contenu : idées, articles, arrêts datés, auteurs', ecrit: "Une ou deux phrases, avec le texte ou l'arrêt" } };
 const artMot = (s, k) => ARTMOT[artR(s)][k];
@@ -228,7 +230,7 @@ const artJour = s => {
 };
 const FIELDG = Object.assign({}, FIELDN, ME.articles ? { regle: 'Règle' } : {});
 /* Consigne donnée à Claude quand il corrige */
-const artMsg = s => ({ oui: artQcm(s) ? "\n\nL'examen est un QCM, et des questions partent d'un article : si un article est en jeu, dis-moi ce qu'il prévoit." : "\n\nDans cette matière, le numéro de l'article compte : dis-moi si le mien est exact, et donne-le s'il manque.", non: "\n\nDans cette matière, les numéros d'articles ne comptent pas : ne me retire aucun point s'ils manquent et ne me demande pas de les apprendre.", '': '' }[artR(s)]);
+const artMsg = s => (codeOk(s) ? "\n\nLe code est autorisé à l'examen : juge surtout le choix de l'article et son application aux faits, pas sa récitation." : '') + ({ oui: artQcm(s) ? "\n\nL'examen est un QCM, et des questions partent d'un article : si un article est en jeu, dis-moi ce qu'il prévoit." : "\n\nDans cette matière, le numéro de l'article compte : dis-moi si le mien est exact, et donne-le s'il manque.", non: "\n\nDans cette matière, les numéros d'articles ne comptent pas : ne me retire aucun point s'ils manquent et ne me demande pas de les apprendre.", '': '' }[artR(s)]);
 /* Épreuve commune : une matière peut compter les numéros et pas l'autre */
 const artMsgs = l => { const o = l.filter(s => artR(s) === 'oui'), n = l.filter(s => artR(s) === 'non'); return !o.length ? (n.length ? artMsg(n[0]).replace('Dans cette matière', 'Dans ces matières') : '') : `\n\nEn ${o.map(s => subj(s).nom).join(', ')}, le numéro de l'article compte : dis-moi si le mien est exact, et donne-le s'il manque.${n.length ? ` En ${n.map(s => subj(s).nom).join(', ')}, les numéros d'articles ne comptent pas : ne me retire aucun point s'ils manquent.` : ''}`; };
 /* Grille d'un examen blanc sans grille propre */
@@ -375,7 +377,7 @@ function nextLabel(nx) {
   if (nx.k === 'learn') return `Apprendre · ${court(nx.s)} · ${pl(nx.n, 'notion nouvelle', 'notions nouvelles')}`;
   if (nx.k === 'prod') return `${cap(PROD1[nx.type])} · ${court(nx.s)} · ${nx.n}`;
   if (nx.k === 'defs') return `Contrôle de définitions · ${court(nx.s)}`;
-  if (nx.k === 'arts') return `${pl(nx.n, 'article')} · ${court(nx.s)}`;
+  if (nx.k === 'arts') return `${pl(nx.n, 'article')}${codeOk(nx.s) ? ' à trouver' : ''} · ${court(nx.s)}`;
   if (qgoal() && (E.dayStats(P, T()).q || 0) < qgoal()) return `Continuer · ${pl(size(), 'question')} · objectif ${qgoal()}`;
   return 'Objectif atteint · round bonus';
 }
@@ -993,7 +995,7 @@ function fmtFor(it, forced) {
   if (it.type === 'notion' && qcmOnly(it.s)) return 'qcm';
   if (forced) return forced === 'ecrit' && !(it.kw && E.specGroups(it.kw).length) ? 'rappel' : forced;
   /* Un article se choisit la première fois, puis se cite de mémoire, comme à l'épreuve */
-  if (it.art) return !(P.cards[it.id] && P.cards[it.id].n) ? 'qcm' : it.tr ? pick(['trou', 'trou', 'rappel']) : 'rappel';
+  if (it.art) return codeOk(it.s) ? 'code' : !(P.cards[it.id] && P.cards[it.id].n) ? 'qcm' : it.tr ? pick(['trou', 'trou', 'rappel']) : 'rappel';
   const c = P.cards[it.id], L = E.level(c), has = { vf: !!it.vf, tr: !!it.tr, kw: !!(it.kw && E.specGroups(it.kw).length) };
   if (L === 0) return 'qcm';
   if (L === 1) return has.vf && Math.random() < 0.4 ? 'vf' : 'qcm';
@@ -1005,7 +1007,7 @@ const LASTF = {};
 function fmtVar(it, forced) {
   let f = fmtFor(it, forced); const c = P.cards[it.id];
   if (f === 'qcm' && it.type === 'notion' && qcmOnly(it.s)) { LASTF[it.id] = f; return f; }
-  if (!forced && c && c.last === T() && LASTF[it.id] && E.MEMORY[it.type] && it.type !== 'classement' && !E.PROD[it.type]) {
+  if (f !== 'code' && !forced && c && c.last === T() && LASTF[it.id] && E.MEMORY[it.type] && it.type !== 'classement' && !E.PROD[it.type]) {
     for (let k = 0; k < 8 && f === LASTF[it.id]; k++) f = fmtFor(it, forced);
     if (f === LASTF[it.id]) f = ['rappel', 'qcm'].find(x => x !== LASTF[it.id]) || f;
   }
@@ -1035,7 +1037,7 @@ function startLearn(s, n) {
 /* Articles d'une matière où les numéros comptent : ceux du programme, ou dix à la demande */
 function startArts(s, ids) {
   const l = ids ? ids.map(i => C.byId[i]).filter(Boolean) : RVART.duJour(C.art.fiches[s] || [], P, T(), true); if (!l.length) return toast('Aucun article à travailler ici.');
-  newRun({ kind: 'arts', s, label: 'Articles · ' + court(s), q: l.map(it => entry(it)) }); go();
+  newRun({ kind: 'arts', s, label: (codeOk(s) ? 'Code en main · ' : 'Articles · ') + court(s), q: l.map(it => entry(it)) }); go();
 }
 function startProd(s, type, n, ch) {
   let its = E.prodPick(ctxNow(), s, type, 99); if (ch) its = its.filter(i => i.ch === ch); its = its.slice(0, n);
@@ -1256,7 +1258,7 @@ function answer(g) {
     dayAdd(it.s, g === 3);
   }
   R.pos++;
-  if (g === 1 && !R.test && E.MEMORY[it.type] && (R.reCount[it.id] || 0) < 2) { R.reCount[it.id] = (R.reCount[it.id] || 0) + 1; R.re.push({ it, f: it.type === 'classement' ? 'classe' : 'qcm', at: R.pos + 3 }); }
+  if (g === 1 && !R.test && E.MEMORY[it.type] && (R.reCount[it.id] || 0) < 2) { R.reCount[it.id] = (R.reCount[it.id] || 0) + 1; R.re.push({ it, f: it.type === 'classement' ? 'classe' : en.f === 'code' ? 'code' : 'qcm', at: R.pos + 3 }); }
   RECENT.push(it.id); if (RECENT.length > 80) RECENT.shift();
   R.log.push({ id: it.id, g, f: en.f, re: !!en.re, sec: Math.max(0, Math.round((Date.now() - (en.t0 || Date.now())) / 1000)), pick: en.st.pickT });
   saveP(); if (R.blind) return nextStep(); paintRun();
@@ -1370,8 +1372,10 @@ const nowT = () => (SHEET && SHEET.at ? SHEET.at : Date.now());
 function unSheet() { if (SHEET && SHEET.at && VIEW === 'run' && R && R.wall) R.start += Date.now() - SHEET.at; if (SHEET && SHEET.at && VIEW === 'run' && R && R.cur && R.cur.t0 && !R.cur.done) R.cur.t0 += Date.now() - SHEET.at; SHEET = null; }
 function prodLeft() { const en = R && R.cur; if (!en || en.done || !en.it || !E.PROD[en.it.type] || !en.it.min || !en.t0) return null; if (en.f === 'plan' && (en.st.stage || 'write') !== 'write') return null; return en.it.min * 60 - Math.floor((nowT() - en.t0) / 1000); }
 const runEl = () => (R.wall ? Math.max(0, Math.floor((nowT() - R.start) / 1000)) : R.sec);
-function clockTxt() { if (!R) return ''; if (R.limit) return fmtClock(R.limit - runEl()); const l = prodLeft(); if (l != null) return l >= 0 ? fmtClock(l) : '+' + fmtClock(-l); return fmtClock(R.sec); }
-function clockWarn() { if (!R) return false; if (R.limit) return R.limit - runEl() < 60; const l = prodLeft(); return l != null && l < 60; }
+/* Recherche dans le code : le chrono de l'en-tête est celui de la question */
+const codeSec = () => { const en = R && R.cur; return en && en.f === 'code' ? (en.done ? (en.st.sec || 0) : Math.max(0, Math.floor((nowT() - en.t0) / 1000))) : null; };
+function clockTxt() { if (!R) return ''; const c = codeSec(); if (c != null) return fmtClock(c); if (R.limit) return fmtClock(R.limit - runEl()); const l = prodLeft(); if (l != null) return l >= 0 ? fmtClock(l) : '+' + fmtClock(-l); return fmtClock(R.sec); }
+function clockWarn() { if (!R) return false; const c = codeSec(); if (c != null) return c > RVART.VITE; if (R.limit) return R.limit - runEl() < 60; const l = prodLeft(); return l != null && l < 60; }
 function paintRun(mode) {
   { const wn = winN(); R.wpop = R.wpaint != null && wn > R.wpaint; R.wpaint = wn; }
   if (!R) return render();
@@ -1391,6 +1395,7 @@ function entryHtml(en) {
   const it = en.it, st = en.st;
   if (RVDEFS.FORMATS[en.f]) return RVDEFS.html(en);
   if (en.f === 'calcul') return RVCALC.html(en);
+  if (en.f === 'code') return RVART.codeHtml(en);
   if (en.f === 'core') { const c = en.core; return `<div class="kind">Avant de commencer · ${esc(court(en.s))}</div><h2 style="margin-top:0">${esc((c.code ? c.code + ' · ' : '') + c.t)}</h2><div class="card"><div class="core">${c.noyau}</div></div>${c.pieges ? `<div class="card"><h3>Pièges</h3><div class="core">${c.pieges}</div></div>` : ''}<p class="tiny soft">Lis-le une fois, sans t'attarder : les questions qui suivent font le travail.</p>`; }
   const ref = RVART.source(it), qh = it.art ? RVART.regle(it) : '';
   if (en.f === 'qcm') {
@@ -1550,6 +1555,7 @@ function footHtml(en) {
   }
   if (en.f === 'qcm' || en.f === 'classe' || en.f === 'vf') return `<button class="btn quiet" data-act="idk">Je ne sais pas</button>`;
   if (en.f === 'trou' || en.f === 'ecrit') return `<button class="btn ghost" data-act="idk">Je ne sais pas</button><button class="btn sc" data-act="valid" id="primary">Valider</button>`;
+  if (en.f === 'code') return `<button class="btn ghost" data-act="idk">Je ne trouve pas</button><button class="btn sc" data-act="valid" id="primary">Valider</button>`;
   if (en.f === 'rappel') return en.st.rev ? `<button class="btn ghost" data-act="self" data-g="1">Raté <kbd>1</kbd></button><button class="btn ghost" data-act="self" data-g="2">À moitié <kbd>2</kbd></button><button class="btn sc" data-act="self" data-g="3">Je savais <kbd>3</kbd></button>` : `<button class="btn sc" data-act="reveal" id="primary">Voir la réponse</button>`;
   if (en.f === 'squelette') return `<button class="btn sc" data-act="sqok" id="primary">Corriger</button>`;
   if (en.f === 'conditions') return `<button class="btn ghost" data-act="idk">Je ne sais pas</button><button class="btn sc" data-act="valid" id="primary">Corriger</button>`;
@@ -1965,7 +1971,8 @@ APP.addEventListener('click', async ev => {
 function validTyped() {
   const en = R.cur; if (!en || en.done) return;
   const ta = document.getElementById('ans'), val = ta ? ta.value.trim() : '';
-  if (!val) return toast('Écris au moins quelques mots, ou touche « Je ne sais pas ».');
+  if (!val) return toast(en.f === 'code' ? 'Tape le numéro trouvé, ou touche « Je ne trouve pas ».' : 'Écris au moins quelques mots, ou touche « Je ne sais pas ».');
+  if (en.f === 'code') { en.st.typed = val; en.st.sec = Math.max(0, Math.floor((Date.now() - en.t0) / 1000)); return answer(RVART.noteCode(RVART.trouve(val, en.it), en.st.sec)); }
   if (en.f === 'trou') { en.st.typed = val; return answer((en.it.art ? RVART.juste(val, en.it) : E.exactHit(val, en.it.trA)) ? 3 : 1); }
   if (en.f === 'ecrit') { en.st.typed = val; en.st.kw = E.kwGrade(val, en.it.kw); return answer(en.st.kw.g); }
   if (en.f === 'conditions') return gradeConditions(en, val);
@@ -2014,7 +2021,7 @@ document.addEventListener('keydown', ev => {
   if (VIEW !== 'run' || !R || !R.cur || SHEET || ev.altKey) return;
   const en = R.cur, k = ev.key.toLowerCase(), inField = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
   if (k === 'enter' && (ev.metaKey || ev.ctrlKey)) { const b = document.getElementById('primary'); if (b) { ev.preventDefault(); b.click(); } return; }
-  if (inField) { if (k === 'enter' && document.activeElement.tagName === 'INPUT' && !en.done) { if (en.f === 'trou') { ev.preventDefault(); validTyped(); } else if (en.f === 'calcul') { ev.preventDefault(); document.getElementById('primary').click(); } } return; }
+  if (inField) { if (k === 'enter' && document.activeElement.tagName === 'INPUT' && !en.done) { if (en.f === 'trou' || en.f === 'code') { ev.preventDefault(); validTyped(); } else if (en.f === 'calcul') { ev.preventDefault(); document.getElementById('primary').click(); } } return; }
   if (ev.metaKey || ev.ctrlKey) return;
   if (k === 'enter' || k === ' ') { const b = document.getElementById('primary') || APP.querySelector('.rfoot .btn.sc'); if (b) { ev.preventDefault(); b.click(); } return; }
   if (k === 'p') { ev.preventDefault(); SHEET = { k: 'pause', at: Date.now() }; return paintRun(); }
@@ -2037,7 +2044,7 @@ const tenue = () => (P.settings.tenue && P.tenues && P.tenues[P.settings.tenue] 
 const plusTrefles = n => { const d = day(); d.tr = (d.tr || 0) + n; saveP(); };
 /* ---------- Définitions (defs.js) et calculs (calcul.js) ---------- */
 { const api = { get P() { return P; }, get C() { return C; }, get R() { return R; }, get fin() { return LASTEND; }, arene: !!ME.arene, ctx: ctxNow, esc, clean, pl, bar, fmtMin, toast, court, subj, chLabel, KEY, uid, dayAdd, winHit, tenue, trefles: plusTrefles, newRun, go, nextStep, answerProd, saveP, syncSoon, render, paintRun, active: s => !isArch(s) && !isFini(s), feuille: (x, muet) => { SHEET = x; if (!muet) render(); } }; RVDEFS.init(api); RVCALC.init(api);
-  RVART.init({ get P() { return P; }, get C() { return C; }, esc, pl, bar, court, toast, render, regle: artR, qcm: artQcm, entraine: s => startArts(s), change: (s, oui) => { P.settings.art = Object.assign({}, P.settings.art, { [s]: oui ? 1 : 0 }); buildContent(); P.goal = null; saveP(); syncSoon(); render(); } }); }
+  RVART.init({ get P() { return P; }, get C() { return C; }, esc, pl, bar, court, toast, render, regle: artR, qcm: artQcm, code: codeOk, changeCode: (s, oui) => { P.settings.code = Object.assign({}, P.settings.code, { [s]: oui ? 1 : 0 }); saveP(); syncSoon(); render(); }, entraine: s => startArts(s), change: (s, oui) => { P.settings.art = Object.assign({}, P.settings.art, { [s]: oui ? 1 : 0 }); buildContent(); P.goal = null; saveP(); syncSoon(); render(); } }); }
 /* ---------- Arène : jeux, vidéos, podcasts (comptes avec « arene ») ---------- */
 const jeuMatieres = () => subjectsSorted().filter(s => !isArch(s.id) && !isFini(s.id) && itemsOf(s.id, i => E.MEMORY[i.type]).length).map(s => ({ id: s.id, court: s.court }));
 /* Questions d'un jeu : mêmes priorités que l'entraînement (erreurs, notions fragiles, nouvelles, puis le reste) ; « tout » alterne les matières */

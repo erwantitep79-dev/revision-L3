@@ -107,6 +107,11 @@ body:has(nav.tabs) .toast{left:calc(50% + 116px)}
 .na-q{display:block;font-weight:500}.na-r{display:block;margin:6px 0 12px;padding-left:12px;border-left:3px solid var(--line2);font-weight:600}
 .na-g{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .chips.na-c{justify-content:flex-start;max-width:none}
+.na-o{font-size:14px;line-height:1.4}
+.na-p{margin-top:12px;border-top:1px solid var(--line);font-size:13px;line-height:1.35}
+.na-p>div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.na-p>div.n1{font-weight:700;font-size:14px}.na-p>div.n2{padding-left:10px}
+.na-p b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .na-l{margin-top:12px;border-top:1px solid var(--line)}
 .na-l>div{display:grid;grid-template-columns:minmax(84px,max-content) 1fr 10px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.35}
 .na-l>div:last-child{border-bottom:0;padding-bottom:0}

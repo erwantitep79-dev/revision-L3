@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 test('les scripts du navigateur se compilent', () => {
-  for (const f of ['engine.js', 'app.js', 'sw.js', 'bix.js', 'jeux.js', 'articles.js', 'defs.js', 'calcul.js', 'arene.js']) assert.doesNotThrow(() => new vm.Script(read(f), { filename: f }), f);
+  for (const f of ['engine.js', 'app.js', 'sw.js', 'bix.js', 'jeux.js', 'cpc.js', 'articles.js', 'defs.js', 'calcul.js', 'arene.js']) assert.doesNotThrow(() => new vm.Script(read(f), { filename: f }), f);
 });
 
 test('le service worker met en cache des fichiers qui existent', () => {

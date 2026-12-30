@@ -4,6 +4,8 @@
 'use strict';
 const E = root.RV || (typeof require !== 'undefined' ? require('./engine.js') : null);
 const V = {};
+/* Plan du Code de procédure civile (cpc.js) : [niveau, intitulé, premier article, dernier article] */
+const CPC = root.RVCPC || (typeof require !== 'undefined' ? require('./cpc.js') : []);
 
 /* ---------- Reconnaître une référence : « art. L. 1221-1 C. trav. », « articles 4 et 5 du CPC », « 455 CPC », « C. civ., art. 1103 » ---------- */
 const NUM = "(?:[LRDA]\\s?\\.?\\s?(?:O\\s?\\.\\s?)?\\*?\\s?)?\\d{1,4}(?:er\\b)?(?:[-‑–]\\d{1,4})*(?:\\s(?:bis|ter|quater|quinquies)\\b)?";
@@ -165,7 +167,7 @@ V.fiches = function (items, s, jour) {
     const pres = autres.map(x => ({ x, d: Math.abs(val(x) - val(f)) + (x.r.code === f.r.code ? 0 : 5000) })).sort((a, b) => a.d - b.d).slice(0, 5).map(y => cite(y.x.r));
     const h = E.norm(it.id + (jour || 0)).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), lr = pres.map((x, j) => [(h * (j + 3)) % 97, x]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
     const t0 = V.propre(it.t) || it.t, code = f.r.code ? abrege(f.r.code) : '';
-    const o = { id: `art.${s}.${f.k}`, type: 'notion', art: true, s, ch: it.ch, pack: it.pack, src: it.src, de: it.id, notions: f.tous.map(x => x.id), num: val(f), ref: cite(f.r), t: t0,
+    const o = { id: `art.${s}.${f.k}`, type: 'notion', art: true, s, ch: it.ch, pack: it.pack, src: it.src, de: it.id, notions: f.tous.map(x => x.id), num: val(f), ref: cite(f.r), nums: n.map(chiffres), plage: n.length === 2 && /\d\s*à\s*(?:[LRD]\s?\.?\s?)?\d/.test(sansAl(f.r.t)), cpc: code === 'CPC' || (!code && s === 'pc'), t: t0,
       rq: V.propre(it.q), ra: V.propre(it.a), q: `${V.propre(it.q)} ${V.propre(it.a)}. Quel article ?`, a: cite(f.r), l: lr, e: it.e, kw: null, libre: f.de.length > 0, k: i };
     if (n.length === 1) { o.tr = `${t0} : article ___${code ? ' ' + code : ''}`; o.trA = [n[0]]; }
     return o;
@@ -173,6 +175,24 @@ V.fiches = function (items, s, jour) {
 };
 /* Numéro écrit de mémoire : seuls les chiffres comptent (« L211-3 », « art. L. 211-3 » ou « 211-3 ») */
 V.juste = (txt, it) => E.words(txt).filter(x => /^\d+$/.test(x)).join('-') === chiffres(it.trA[0]).replace(/[^\d-]/g, '');
+/* ---------- Code autorisé à l'examen : on ne récite pas un numéro, on le trouve dans son code ---------- */
+V.VITE = 60; /* secondes : trouvé en moins d'une minute, c'est acquis */
+const rang = x => String(x).split('-').map(Number), comp = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; } return 0; };
+/* Le numéro tapé est-il le bon ? « 126-1 », « 126.1 » ou « 126 1 » ; dans une plage (« 122 à 126 »), tout article de la plage */
+V.trouve = function (txt, it) {
+  const m = E.words(txt).filter(x => /^\d+$/.test(x)).join('-'); if (!m) return false;
+  const nu = it.nums.map(n => n.replace(/[^\d-]/g, ''));
+  return nu.includes(m) || (!!it.plage && comp(rang(m), rang(nu[0])) >= 0 && comp(rang(m), rang(nu[1])) <= 0);
+};
+V.noteCode = (juste, sec) => (!juste ? 1 : sec <= V.VITE ? 3 : 2);
+/* Où se trouve un article du Code de procédure civile : livre, titre, chapitre */
+V.repere = function (num) {
+  const n = rang(String(num).replace(/^\D+/, '')); if (!(n[0] > 0)) return [];
+  const o = [];
+  CPC.forEach(([niv, t, d, f]) => { const b = rang(f); if (comp(n, rang(d)) >= 0 && (comp(n, b) <= 0 || (b.length === 1 && n[0] === b[0]))) o[niv - 1] = t; });
+  return o.filter(Boolean);
+};
+V.duree = sec => (sec < 60 ? sec + ' s' : Math.floor(sec / 60) + ' min ' + String(sec % 60).padStart(2, '0'));
 /* Fiches du jour : celles à revoir, puis les nouvelles dont la règle a déjà été vue (« tout » : sans cette condition) */
 V.duJour = function (fiches, P, t, tout) {
   const c = f => P.cards[f.id], vus = f => f.notions.some(i => P.cards[i] && P.cards[i].n);
@@ -202,6 +222,17 @@ V.cite = function (txt, src) {
 /* ---------- Interface : branchée sur app.js par RVART.init(api) ---------- */
 let A = null, VOIR = {}; V.init = api => { A = api; };
 const e = x => A.esc(x), fichesDe = s => (A.C.art && A.C.art.fiches[s]) || [];
+const vite = (l, P) => l.filter(f => P.cards[f.id] && P.cards[f.id].g === 3).length;
+/* Question « trouve-le dans ton code » : le chrono de la question tourne dans l'en-tête du round */
+V.codeHtml = function (en) {
+  const it = en.it, st = en.st;
+  let h = `<div class="kind">Trouve-le dans ton code</div><div class="q">${V.regle(it)}Quel article ?</div>`;
+  if (!en.done) return h + `<input id="ans" class="field" inputmode="decimal" autocomplete="off" placeholder="Le numéro trouvé" value="${e(st.draft || '')}"><p class="tiny soft" style="margin-top:6px">Code papier ouvert. Choisis d'abord le livre et le titre, puis feuillette. ${V.VITE} secondes au plus. 126-1 se tape 126.1.</p>`;
+  const ok = !!st.typed && V.trouve(st.typed, it), ou = it.cpc ? V.repere(it.nums[0]) : [];
+  h += `<div class="fb ${en.g === 3 ? 'good' : en.g === 2 ? 'mid' : 'bad'}"><span class="verdict">${en.g === 3 ? `Trouvé en ${V.duree(st.sec)}` : en.g === 2 ? `Trouvé, mais trop lent : ${V.duree(st.sec)}` : st.typed ? 'Ce n\'est pas celui-là' : 'Pas trouvé'}</span><span class="ans">${e(it.a)}</span>${st.typed && !ok ? `<span>Ta réponse : « ${e(st.typed)} »</span>` : ''}${ou.length ? `<span class="na-o"><b>Où il est :</b> ${ou.map(e).join(' › ')}</span>` : ''}${it.e ? `<span>${e(it.e)}</span>` : ''}${V.source(it)}</div>`;
+  if (en.g === 1) h += `<p class="tiny soft" style="margin-top:8px">Ton code à jour dit autre chose que l'appli ? C'est le code qui a raison : touche « Signaler une erreur ».</p>`;
+  return h;
+};
 /* La règle d'une fiche, sans son numéro */
 V.regle = it => `<span class="na-q">${e(it.rq)}</span><span class="na-r">${e(it.ra)}</span>`;
 /* La source sous une correction : mise en avant quand le numéro compte */
@@ -212,9 +243,12 @@ V.source = function (it) {
 };
 V.section = function (s) {
   if (A.regle(s) !== 'oui') return ''; const l = fichesDe(s); if (!l.length) return '';
-  const P = A.P, x = V.etat(l, P), jour = V.duJour(l, P, E.today()).length;
-  let h = `<h2 id="art">Articles à connaître</h2><div class="card"><div class="row sb small"><span>Numéros sus</span><b>${x.sues} / ${x.n}</b></div>${A.bar(x.sues / x.n * 100, 'ok')}<p class="small mut" style="margin:10px 0 0">Dans cette matière, le numéro compte. On te donne la règle, tu trouves l'article. ${jour >= V.PAR.min ? `${jour} sont prévus aujourd'hui dans ton programme.` : `Le programme t'en donne jusqu'à ${V.PAR.jour} par jour, une fois la règle vue.`}</p><div class="grid2" style="margin-top:12px"><button class="btn" data-at="go" data-s="${e(s)}">S'entraîner · ${A.pl(Math.min(10, x.n), 'article')}</button><button class="btn ghost" data-at="voir" data-s="${e(s)}" aria-expanded="${!!VOIR[s]}">${VOIR[s] ? 'Fermer la liste' : 'Voir la liste'}</button></div>`;
-  if (VOIR[s]) h += `<div class="na-l">${l.map(f => { const c = P.cards[f.id], n = c && c.n ? (E.level(c) >= 2 && c.g !== 1 ? 'ok' : 'mid') : ''; return `<div><b>${e(f.a.replace(/^Art\.\s*/, ''))}</b><span>${e(f.t)}</span><i class="${n}" title="${n === 'ok' ? 'su' : n ? 'à consolider' : 'pas encore vu'}"></i></div>`; }).join('')}</div>`;
+  const P = A.P, x = V.etat(l, P), jour = V.duJour(l, P, E.today()).length, code = A.code(s), bon = code ? vite(l, P) : x.sues;
+  const prevu = jour >= V.PAR.min ? `${jour} sont prévus aujourd'hui dans ton programme.` : `Le programme t'en donne jusqu'à ${V.PAR.jour} par jour, une fois la règle vue.`;
+  let h = `<h2 id="art">${code ? 'Trouver dans le code' : 'Articles à connaître'}</h2><div class="card"><div class="row sb small"><span>${code ? 'Trouvés en moins d\'une minute' : 'Numéros sus'}</span><b>${bon} / ${x.n}</b></div>${A.bar(bon / x.n * 100, 'ok')}<p class="small mut" style="margin:10px 0 0">${code ? 'Le code est autorisé à l\'examen : inutile de réciter les numéros. Prends ton code papier : on te donne la règle, le chrono tourne, tu trouves l\'article.' : 'Dans cette matière, le numéro compte. On te donne la règle, tu trouves l\'article.'} ${prevu}</p><div class="grid2" style="margin-top:12px"><button class="btn" data-at="go" data-s="${e(s)}">S'entraîner · ${A.pl(Math.min(10, x.n), 'article')}</button><button class="btn ghost" data-at="voir" data-s="${e(s)}" aria-expanded="${!!VOIR[s]}">${VOIR[s] ? 'Fermer la liste' : 'Voir la liste'}</button>${l.some(f => f.cpc) ? `<button class="btn ghost" data-at="plan" data-s="${e(s)}" aria-expanded="${!!VOIR['plan' + s]}">${VOIR['plan' + s] ? 'Fermer le plan' : 'Plan du code'}</button>` : ''}</div>`;
+  if (VOIR[s]) h += `<div class="na-l">${l.map(f => { const c = P.cards[f.id], n = c && c.n ? ((code ? c.g === 3 : E.level(c) >= 2 && c.g !== 1) ? 'ok' : 'mid') : ''; return `<div><b>${e(f.a.replace(/^Art\.\s*/, ''))}</b><span>${e(f.t)}</span><i class="${n}" title="${n === 'ok' ? 'su' : n ? 'à consolider' : 'pas encore vu'}"></i></div>`; }).join('')}</div>`;
+  if (VOIR['plan' + s]) h += `<div class="na-p">${CPC.filter(r => r[0] <= 2).map(([niv, t, d, f]) => `<div class="n${niv}"><span>${e(t)}</span><b>${e(d === f ? d : d + ' à ' + f)}</b></div>`).join('')}</div>`;
+  h += `<div class="na-g"><button class="btn quiet" data-at="code" data-s="${e(s)}">${code ? 'Pas de code à l\'examen : les réciter' : 'Le code est autorisé à l\'examen'}</button></div>`;
   return h + '</div>';
 };
 /* Page de la matière : ce que l'appli fait des numéros, et comment changer d'avis */
@@ -229,7 +263,8 @@ V.reglages = function (l) {
 V.clic = function (t) {
   const a = t.dataset.at, s = t.dataset.s, y = window.scrollY;
   if (a === 'go') return A.entraine(s);
-  if (a === 'voir') { VOIR[s] = !VOIR[s]; A.render(); return window.scrollTo(0, y); }
+  if (a === 'voir' || a === 'plan') { const k = a === 'voir' ? s : 'plan' + s; VOIR[k] = !VOIR[k]; A.render(); return window.scrollTo(0, y); }
+  if (a === 'code') { A.changeCode(s, !A.code(s)); return window.scrollTo(0, y); }
   if (a === 'regle') { const oui = A.regle(s) !== 'oui'; A.change(s, oui); A.toast(oui ? `Les numéros comptent en ${A.court(s)}.` : `Plus aucun numéro demandé en ${A.court(s)}.`); return window.scrollTo(0, y); }
 };
 
